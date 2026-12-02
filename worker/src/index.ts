@@ -553,7 +553,7 @@ async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promi
       {
         error: true,
         status: 404,
-        msg: `${hashid} is not in the catalogue. Call GET /v1/catalogue for the full list, or GET /v1/categories for the curated 26.`,
+        msg: `${hashid} is not in the catalogue. Call GET /v1/catalogue for the full list, or GET /v1/categories for the curated set.`,
       },
       404,
     );
@@ -693,7 +693,7 @@ function landing(): Response {
       { endpoint: "GET /v1/boards/:hashid", note: "Same board in this service's native shape, with a `source` field." },
       { endpoint: "GET /v1/snapshot/:category", note: "One vertical: news, tech, ent, community, shopping, finance, rebang, watch. ?boards=N (default 3, max 50)." },
       { endpoint: "GET /v1/catalogue", note: "Every board, one response." },
-      { endpoint: "GET /v1/categories", note: "A curated 26, grouped, for a first call." },
+      { endpoint: "GET /v1/categories", note: "The curated set, grouped, for a first call." },
       { endpoint: "GET /brief", note: "Today's English reading of the boards." },
     ],
     not_available: {
