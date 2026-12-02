@@ -54,6 +54,10 @@ const FREE_BOARDS: BoardMeta[] = [
   { hashid: "x9ozB4KoXb", name: "今日头条", display: "头条热榜", domain: "toutiao.com", category: "news" },
   { hashid: "wWmoO5Rd4E", name: "澎湃", display: "热榜", domain: "thepaper.cn", category: "news" },
   { hashid: "mproPpoq6O", name: "知乎", display: "热榜", domain: "zhihu.com", category: "news" },
+  // WeChat belongs here and was excluded on a guess. Measured 2026-12-02: the
+  // public page parses to 30 items that match the paid API one for one,
+  // including the read counts. There was never a reason to keep it keyed.
+  { hashid: "WnBe01o371", name: "微信", display: "24h热文榜", domain: "mp.weixin.qq.com", category: "news" },
   // tech
   { hashid: "Q1Vd5Ko85R", name: "36氪", display: "24小时热榜", domain: "36kr.com", category: "tech" },
   { hashid: "74Kvx59dkx", name: "IT之家", display: "日榜", domain: "ithome.com", category: "tech" },
@@ -85,14 +89,30 @@ const FREE_BOARDS: BoardMeta[] = [
 const FREE_BY_HASHID = new Map(FREE_BOARDS.map((b) => [b.hashid, b]));
 
 /**
- * Thirty minutes, not five.
+ * The full 3,992-board catalogue, parsed once per isolate and reused.
  *
- * Five keeps boards fresher, but it quadruples what the free tier can cost us
- * in the worst case. Half an hour is still "today's list" for every vertical
- * here — a shopping rank does not change meaningfully in that window — and the
- * caller can always ask for `?fresh=1` if they truly need a re-read.
+ * Only cold-cache requests for non-curated boards pay this, and they pay it
+ * once: without the memo every such request would re-read and re-parse 101 KB
+ * of KV just to find a display name.
  */
-const FREE_CACHE_TTL = 1800;
+let catalogueMemo: { at: number; map: Map<string, BoardMeta> } | null = null;
+async function loadCatalogue(env: Env): Promise<Map<string, BoardMeta>> {
+  if (catalogueMemo && Date.now() - catalogueMemo.at < 600_000) return catalogueMemo.map;
+  const stored = (await env.BRIEFS.get("catalogue:v1", "json")) as { data?: BoardMeta[] } | null;
+  const map = new Map<string, BoardMeta>();
+  for (const b of stored?.data ?? []) if (b?.hashid) map.set(b.hashid, b);
+  catalogueMemo = { at: Date.now(), map };
+  return map;
+}
+
+/**
+ * The free tier serves a snapshot, so nothing here is a cache TTL.
+ *
+ * These used to be edge-cache windows on a live fetch. With the fetch path gone
+ * they only describe how long a response may be reused downstream, which is a
+ * freshness hint, not a spend control.
+ */
+const SNAPSHOT_HTTP_TTL = 300;
 
 const CATEGORY_LABELS: Record<string, { en: string; zh: string }> = {
   news: { en: "News and current affairs", zh: "综合新闻" },
@@ -108,9 +128,17 @@ interface Env {
   BRIEFS?: {
     get(key: string, type: "json"): Promise<unknown>;
     get(key: string, type: "text"): Promise<string | null>;
+    put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
   };
   /** Our own aggregator key. Set with `wrangler secret put TOPHUB_KEY`. */
   TOPHUB_KEY?: string;
+  /**
+   * One datapoint per webhook delivery. Billed 1u upstream, so this doubling
+   * as a spend ledger is the point — the number of rows *is* the bill.
+   */
+  WH_METRICS?: {
+    writeDataPoint(p: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
+  };
 }
 
 interface Rule {
@@ -260,165 +288,357 @@ function decodeEntities(s: string): string {
 }
 
 /**
- * Read one board from the upstream API.
+ * The free tier reads a snapshot. It never reaches upstream.
  *
- * Kept separate from the HTML path so the two failure modes stay distinguishable
- * in the response: `source: "api"` means the numbers are the aggregator's own,
- * `source: "web"` means we parsed their public page and the field set is
- * narrower (no per-item description, no thumbnails).
+ * Twice a day a machine that owns the aggregator key pulls every promised board
+ * into KV (see src/snapshot). The Worker's only job here is a lookup. That
+ * inversion is what makes "no key required" affordable across a whole
+ * catalogue, and it is also what makes the tier impossible to abuse: no request
+ * shape in this file calls the upstream API, so `?fresh=1` cannot buy a refresh
+ * however many times it is sent. The parameter is gone rather than throttled.
+ *
+ * The previous design fetched live behind a 30-minute edge cache, which meant a
+ * caller who could vary the cache key could spend our quota at will. Deleting
+ * the fetch path removes the class of bug instead of guarding against it.
  */
-async function viaApi(key: string, hashid: string): Promise<RawItem[]> {
-  const res = await fetch(`${UPSTREAM}/nodes/${hashid}`, {
-    headers: { Authorization: key },
-    cf: { cacheTtl: 0 },
-  });
-  const text = await res.text();
-  const parsed = JSON.parse(text) as {
-    error?: boolean;
-    status?: number;
-    data?: { items?: Array<Record<string, unknown>> };
-    message?: string;
-  };
-  if (parsed.error || (parsed.status && parsed.status !== 200)) {
-    throw new Error(`upstream status ${parsed.status ?? "unknown"}${parsed.message ? `: ${parsed.message}` : ""}`);
+let indexMemo: { at: number; payload: SnapshotIndex } | null = null;
+const SNAPSHOT_MEMO_MS = 300_000;
+
+interface SnapshotIndex {
+  generated_at: string;
+  categories: Record<string, { count: number; ok: number; shards: number }>;
+  /** hashid -> "category:shard". */
+  boards: Record<string, string>;
+}
+
+interface SnapshotBoard {
+  hashid: string;
+  name: string;
+  display: string;
+  domain: string;
+  items: RawItem[];
+  error?: string;
+}
+
+/** What tophub POSTs to /webhook/tophub, plus the arrival stamp we add. */
+interface WebhookBoard {
+  hashid: string;
+  name: string;
+  display: string;
+  domain: string;
+  items: RawItem[];
+  received_at?: string;
+}
+
+interface ShardPayload {
+  category: string;
+  shard: number;
+  generated_at: string;boards: SnapshotBoard[];
+}
+
+async function readIndex(env: Env): Promise<SnapshotIndex | null> {
+  if (indexMemo && Date.now() - indexMemo.at < SNAPSHOT_MEMO_MS) return indexMemo.payload;
+  const raw = (await env.BRIEFS?.get("snapshot:index", "json")) as SnapshotIndex | null;
+  if (!raw || !raw.boards) return null;
+  indexMemo = { at: Date.now(), payload: raw };
+  return raw;
+}
+
+const shardMemo = new Map<string, { at: number; data: ShardPayload }>();
+
+async function readShard(env: Env, key: string): Promise<ShardPayload | null> {
+  const hit = shardMemo.get(key);
+  if (hit && Date.now() - hit.at < SNAPSHOT_MEMO_MS) return hit.data;
+  const raw = (await env.BRIEFS?.get(key, "json")) as ShardPayload | null;
+  if (!raw) return null;
+  // Unbounded growth would leak across a long-lived isolate; 200 shards covers
+  // the whole catalogue with room for the category keys.
+  if (shardMemo.size > 200) shardMemo.clear();
+  shardMemo.set(key, { at: Date.now(), data: raw });
+  return raw;
+}
+
+const NO_SNAPSHOT = {
+  error: true,
+  status: 503,
+  msg: "No snapshot published yet. Run `hotlens-snapshot` on the machine holding the key; until then there is nothing to serve.",
+};
+
+// --- webhook intake -------------------------------------------------------
+//
+// tophub pushes one board per update as a POST, billed 1u per push upstream no
+// matter what we answer. A 404 makes them retry three more times, so the only
+// correct first move is to answer 2xx immediately and do the work afterwards.
+//
+// Storage is the Cache API, not KV: the free KV tier allows 1,000 writes a day
+// and forty boards updated hourly already spend that. Cache API writes have no
+// such quota. The trade-off is per-POP granularity — a miss falls back to the
+// snapshot, which is exactly the right degradation.
+
+const WEBHOOK_PATH = "/webhook/tophub";
+
+function webhookCacheKey(hashid: string): Request {
+  // The URL is only a key; nothing is ever routed here. The version segment
+  // retires earlier writes wholesale — Pop-local, instant, no delete needed.
+  // Bumped to v2 after smoke-test payloads proved unremovable by `purge`:
+  // Cache API is per-POP, so a delete only lands on the datacenter that
+  // answered it while reads elsewhere still hit the stale copy.
+  return new Request(`https://api.hotlens.ai/__wb/v2/${hashid}`, { method: "GET" });
+}
+
+async function readWebhookBoard(hashid: string): Promise<WebhookBoard | null> {
+  try {
+    const hit = await caches.default.match(webhookCacheKey(hashid));
+    if (!hit) return null;
+    return (await hit.json()) as WebhookBoard;
+  } catch {
+    return null;
   }
-  const items = parsed.data?.items ?? [];
-  return items
-    .filter((it) => Boolean(it.title))
-    .map((it, i) => ({
-      rank: typeof it.rank === "number" && it.rank > 0 ? it.rank : i + 1,
-      title: String(it.title ?? ""),
-      url: String(it.url ?? ""),
-      ...(it.extra ? { extra: String(it.extra) } : {}),
-      ...(it.description ? { description: String(it.description) } : {}),
-      ...(it.thumbnail ? { thumbnail: String(it.thumbnail) } : {}),
-    }));
+}
+
+/** Rolled-up delivery ledger, one KV key per day. */
+interface WebhookStats {
+  date: string;
+  total: number;
+  boards: Record<string, { name: string; hits: number; last: string }>;
 }
 
 /**
- * Read one board from the public page.
+ * Count one delivery into today's ledger.
  *
- * This exists because the free tier must not die when the key does: an expired
- * balance, a rotated key, or an IP the upstream refuses all land here. The page
- * is the same data one refresh slower.
+ * KV allows 1,000 writes a day on the free plan and this is one read plus one
+ * write per push. Forty boards updating twenty times a day lands at ~800, so
+ * it fits — barely. Every failure path here is swallowed: a lost counter must
+ * never turn into a lost delivery, because upstream already charged for it.
  */
-async function viaWeb(hashid: string): Promise<RawItem[]> {
-  const res = await fetch(`${WEB}/n/${hashid}`, {
-    headers: {
-      "user-agent":
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      referer: `${WEB}/`,
-    },
-    cf: { cacheTtl: 0 },
-  });
-  if (!res.ok) throw new Error(`page returned ${res.status}`);
-  const html = await res.text();
-
-  const out: RawItem[] = [];
-  const row =
-    /<td align="center">(\d+)\.<\/td>\s*<td><a href="([^"]*)"[^>]*>([\s\S]*?)<\/a><\/td>(?:\s*<td class="ws">([^<]*)<\/td>)?/g;
-  let m: RegExpExecArray | null;
-  while ((m = row.exec(html)) !== null) {
-    const title = decodeEntities(m[3].replace(/<[^>]+>/g, "")).trim();
-    if (!title) continue;
-    out.push({
-      rank: Number(m[1]),
-      title,
-      url: decodeEntities(m[2]),
-      ...(m[4] && m[4].trim() ? { extra: decodeEntities(m[4]).trim() } : {}),
-    });
+async function bumpWebhookStats(env: Env, hashid: string, name: string): Promise<void> {
+  if (!env.BRIEFS) return;
+  const now = new Date();
+  const date = now.toISOString().slice(0, 10);
+  const key = `wh:stats:${date}`;
+  try {
+    const cur =
+      ((await env.BRIEFS.get(key, "json").catch(() => null)) as WebhookStats | null) ?? {
+        date,
+        total: 0,
+        boards: {},
+      };
+    cur.total += 1;
+    const b = cur.boards[hashid] ?? { name, hits: 0, last: "" };
+    b.hits += 1;
+    b.last = now.toISOString();
+    if (name) b.name = name;
+    cur.boards[hashid] = b;
+    await env.BRIEFS.put(key, JSON.stringify(cur), { expirationTtl: 60 * 60 * 24 * 60 });
+  } catch {
+    // Best effort.
   }
-  if (out.length === 0) throw new Error("page parsed to zero items");
-  return out;
 }
 
-/**
- * Serve one allowlisted board with our key, cached at the edge.
- *
- * `fresh=1` bypasses the edge cache. It is deliberately still bounded by the
- * same TTL upstream of us, so a caller cannot turn it into an unbounded spend.
- */
-async function serveFreeBoard(
+async function handleTophubWebhook(
+  request: Request,
   env: Env,
-  meta: BoardMeta,
-  limit: number,
-  fresh: boolean,
   ctx: { waitUntil(p: Promise<unknown>): void },
 ): Promise<Response> {
-  const cache = caches.default;
-  const cacheKey = new Request(`https://cache.hotlens.internal/v1/${meta.hashid}`);
-
-  if (!fresh) {
-    const hit = await cache.match(cacheKey);
-    if (hit) {
-      const cached = (await hit.json()) as { data: { items: RawItem[] } };
-      return json(
-        { ...cached, cached: true, count: Math.min(limit, cached.data.items.length), data: { ...cached.data, items: cached.data.items.slice(0, limit) } },
-        200,
-        { "x-hotlens-cache": "hit", "cache-control": `public, max-age=${FREE_CACHE_TTL}` },
-      );
-    }
+  const raw = await request.text().catch(() => "");
+  let body: WebhookBoard;
+  try {
+    body = JSON.parse(raw) as WebhookBoard;
+  } catch {
+    // Still 200: a malformed body means the payload is not ours to keep, but a
+    // 4xx/5xx would trigger retries that cost 1u each and deliver nothing.
+    return json({ ok: true, stored: false, msg: "Body was not JSON." });
   }
 
-  let items: RawItem[] | null = null;
-  let source = "api";
-  let apiError: string | null = null;
-
-  if (env.TOPHUB_KEY) {
-    try {
-      items = await viaApi(env.TOPHUB_KEY, meta.hashid);
-    } catch (err) {
-      apiError = err instanceof Error ? err.message : String(err);
-    }
-  } else {
-    apiError = "no TOPHUB_KEY configured";
+  const hashid = body?.hashid;
+  if (!hashid || !Array.isArray(body?.items)) {
+    return json({ ok: true, stored: false, msg: "Missing hashid or items." });
   }
 
-  if (!items) {
-    try {
-      items = await viaWeb(meta.hashid);
-      source = "web";
-    } catch (err) {
-      return json(
-        {
-          error: true,
-          status: 502,
-          msg: `Could not read ${meta.name} ${meta.display}. API: ${apiError ?? "not tried"}. Page: ${
-            err instanceof Error ? err.message : String(err)
-          }.`,
-        },
-        502,
-      );
-    }
+  // Logged before the dedupe check on purpose: tophub bills this delivery
+  // whether or not the content changed, so the ledger must count it too.
+  try {
+    env.WH_METRICS?.writeDataPoint({
+      blobs: [hashid, body.name ?? "", body.domain ?? "", String(body.display ?? "")],
+      doubles: [1, body.items.length, Date.now()],
+      indexes: [],
+    });
+  } catch {
+    // Analytics is best-effort; never fail a delivery over it.
   }
-
-  const payload = {
-    data: {
-      hashid: meta.hashid,
-      name: meta.name,
-      display: meta.display,
-      domain: meta.domain,
-      category: meta.category,
-      items,
-    },
-    source,
-    ...(apiError && source === "web" ? { api_note: `API path failed (${apiError}); parsed the public page instead.` } : {}),
-    fetched_at: new Date().toISOString(),
-  };
 
   ctx.waitUntil(
-    cache.put(
-      cacheKey,
-      new Response(JSON.stringify(payload), {
-        headers: { "content-type": "application/json; charset=utf-8", "cache-control": `max-age=${FREE_CACHE_TTL}` },
-      }),
-    ),
+    (async () => {
+      try {
+        await bumpWebhookStats(env, hashid, body.name ?? "");
+      } catch {
+        // Never propagate.
+      }
+    })(),
   );
 
+  ctx.waitUntil(
+    (async () => {
+      try {
+        const key = webhookCacheKey(hashid);
+        const prev = await caches.default.match(key);
+        if (prev) {
+          const old = (await prev.json().catch(() => null)) as WebhookBoard | null;
+          const unchanged =
+            old?.items?.length === body.items.length &&
+            old?.items?.[0]?.title === body.items[0]?.title &&
+            old?.items?.[old.items.length - 1]?.title === body.items[body.items.length - 1]?.title;
+          if (unchanged) return; // Same board, skip the rewrite.
+        }
+        const payload: WebhookBoard = {
+          hashid,
+          name: body.name,
+          display: body.display,
+          domain: body.domain,
+          items: body.items,
+          received_at: new Date().toISOString(),
+        };
+        await caches.default.put(
+          key,
+          new Response(JSON.stringify(payload), {
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "max-age=86400" },
+          }),
+        );
+      } catch {
+        // Swallowed on purpose: the response is already sent.
+      }
+    })(),
+  );
+
+  return json({ ok: true, stored: true, hashid });
+}
+
+async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promise<Response> {
+  // Freshest wins: a webhook delivery for this board beats the periodic scan.
+  const live = await readWebhookBoard(hashid);
+  if (live && live.items?.length) {
+    const items = live.items.slice(0, limit);
+    return json(
+      {
+        data: {
+          hashid: live.hashid,
+          name: live.name,
+          display: live.display,
+          domain: live.domain,
+          category: "realtime",
+          items,
+        },
+        source: "webhook",
+        generated_at: live.received_at,
+        snapshot_age_minutes: Math.max(0, Math.round((Date.now() - Date.parse(live.received_at)) / 60_000)),
+        count: items.length,
+      },
+      200,
+    );
+  }
+
+  const index = await readIndex(env);
+  if (!index) return json(NO_SNAPSHOT, 503);
+
+  const where = index.boards[hashid];
+  if (!where) {
+    return json(
+      {
+        error: true,
+        status: 404,
+        msg: `${hashid} is not in the catalogue. Call GET /v1/catalogue for the full list, or GET /v1/categories for the curated 26.`,
+      },
+      404,
+    );
+  }
+
+  const shard = await readShard(env, `snapshot:${where}`);
+  const board = shard?.boards.find((b) => b.hashid === hashid);
+  if (!shard || !board) {
+    return json(
+      { error: true, status: 503, msg: `${hashid} is indexed but absent from its shard; the snapshot is mid-write. Retry shortly.` },
+      503,
+    );
+  }
+  if (board.error) {
+    return json(
+      { error: true, status: 502, msg: `This board could not be fetched for the current snapshot: ${board.error}`, hashid, generated_at: shard.generated_at },
+      502,
+    );
+  }
+
+  const items = board.items.slice(0, limit);
   return json(
-    { ...payload, cached: false, count: Math.min(limit, items.length), data: { ...payload.data, items: items.slice(0, limit) } },
+    {
+      data: {
+        hashid: board.hashid,
+        name: board.name,
+        display: board.display,
+        domain: board.domain,
+        category: shard.category,
+        items,
+      },
+      source: "snapshot",
+      generated_at: shard.generated_at,
+      snapshot_age_minutes: Math.max(0, Math.round((Date.now() - Date.parse(shard.generated_at)) / 60_000)),
+      count: items.length,
+    },
     200,
-    { "x-hotlens-cache": "miss", "cache-control": `public, max-age=${FREE_CACHE_TTL}` },
+    { "x-hotlens-source": "snapshot", "cache-control": "public, max-age=300" },
+  );
+}
+
+/**
+ * A slice of one vertical.
+ *
+ * Returns `boards` boards, default 3, not the whole vertical. The full `news`
+ * vertical is 442 boards and 2.5 MB -- measured 2026-12-02, it did not finish
+ * transferring in 90 seconds, so a caller asking for "news" would time out
+ * before seeing a single headline. Only the shards needed to satisfy the
+ * request are read, which keeps a 3-board answer at one KV read.
+ */
+async function serveCategorySnapshot(env: Env, category: string, maxBoards: number): Promise<Response> {
+  const index = await readIndex(env);
+  if (!index) return json(NO_SNAPSHOT, 503);
+
+  const meta = index.categories[category];
+  if (!meta) {
+    return json(
+      { error: true, status: 404, msg: `Unknown category ${category}. Known: ${Object.keys(index.categories).join(", ")}.` },
+      404,
+    );
+  }
+  if (meta.count === 0) {
+    return json(
+      {
+        error: true,
+        status: 503,
+        msg: `The ${category} vertical has no boards in the current snapshot. It was not fetched, not found empty.`,
+      },
+      503,
+    );
+  }
+
+  const boards: SnapshotBoard[] = [];
+  const shardsNeeded = Math.min(meta.shards, Math.ceil((maxBoards + 50) / 50));
+  for (let i = 0; i < shardsNeeded && boards.length < maxBoards + 50; i++) {
+    const shard = await readShard(env, `snapshot:${category}:${i}`);
+    if (shard) boards.push(...shard.boards);
+  }
+
+  return json(
+    {
+      data: {
+        category,
+        generated_at: index.generated_at,
+        attempted: meta.count,
+        ok: meta.ok,
+        returned: Math.min(maxBoards, boards.length),
+        boards: boards.slice(0, maxBoards),
+      },
+    },
+    200,
+    { "cache-control": "public, max-age=300" },
   );
 }
 
@@ -440,8 +660,8 @@ function categoriesPayload(): Response {
   return json(
     {
       service: "hotlens-api free tier",
-      note: "These boards need no key and cost the caller nothing. Read one with GET /v1/boards/:hashid.",
-      cache_seconds: FREE_CACHE_TTL,
+      note: "These boards need no key and cost the caller nothing. Read one with GET /v1/boards/:hashid. The full catalogue is served from a snapshot refreshed twice a day.",
+      snapshot_ttl_seconds: SNAPSHOT_HTTP_TTL,
       categories: grouped,
     },
     200,
@@ -477,11 +697,52 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+
+    // Must precede the GET-only guard: tophub POSTs here, and every retry of a
+    // rejected push costs another 1u on their side.
+    if (url.pathname === WEBHOOK_PATH) {
+      if (request.method !== "POST") {
+        return json({ error: true, status: 405, msg: "Webhook accepts POST only." }, 405);
+      }
+      // Operator escape hatch: drop a cached board without waiting for TTL.
+      // Guarded by the upstream key so it is not a public write.
+      const purge = url.searchParams.get("purge");
+      if (purge) {
+        const given = request.headers.get("x-purge-key") ?? "";
+        if (!env.TOPHUB_KEY || given !== env.TOPHUB_KEY) {
+          return json({ error: true, status: 401, msg: "Bad purge key." }, 401);
+        }
+        await caches.default.delete(webhookCacheKey(purge));
+        return json({ ok: true, purged: purge });
+      }
+      return handleTophubWebhook(request, env, ctx);
+    }
+
     if (request.method !== "GET") {
       return json({ error: true, status: 405, msg: "Only GET is supported." }, 405);
     }
 
     if (url.pathname === "/health") return json({ ok: true, upstream: UPSTREAM, free_boards: FREE_BOARDS.length });
+
+    // Delivery ledger. `total` is also the bill: tophub charges 1u per callback.
+    if (url.pathname === "/wh/stats") {
+      const date = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+      if (!env.BRIEFS) return json({ error: true, status: 503, msg: "Store not configured." }, 503);
+      const raw = ((await env.BRIEFS.get(`wh:stats:${date}`, "json").catch(() => null)) as WebhookStats | null) ?? null;
+      if (!raw) {
+        return json({ date, total: 0, distinct_boards: 0, cost_yuan: 0, boards: [], note: "No deliveries recorded for this date." });
+      }
+      const boards = Object.entries(raw.boards)
+        .map(([hashid, v]) => ({ hashid, name: v.name, hits: v.hits, last: v.last }))
+        .sort((a, b) => b.hits - a.hits);
+      return json({
+        date,
+        total: raw.total,
+        distinct_boards: boards.length,
+        cost_yuan: Number((raw.total / 100).toFixed(2)),
+        boards,
+      });
+    }
     if (url.pathname === "/" || url.pathname === "/docs") return landing();
 
     // --- free tier ----------------------------------------------------------
@@ -519,23 +780,22 @@ export default {
       });
     }
 
-    const freeMatch = url.pathname.match(/^\/v1\/boards\/([A-Za-z0-9]+)$/);
+    const freeMatch = url.pathname.match(/^\/v1\/boards\/([A-Za-z0-9]{6,14})$/);
     if (freeMatch) {
-      const meta = FREE_BY_HASHID.get(freeMatch[1]);
-      if (!meta) {
-        return json(
-          {
-            error: true,
-            status: 404,
-            msg: `${freeMatch[1]} is not in the free tier. Call GET /v1/categories to see what is, or use /nodes/${freeMatch[1]} with your own tophubdata key.`,
-          },
-          404,
-        );
-      }
+      const hashid = freeMatch[1];
+      // No metadata lookup and no `fresh` handling: both belonged to the live
+      // fetch. The snapshot is the only source, so a request is a pure read.
       const rawLimit = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
       const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 50;
-      const fresh = url.searchParams.get("fresh") === "1";
-      return serveFreeBoard(env, meta, limit, fresh, ctx);
+      return serveFromSnapshot(env, hashid, limit);
+    }
+
+    // Whole vertical from the snapshot, e.g. GET /v1/snapshot/finance
+    const catMatch = url.pathname.match(/^\/v1\/snapshot\/([a-z]+)$/);
+    if (catMatch) {
+      const rawBoards = Number.parseInt(url.searchParams.get("boards") ?? "", 10);
+      const maxBoards = Number.isFinite(rawBoards) ? Math.min(Math.max(rawBoards, 1), 50) : 3;
+      return serveCategorySnapshot(env, catMatch[1], maxBoards);
     }
 
     // --- English brief ------------------------------------------------------

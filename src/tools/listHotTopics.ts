@@ -2,7 +2,12 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { findBoard, getBoardCatalogue } from "../sources/catalog.js";
 import { availablePlatforms, fetchBoard, fetchFromPlatforms } from "../sources/registry.js";
-import { FREE_CATEGORIES, CATEGORY_LABELS, boardsInCategory } from "../sources/freeTier.js";
+import {
+  FREE_CATEGORIES,
+  CATEGORY_LABELS,
+  boardsInCategory,
+  fetchCategorySnapshot,
+} from "../sources/freeTier.js";
 import { HotLensError } from "../errors.js";
 import { findLatestBefore, mergeIntoDay, todayLocal } from "../archive/store.js";
 import { loadNewestBriefIndex } from "../brief/store.js";
@@ -49,25 +54,34 @@ function asBoard(free: { hashid: string; name: string; display: string; domain: 
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is trending in China right now. Works with no API key and no signup: seven verticals (news, tech, finance, shopping, developer, community, entertainment) are served free from api.hotlens.ai, and six platforms are fetched directly from their own endpoints. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on JD/Taobao/Pinduoduo, or `{category:\"tech\"}` for 36kr/IT之家/少数派. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
+    "List what is trending in China right now. Works with no API key and no signup: six verticals covering ~1,700 boards (news, tech, finance, shopping, community, entertainment) are published as a snapshot twice a day and served free from api.hotlens.ai, and six platforms are fetched directly from their own endpoints. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on JD/Taobao/Pinduoduo, or `{category:\"tech\"}` for 36kr/IT之家/少数派. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
     {
       category: z
         .enum(FREE_CATEGORIES)
         .optional()
         .describe(
-          'A vertical, instead of a platform: "news", "tech", "finance", "shopping", "developer", "community", "entertainment". Returns the top three boards in that vertical, merged. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site.',
+          'A vertical, instead of a platform: "news", "tech", "finance", "shopping", "developer", "community", "entertainment". Returns boards from that vertical merged, three by default -- raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site.',
+        ),
+      boards: z
+        .number()
+        .int()
+        .min(1)
+        .max(12)
+        .optional()
+        .describe(
+          "How many boards to merge when using `category`. Default 3. The vertical is published as one snapshot, so raising this costs nothing extra -- 8 gives a broad read of the vertical without drowning the context window.",
         ),
       platform: z
         .enum(PLATFORM_IDS)
         .optional()
         .describe(
-          "Restrict to one platform. Omit to get all enabled platforms at once. Weibo is the loudest public-opinion signal; Douyin is what people are watching; Baidu is news search; Bilibili is video; Juejin is developer articles; Hacker News is the English-language tech baseline; Zhihu and Toutiao come through the free tier, no key needed. WeChat 24h is closed and needs the caller's own aggregator key.",
+          "Restrict to one platform. Omit to get all enabled platforms at once. Weibo is the loudest public-opinion signal; Douyin is what people are watching; Baidu is news search; Bilibili is video; Juejin is developer articles; Hacker News is the English-language tech baseline. Zhihu, Toutiao and WeChat 24h all come through the free tier -- no key needed for any of them.",
         ),
       board: z
         .string()
         .optional()
         .describe(
-          'A specific board from list_boards, by hashid or domain, e.g. "bbs.hupu.com" for Hupu or "xueqiu.com" for Xueqiu. Boards in the free allowlist cost nothing; the long tail costs one aggregator call on your own key.',
+          'A specific board from list_boards, by hashid or domain, e.g. "bbs.hupu.com" for Hupu or "xueqiu.com" for Xueqiu. Any board in the catalogue works with no key: the service publishes a full snapshot twice a day and serves it free.',
         ),
       limit: z
         .number()
@@ -83,7 +97,8 @@ export function registerListHotTopics(server: McpServer): void {
           'Add "en" to attach title_en and a one-sentence gloss to every item the morning brief already covered, matched by exact title. Costs nothing extra and never calls a model. Items the brief did not see come back without those fields — read them as untranslated, not as failures.',
         ),
     },
-    async ({ category, platform, board, limit, lang }) => {
+    async ({ category, boards: wantBoardsArg, platform, board, limit, lang }) => {
+      const wantBoards = wantBoardsArg ?? 3;
       try {
         if (category && board) {
           return errorContent(
@@ -93,31 +108,75 @@ export function registerListHotTopics(server: McpServer): void {
 
         // --- one vertical ----------------------------------------------------
         if (category) {
-          const boards = boardsInCategory(category, 3);
-          if (boards.length === 0) {
-            return errorContent(
-              `No free boards in "${category}". Available verticals: ${FREE_CATEGORIES.join(", ")}.`,
-            );
-          }
-
-          const settled = await Promise.allSettled(boards.map((b) => fetchBoard(asBoard(b), limit)));
-          const items: HotItem[] = [];
+          // Read the published snapshot for the vertical: one request, every
+          // board, already fetched by the publisher. This is why `boards` can go
+          // past three -- the old cap existed because each board was a separate
+          // upstream call, not because more boards were uninteresting.
+          let snap: Awaited<ReturnType<typeof fetchCategorySnapshot>> | null = null;
           const warnings: string[] = [];
           const failed: string[] = [];
 
-          settled.forEach((result, i) => {
-            if (result.status === "fulfilled") {
-              items.push(...result.value.items);
-            } else {
-              const why = result.reason instanceof Error ? result.reason.message : String(result.reason);
-              warnings.push(`${boards[i].name} ${boards[i].display}: ${why}`);
-              failed.push(boards[i].hashid);
+          try {
+            snap = await fetchCategorySnapshot(category);
+          } catch (err) {
+            warnings.push(
+              `snapshot unavailable (${err instanceof Error ? err.message : String(err)}); fell back to the curated boards`,
+            );
+          }
+
+          const items: HotItem[] = [];
+          const boardsRead: Array<{ hashid: string; name: string; display: string }> = [];
+
+          if (snap) {
+            const usable = snap.boards.filter((b) => !b.error && b.items.length > 0).slice(0, wantBoards);
+            for (const board of snap.boards) {
+              if (board.error) {
+                failed.push(board.hashid);
+                warnings.push(`${board.name} ${board.display}: ${board.error}`);
+              }
             }
-          });
+            for (const board of usable) {
+              boardsRead.push({ hashid: board.hashid, name: board.name, display: board.display });
+              for (const item of board.items.slice(0, limit)) {
+                items.push({
+                  rank: item.rank,
+                  title: item.title,
+                  url: item.url,
+                  ...(item.extra ? { heat: item.extra } : {}),
+                  ...(item.description ? { summary: item.description } : {}),
+                  ...(item.thumbnail ? { thumbnail: item.thumbnail } : {}),
+                  platform: board.domain,
+                  fetched_at: snap.generated_at,
+                });
+              }
+            }
+          }
+
+          // The curated fallback still exists for the window before a snapshot
+          // is published, or when its payload is unreadable.
+          if (!snap) {
+            const boards = boardsInCategory(category, wantBoards);
+            if (boards.length === 0) {
+              return errorContent(
+                `No boards in "${category}". Available verticals: ${FREE_CATEGORIES.join(", ")}.`,
+              );
+            }
+            const settled = await Promise.allSettled(boards.map((b) => fetchBoard(asBoard(b), limit)));
+            settled.forEach((result, i) => {
+              if (result.status === "fulfilled") {
+                items.push(...result.value.items);
+                boardsRead.push({ hashid: boards[i].hashid, name: boards[i].name, display: boards[i].display });
+              } else {
+                const why = result.reason instanceof Error ? result.reason.message : String(result.reason);
+                warnings.push(`${boards[i].name} ${boards[i].display}: ${why}`);
+                failed.push(boards[i].hashid);
+              }
+            });
+          }
 
           if (items.length === 0) {
             return errorContent(
-              `Every board in "${category}" failed: ${warnings.join("; ")}. Nothing was substituted, because a different vertical is not an answer.`,
+              `No items came back for "${category}". ${warnings.slice(0, 3).join("; ")}`.trim(),
             );
           }
 
@@ -133,7 +192,9 @@ export function registerListHotTopics(server: McpServer): void {
           return jsonContent({
             category,
             category_label: CATEGORY_LABELS[category],
-            boards_read: boards.map((b) => ({ hashid: b.hashid, name: b.name, display: b.display })),
+            boards_read: boardsRead,
+            boards_in_vertical: snap ? { attempted: snap.attempted, ok: snap.ok } : undefined,
+            snapshot_generated_at: snap?.generated_at,
             fetched_at: new Date().toISOString(),
             count: items.length,
             warnings,
@@ -147,7 +208,6 @@ export function registerListHotTopics(server: McpServer): void {
             items: lang === "en" && newest ? attachEnglish(items, newest.index) : items,
           });
         }
-
         // --- one named board -------------------------------------------------
         if (board) {
           const catalogue = await getBoardCatalogue();

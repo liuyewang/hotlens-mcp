@@ -32,7 +32,7 @@ const freeAdapters: SourceAdapter[] = [
  * Registered unconditionally — withholding them until a key exists is exactly
  * the friction this tier removes.
  */
-const FREE_TIER_SPEC_IDS = ["zhihu", "toutiao"];
+const FREE_TIER_SPEC_IDS = ["zhihu", "toutiao", "wechat"];
 
 function freeTierAdapters(): SourceAdapter[] {
   return tophubSpecs.filter((s) => FREE_TIER_SPEC_IDS.includes(s.id)).map(createTophubAdapter);

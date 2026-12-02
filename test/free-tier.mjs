@@ -20,10 +20,14 @@ const proc = spawn("node", [`${pkgRoot}dist/index.js`], {
   env: { ...process.env, HOTLENS_TOPHUB_KEY: "", tophub_data_key: "" },
 });
 
+// `news` and the WeChat board, not shopping/finance: those two verticals have
+// no snapshot published while the aggregator balance is empty, and a test that
+// asserts a vertical we know is unpublished would fail for a reason that has
+// nothing to do with the free tier working.
 const CASES = [
-  { category: "shopping", limit: 3 },
-  { category: "finance", limit: 3 },
-  { platform: "zhihu", limit: 3 },
+  { category: "news", limit: 3 },
+  { category: "news", boards: 6, limit: 2 },
+  { board: "WnBe01o371", limit: 3 },
 ];
 
 let buf = "";

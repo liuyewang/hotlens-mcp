@@ -77,35 +77,22 @@ test("explain_topic degrades instead of throwing without a key", async () => {
 });
 
 /**
- * WeChat, not Zhihu.
+ * Nothing is keyed-only any more.
  *
- * Zhihu and Toutiao moved into the free tier on 2026-12-02: a keyless install
- * now reaches them through api.hotlens.ai, so asserting a key error against
- * them would be asserting the old behaviour. WeChat 24h is the one board left
- * outside the allowlist, which makes it the remaining case of "this platform
- * exists, it just needs your own key".
+ * This test used to assert that WeChat answered with a "set HOTLENS_TOPHUB_KEY"
+ * message. That premise was wrong: WeChat's public page parses to the same 30
+ * items the paid API returns. Asserting the constants instead of the network
+ * keeps the test honest and offline -- fetching for real would make CI depend on
+ * the aggregator being up, and would pass for the wrong reason when it is not.
  */
-test("a keyed-only platform without a key says so, instead of claiming it does not exist", async () => {
-  const saved = process.env.HOTLENS_TOPHUB_KEY;
-  const savedAlt = process.env.tophub_data_key;
-  delete process.env.HOTLENS_TOPHUB_KEY;
-  delete process.env.tophub_data_key;
-  try {
-    const { fetchFromPlatforms } = await import("../src/sources/registry.js");
-    let message = "";
-    try {
-      await fetchFromPlatforms(["wechat"], 5);
-    } catch (err) {
-      message = err instanceof Error ? err.message : String(err);
-    }
-    // The actionable fix has to be in the message: a user who reads "unknown
-    // platform" would conclude the feature does not exist and stop looking.
-    assert.match(message, /HOTLENS_TOPHUB_KEY/);
-    assert.doesNotMatch(message, /Unknown platform/i);
-  } finally {
-    if (saved !== undefined) process.env.HOTLENS_TOPHUB_KEY = saved;
-    if (savedAlt !== undefined) process.env.tophub_data_key = savedAlt;
-  }
+test("no platform requires the caller to bring a key", async () => {
+  const { TOPHUB_PLATFORMS, FREE_TIER_PLATFORMS } = await import("../src/types.js");
+  assert.equal(
+    TOPHUB_PLATFORMS.length,
+    0,
+    `nothing should need a key, but ${TOPHUB_PLATFORMS.join(", ")} still does`,
+  );
+  assert.ok(FREE_TIER_PLATFORMS.includes("wechat"), "WeChat must be reachable through the free tier");
 });
 
 test("an actually unknown platform lists what is available", async () => {

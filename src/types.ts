@@ -15,20 +15,24 @@ export type PlatformId = (typeof PLATFORM_IDS)[number];
 /**
  * Platforms that only work with the caller's own aggregator key.
  *
- * WeChat 24h is the one board in this set that is outside the service's free
- * allowlist: it is a closed ecosystem and the page fallback does not carry it.
+ * Empty as of 0.6.1. WeChat 24h used to live here on the belief that its page
+ * was not readable without a key. That was a guess and it was wrong: the page
+ * parses to the same 30 items the paid API returns, read counts included. Every
+ * platform now works with no key at all. The constant stays so the
+ * PLATFORM_NEEDS_KEY branch remains correct if a keyed-only source is added.
  */
-export const TOPHUB_PLATFORMS: PlatformId[] = ["wechat"];
+export const TOPHUB_PLATFORMS: PlatformId[] = [];
 
 /**
  * Platforms reached through the free tier at api.hotlens.ai.
  *
- * These used to need a key too. They no longer do: the service holds one, the
- * board is on its allowlist, and the caller pays nothing. Local direct fetches
- * were tried and refused (Zhihu answers 401 on every hot-list endpoint), so the
- * aggregator's copy is the only source that works.
+ * None of these need a key. The service holds one, the board is on its
+ * allowlist, and the caller pays nothing. Local direct fetches were tried and
+ * refused (Zhihu answers 401 on every hot-list endpoint), so the aggregator's
+ * copy is the only source that works. If a caller does supply a key, their own
+ * quota is used first and this tier is only the fallback.
  */
-export const FREE_TIER_PLATFORMS: PlatformId[] = ["zhihu", "toutiao"];
+export const FREE_TIER_PLATFORMS: PlatformId[] = ["zhihu", "toutiao", "wechat"];
 
 /**
  * A board in the aggregator's catalogue.

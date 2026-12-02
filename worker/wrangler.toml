@@ -15,3 +15,9 @@ routes = [
 [[kv_namespaces]]
 binding = "BRIEFS"
 id = "21ecc4bba8ce4154af601fa04a694239"
+
+# One row per webhook delivery. Doubles as the spend ledger: tophub bills 1u
+# per callback, so COUNT() over this dataset *is* the monthly bill.
+# [[analytics_engine_datasets]]  -- 需先在 Dashboard 启用，见 docs/06
+# binding = "WH_METRICS"
+# dataset = "hotlens_webhook"

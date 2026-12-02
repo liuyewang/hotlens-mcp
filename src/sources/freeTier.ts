@@ -49,6 +49,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   { hashid: "x9ozB4KoXb", name: "今日头条", display: "头条热榜", domain: "toutiao.com", category: "news" },
   { hashid: "wWmoO5Rd4E", name: "澎湃", display: "热榜", domain: "thepaper.cn", category: "news" },
   { hashid: "mproPpoq6O", name: "知乎", display: "热榜", domain: "zhihu.com", category: "news" },
+  { hashid: "WnBe01o371", name: "微信", display: "24h热文榜", domain: "mp.weixin.qq.com", category: "news" },
 
   { hashid: "Q1Vd5Ko85R", name: "36氪", display: "24小时热榜", domain: "36kr.com", category: "tech" },
   { hashid: "74Kvx59dkx", name: "IT之家", display: "日榜", domain: "ithome.com", category: "tech" },
@@ -97,4 +98,53 @@ export function boardsInCategory(category: FreeCategory, max = 3): FreeBoard[] {
 /** Categories that actually have boards, for building the enum. */
 export function populatedCategories(): FreeCategory[] {
   return FREE_CATEGORIES.filter((c) => FREE_BOARDS.some((b) => b.category === c));
+}
+
+/** One board as it appears inside a published snapshot. */
+export interface SnapshotBoard {
+  hashid: string;
+  name: string;
+  display: string;
+  domain: string;
+  items: Array<{
+    rank: number;
+    title: string;
+    url: string;
+    extra?: string;
+    description?: string;
+    thumbnail?: string;
+  }>;
+  error?: string;
+}
+
+export interface CategorySnapshot {
+  category: string;
+  generated_at: string;
+  attempted: number;
+  ok: number;
+  boards: SnapshotBoard[];
+}
+
+/**
+ * The whole vertical, in one request.
+ *
+ * The service publishes a snapshot twice a day; this reads it. One request
+ * beats three concurrent board reads both in latency and in the number of
+ * boards we can offer -- a caller asking for `news` used to be capped at the
+ * three curated boards because each one was a separate upstream call, and now
+ * every board in the vertical is already in the same payload.
+ */
+export async function fetchCategorySnapshot(category: FreeCategory): Promise<CategorySnapshot> {
+  const res = await fetch(`${HOTLENS_FREE_BASE}/v1/snapshot/${category}`, {
+    signal: AbortSignal.timeout(25_000),
+  });
+  const body = (await res.json()) as
+    | { data: CategorySnapshot }
+    | { error?: boolean; status?: number; msg?: string };
+
+  if (!res.ok || "error" in body) {
+    const msg = "error" in body ? (body.msg ?? `HTTP ${res.status}`) : `HTTP ${res.status}`;
+    throw new Error(`snapshot for ${category} unavailable: ${msg}`);
+  }
+  return (body as { data: CategorySnapshot }).data;
 }
