@@ -39,7 +39,7 @@ const jsonContent = (payload: unknown) => ({
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is currently trending on Chinese platforms (Weibo, Douyin, Baidu, Bilibili, Juejin, Zhihu, Toutiao, WeChat 24h) or Hacker News. Call this when the user asks what China is talking about right now, or when you need raw trending titles before explaining them with explain_topic. Omit every filter to get every source this install has enabled at once.",
+    "List what is currently trending on Chinese platforms (Weibo, Douyin, Baidu, Bilibili, Juejin, Zhihu, Toutiao, WeChat 24h) or Hacker News. Call this when the user asks what China is talking about right now, or when you need raw trending titles before explaining them with explain_topic. Pass lang=\"en\" when the user wants English: it attaches an English headline and a one-sentence gloss to every item the daily brief already covered, at no extra cost and without a model call. Omit every filter to get every source this install has enabled at once.",
     {
       platform: z
         .enum(PLATFORM_IDS)
