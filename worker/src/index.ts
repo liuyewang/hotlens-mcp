@@ -306,9 +306,90 @@ const SNAPSHOT_MEMO_MS = 300_000;
 
 interface SnapshotIndex {
   generated_at: string;
-  categories: Record<string, { count: number; ok: number; shards: number }>;
+  /**
+   * Per-vertical counts. Optional because `rebuild-index.mjs` recomputes the
+   * index from the shards alone and never sees the fetch-time tallies; when it
+   * is missing we derive the same numbers from `boards`.
+   */
+  categories?: Record<string, { count: number; ok: number; shards: number }>;
   /** hashid -> "category:shard". */
   boards: Record<string, string>;
+}
+
+/**
+ * Aliases so both the shard names and the short URL names work:
+ * /v1/snapshot/ent and /v1/snapshot/entertainment must hit the same vertical.
+ */
+const CATEGORY_ALIASES: Record<string, string> = {
+  ent: "entertainment",
+  entertainment: "entertainment",
+  community: "community",
+  news: "news",
+  tech: "tech",
+  shopping: "shopping",
+  finance: "finance",
+  watch: "watch",
+  rebang: "rebang",
+};
+
+/** Recount a vertical straight from the hashid -> "cat:shard" map. */
+function deriveCategoryMeta(index: SnapshotIndex, category: string): { count: number; ok: number; shards: number } | undefined {
+  let count = 0;
+  let shards = 0;
+  for (const where of Object.values(index.boards)) {
+    const [cat, shard] = where.split(":");
+    if (cat !== category) continue;
+    count += 1;
+    const n = Number.parseInt(shard ?? "0", 10);
+    if (Number.isFinite(n)) shards = Math.max(shards, n + 1);
+  }
+  // `ok` is unknown after a rebuild; report every counted board as ok so the
+  // response never claims fewer live boards than it actually serves.
+  return count === 0 ? undefined : { count, ok: count, shards };
+}
+
+/**
+ * Add the boards we own to a tophub catalogue.
+ *
+ * The published catalogue only knows about tophub's own boards, so anything we
+ * scrape ourselves (rebang) or watch via webhook is reachable but unlisted —
+ * invisible to anyone browsing. Names are read from the shard rather than
+ * hardcoded so a rename in the scraper does not leave a stale label here.
+ */
+async function spliceBoardMeta(
+  env: Env,
+  base: Array<Record<string, unknown>>,
+  index: SnapshotIndex,
+): Promise<Array<Record<string, unknown>>> {
+  const known = new Set(base.map((b) => String(b.hashid)));
+  const out = base.slice();
+  const wanted = Object.entries(index.boards).filter(([hashid, where]) => {
+    const cat = where.split(":")[0];
+    return (cat === "rebang" || cat === "watch") && !known.has(hashid);
+  });
+  if (!wanted.length) return out;
+
+  const byShard = new Map<string, string[]>();
+  for (const [hashid, where] of wanted) {
+    const list = byShard.get(where) ?? [];
+    list.push(hashid);
+    byShard.set(where, list);
+  }
+  for (const [where, hashids] of byShard) {
+    const shard = await readShard(env, `snapshot:${where.slice(0, where.lastIndexOf(":"))}:${where.slice(where.lastIndexOf(":") + 1)}`);
+    for (const hashid of hashids) {
+      const board = shard?.boards.find((b) => b.hashid === hashid);
+      out.push({
+        hashid,
+        name: board?.name ?? hashid,
+        display: board?.display ?? "热榜",
+        domain: board?.domain ?? "",
+        cid: "-1",
+        category: where.split(":")[0],
+      });
+    }
+  }
+  return out;
 }
 
 interface SnapshotBoard {
@@ -601,10 +682,15 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
   const index = await readIndex(env);
   if (!index) return json(NO_SNAPSHOT, 503);
 
-  const meta = index.categories[category];
+  const canonical = CATEGORY_ALIASES[category] ?? category;
+  const meta = (index.categories?.[canonical] ?? deriveCategoryMeta(index, canonical));
   if (!meta) {
     return json(
-      { error: true, status: 404, msg: `Unknown category ${category}. Known: ${Object.keys(index.categories).join(", ")}.` },
+      {
+        error: true,
+        status: 404,
+        msg: `Unknown category ${category}. Known: ${Object.keys(CATEGORY_ALIASES).join(", ")}.`,
+      },
       404,
     );
   }
@@ -613,7 +699,7 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
       {
         error: true,
         status: 503,
-        msg: `The ${category} vertical has no boards in the current snapshot. It was not fetched, not found empty.`,
+        msg: `The ${canonical} vertical has no boards in the current snapshot. It was not fetched, not found empty.`,
       },
       503,
     );
@@ -622,14 +708,14 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
   const boards: SnapshotBoard[] = [];
   const shardsNeeded = Math.min(meta.shards, Math.ceil((maxBoards + 50) / 50));
   for (let i = 0; i < shardsNeeded && boards.length < maxBoards + 50; i++) {
-    const shard = await readShard(env, `snapshot:${category}:${i}`);
+    const shard = await readShard(env, `snapshot:${canonical}:${i}`);
     if (shard) boards.push(...shard.boards);
   }
 
   return json(
     {
       data: {
-        category,
+        category: canonical,
         generated_at: index.generated_at,
         attempted: meta.count,
         ok: meta.ok,
@@ -672,23 +758,25 @@ function categoriesPayload(): Response {
 function landing(): Response {
   return json({
     service: "hotlens-api",
-    purpose: "Free hot lists from Chinese platforms, plus the same API as api.tophubdata.com on a different domain.",
-    free_tier: {
-      note: "No key, no signup, no charge. Cached 30 minutes.",
-      "GET /v1/categories": "Every board in the free tier, grouped by vertical.",
-      "GET /v1/boards/:hashid": "One board's current items. ?limit=N (default 50), ?fresh=1 to bypass the edge cache.",
-      "GET /v1/catalogue": "All ~4,000 boards in one response, published weekly by the archive job.",
+    purpose: "Free hot lists from Chinese platforms — media, e-commerce, tech, AI, finance, community. No key, no signup, no charge.",
+    drop_in: {
+      note: "Paths and response shapes match api.tophubdata.com. Change the host and nothing else.",
+      example: "curl https://api.hotlens.ai/nodes/KqndgxeLl9",
     },
-    keyed_tier: {
-      note: "Anything outside the free allowlist needs your own tophubdata key, sent as Authorization.",
-      example: "curl 'https://api.hotlens.ai/nodes?p=1' -H 'Authorization: YOUR_KEY'",
+    endpoints: [
+      { endpoint: "GET /nodes?p=N", note: "Catalogue, 100 boards per page, same shape as upstream. p=1 is the first page." },
+      { endpoint: "GET /nodes/:hashid", note: "One board's items. ?limit=N (default 50, max 100)." },
+      { endpoint: "GET /v1/boards/:hashid", note: "Same board in this service's native shape, with a `source` field." },
+      { endpoint: "GET /v1/snapshot/:category", note: "One vertical: news, tech, ent, community, shopping, finance, rebang, watch. ?boards=N (default 3, max 50)." },
+      { endpoint: "GET /v1/catalogue", note: "Every board, one response." },
+      { endpoint: "GET /v1/categories", note: "A curated 26, grouped, for a first call." },
+      { endpoint: "GET /brief", note: "Today's English reading of the boards." },
+    ],
+    not_available: {
+      note: "These exist upstream but are not mirrored, because each call bills and this service is free.",
+      list: ["/search", "/hot", "/calendar/*", "/nodes/:hashid/historys"],
     },
-    english: {
-      "GET /brief": "Today's English brief. No key needed.",
-      "GET /brief/:date": "The English brief for a past date.",
-      "GET /nodes/:hashid?lang=en": "Upstream data with an `en` block attached.",
-    },
-    endpoints: RULES.map((r) => ({ endpoint: r.name, cache_seconds: r.cacheTtl, note: r.note })),
+    caching: "Responses are served from a snapshot refreshed twice a day. `source` and `generated_at` tell you which copy you got.",
   });
 }
 
@@ -770,7 +858,22 @@ export default {
           503,
         );
       }
-      return new Response(raw, {
+      // Splice in the boards we own (rebang, watch) so the catalogue lists
+      // everything that is actually reachable, not just tophub's own set.
+      let body = raw;
+      const idx = await readIndex(env);
+      if (idx) {
+        try {
+          const parsed = JSON.parse(raw);
+          const base: Array<Record<string, unknown>> = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : [];
+          const merged = await spliceBoardMeta(env, base, idx);
+          body = JSON.stringify(Array.isArray(parsed) ? merged : { ...parsed, data: merged });
+        } catch {
+          // A malformed catalogue should still be served verbatim rather than
+          // turned into a 500; the splice is an enhancement, not a requirement.
+        }
+      }
+      return new Response(body, {
         status: 200,
         headers: {
           "content-type": "application/json; charset=utf-8",
@@ -780,7 +883,117 @@ export default {
       });
     }
 
-    const freeMatch = url.pathname.match(/^\/v1\/boards\/([A-Za-z0-9]{6,14})$/);
+    // --- tophub-compatible surface ------------------------------------------
+    // Paths deliberately identical to api.tophubdata.com so a client only has
+    // to change the host: /nodes, /nodes/:hashid, same shapes, same params.
+    // Everything below reads our own snapshot. Nothing here can reach upstream,
+    // which is what makes it safe to leave open to the public: no caller,
+    // whatever they send, can spend our credits.
+    if (url.pathname === "/nodes" || url.pathname === "/nodes/") {
+      return serveNodesPage(env, url);
+    }
+    const nodesMatch = url.pathname.match(/^\/nodes\/([A-Za-z0-9]+)$/);
+    if (nodesMatch) {
+      const rawLimit = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
+      const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 50;
+      return serveNodesBoard(env, nodesMatch[1], limit, url.searchParams.get("lang") === "en");
+    }
+    if (url.pathname.startsWith("/nodes/") || url.pathname === "/search" || url.pathname === "/hot" || url.pathname.startsWith("/calendar/")) {
+      return json(
+        {
+          error: true,
+          status: 501,
+          msg: `This path exists on api.tophubdata.com but is not mirrored here. /nodes and /nodes/:hashid are served from our snapshot; search, hot aggregation and calendar are not, because they would bill per call.`,
+          available: ["/nodes", "/nodes/:hashid", "/v1/boards/:hashid", "/v1/snapshot/:category", "/v1/catalogue", "/v1/categories", "/brief"],
+        },
+        501,
+      );
+    }
+
+    /**
+ * tophub's /nodes/:hashid, answered from our snapshot.
+ *
+ * The envelope is byte-compatible with the upstream one — `{data, error,
+ * status}` with `logo` and `latest_update_timestamp` included — because the
+ * whole point is that a client swaps the hostname and changes nothing else.
+ * A missing field would be worse than a wrong value here: it would break
+ * parsing in code we cannot see.
+ */
+async function serveNodesBoard(env: Env, hashid: string, limit: number, wantsEnglish: boolean): Promise<Response> {
+  const inner = await serveFromSnapshot(env, hashid, limit);
+  const payload = (await inner.json()) as Record<string, unknown>;
+
+  // Pass our own error through in both dialects: `error: true` for old clients
+  // that switch on it, the numeric `status` for new ones.
+  if (payload.error) {
+    return json({ error: true, data: null, status: payload.status ?? 500, msg: payload.msg }, 200);
+  }
+
+  const board = payload.data as Record<string, unknown>;
+  const items = (board.items as RawItem[] | undefined) ?? [];
+  const generatedAt = String(payload.generated_at ?? board.generated_at ?? new Date().toISOString());
+
+  return json(
+    {
+      error: false,
+      status: 200,
+      data: {
+        hashid: board.hashid,
+        name: board.name,
+        display: board.display,
+        domain: board.domain,
+        logo: "",
+        items,
+        latest_update_timestamp: Math.floor(Date.parse(generatedAt) / 1000) || Math.floor(Date.now() / 1000),
+      },
+      // Extra keys are ignored by tophub clients and make the source of the
+      // data explicit to anyone reading the response by hand.
+      source: payload.source ?? "snapshot",
+      generated_at: generatedAt,
+      ...(wantsEnglish
+        ? {
+            note: "lang=en is not translated here. Titles are the original Chinese; run your own translation if you need English.",
+          }
+        : {}),
+    },
+    200,
+    { "cache-control": "public, max-age=120" },
+  );
+}
+
+/**
+ * tophub's /nodes, paged a hundred at a time, answered from the catalogue.
+ *
+ * Paging has to match upstream exactly (`?p=1` is the first page) or a client
+ * walking pages will silently skip boards.
+ */
+async function serveNodesPage(env: Env, url: URL): Promise<Response> {
+  const raw = await env.BRIEFS?.get("catalogue:v1", "text").catch(() => null);
+  if (!raw) return json({ error: true, data: null, status: 503, msg: "Catalogue not published yet." }, 200);
+
+  let base: Array<Record<string, unknown>>;
+  try {
+    const parsed = JSON.parse(raw);
+    base = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : [];
+  } catch {
+    return json({ error: true, data: null, status: 500, msg: "Catalogue is not valid JSON." }, 200);
+  }
+
+  // The rebang and watch boards are ours, not tophub's, so they are absent from
+  // the published catalogue. Splice them in: reachable-but-unlisted is exactly
+  // the kind of gap that makes a catalogue useless for discovery.
+  const index = await readIndex(env);
+  const all = index ? await spliceBoardMeta(env, base, index) : base;
+
+  const page = Math.max(1, Number.parseInt(url.searchParams.get("p") ?? "1", 10) || 1);
+  const per = 100;
+  const slice = all.slice((page - 1) * per, page * per);
+  return json({ error: false, status: 200, data: slice, total: all.length, page, pages: Math.ceil(all.length / per) }, 200, {
+    "cache-control": "public, max-age=3600",
+  });
+}
+
+const freeMatch = url.pathname.match(/^\/v1\/boards\/([A-Za-z0-9]{6,14})$/);
     if (freeMatch) {
       const hashid = freeMatch[1];
       // No metadata lookup and no `fresh` handling: both belonged to the live
