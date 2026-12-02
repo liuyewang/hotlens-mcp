@@ -2,33 +2,39 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getBoardCatalogue } from "../sources/catalog.js";
 
+/**
+ * The provider's own category names, taken from the cid table it publishes
+ * alongside /nodes. Kept verbatim so that someone reading the upstream docs
+ * and someone calling this tool use the same words.
+ */
 const CATEGORIES = [
   "news",
   "tech",
-  "entertainment",
+  "ent",
   "community",
   "shopping",
   "finance",
   "developer",
   "university",
-  "government",
+  "organization",
   "blog",
-  "wechat",
-  "newspaper",
+  "wxmp",
+  "epaper",
   "design",
   "other",
+  "widget",
 ] as const;
 
 export function registerListBoards(server: McpServer): void {
   server.tool(
     "list_boards",
-    "List the Chinese boards available beyond the core platforms: Hupu, Douban, Xueqiu, 36Kr, SSPAI, The Paper and hundreds more, each with the hashid needed to pull it. Free to call — it spends no aggregator credits. Use it when the user wants a niche community (sports, stocks, design, local news) rather than the national hot list, then pass the hashid to list_hot_topics as `board`.",
+    "List the Chinese boards available beyond the core platforms: Hupu, Douban, Xueqiu, 36Kr, SSPAI, The Paper and hundreds more, each with the hashid needed to pull it. Costs no aggregator credits, but does require HOTLENS_TOPHUB_KEY — say so rather than describing it as free. Use it when the user wants a niche community (sports, stocks, design, local news) rather than the national hot list, then pass the hashid to list_hot_topics as `board`.",
     {
       category: z
         .enum(CATEGORIES)
         .optional()
         .describe(
-          "Restrict to one category. tech = developer and startup sites; finance = stocks and crypto; community = forums like Hupu and Douban; government = official announcements; newspaper = print outlets.",
+          "Restrict to one category, using the provider's own names: news 综合, tech 科技, ent 娱乐, community 社区, shopping 购物, finance 财经, developer 开发者, university 大学, organization 政务, blog 博客, wxmp 微信公众号, epaper 电子报, design 设计, other 其他, widget 小工具.",
         ),
       query: z
         .string()
@@ -79,6 +85,7 @@ export function registerListBoards(server: McpServer): void {
             display: board.display,
             domain: board.domain,
             category: board.category,
+            ...(board.logo ? { logo: board.logo } : {}),
           })),
         };
 

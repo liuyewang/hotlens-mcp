@@ -30,7 +30,9 @@ export interface Board {
   /** Board type on that site, e.g. 热榜 */
   display: string;
   domain: string;
-  /** Human-readable category, e.g. "tech" */
+  /** Site icon, when the provider supplies one. */
+  logo?: string;
+  /** Category id from the provider's own table: news, tech, ent, wxmp, ... */
   category: string;
   cid: string;
 }

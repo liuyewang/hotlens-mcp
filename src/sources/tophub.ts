@@ -29,10 +29,16 @@ interface TophubResponse {
  * hashid and mixing them into one "platform" would make rank meaningless.
  */
 interface NodeSpec {
-  /** A core PlatformId, or a domain for a board reached by hashid. */
+  /** Cache key. Must be unique across every source, so boards use their hashid. */
   id: string;
   label: string;
   hashid: string;
+  /**
+   * What goes on each item's `platform`. Defaults to id. Boards override it
+   * with the domain, because "github.com" reads better than "rYqoXQ8vOD" — and
+   * github.com alone would be an unsafe cache key (53 boards share it).
+   */
+  itemPlatform?: string;
 }
 
 function extraToHeat(extra: unknown): string | undefined {
@@ -74,7 +80,7 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
         .slice(0, limit)
         .map((it, i) =>
           makeItem(
-            spec.id,
+            spec.itemPlatform ?? spec.id,
             typeof it.rank === "number" && it.rank > 0 ? it.rank : i + 1,
             String(it.title ?? ""),
             String(it.url ?? ""),
@@ -98,9 +104,13 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
  */
 export function createBoardAdapter(board: Board): SourceAdapter {
   return createTophubAdapter({
-    id: board.domain || board.hashid,
+    // The hashid, not the domain: 53 boards live under github.com and 43 under
+    // cac.gov.cn, so a domain-keyed cache would serve one board's items for
+    // another. The domain still reaches the user, via itemPlatform.
+    id: board.hashid,
     label: `${board.name || board.domain} ${board.display}`.trim(),
     hashid: board.hashid,
+    itemPlatform: board.domain || board.name || board.hashid,
   });
 }
 

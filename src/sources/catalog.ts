@@ -14,19 +14,30 @@ import { fetchJson } from "./types.js";
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_PAGES = 40;
 
+/**
+ * Verbatim from the provider's documentation, which publishes the cid table
+ * with the free /nodes response. Do not "improve" these names: a caller who
+ * read the docs will write `ent` and `wxmp`, and a prettier alias makes their
+ * query return nothing.
+ *
+ *   news 综合 / tech 科技 / ent 娱乐 / community 社区 / shopping 购物
+ *   finance 财经 / developer 开发者 / university 大学 / organization 政务
+ *   blog 博客专栏 / wxmp 微信公众号 / epaper 电子报 / design 设计
+ *   other 其他 / widget 小工具
+ */
 const CID_CATEGORY: Record<string, string> = {
   "1": "news",
   "2": "tech",
-  "3": "entertainment",
+  "3": "ent",
   "4": "community",
   "5": "shopping",
   "6": "finance",
   "7": "developer",
   "8": "university",
-  "9": "government",
+  "9": "organization",
   "10": "blog",
-  "11": "wechat",
-  "12": "newspaper",
+  "11": "wxmp",
+  "12": "epaper",
   "13": "design",
   "0": "other",
   "-1": "widget",
@@ -37,12 +48,19 @@ interface RawNode {
   name?: string;
   display?: string;
   domain?: string;
+  logo?: string;
   cid?: string | number;
 }
 
 interface NodesResponse {
   error?: boolean;
-  data?: RawNode[];
+  /**
+   * An array on success. On refusal the API returns `{}` here and an HTTP 200,
+   * so never assume this is iterable.
+   */
+  data?: RawNode[] | Record<string, never>;
+  msg?: string;
+  status?: number;
 }
 
 interface CatalogueFile {
@@ -62,7 +80,15 @@ function readDisk(): CatalogueFile | null {
     const parsed = JSON.parse(raw) as CatalogueFile;
     if (!Array.isArray(parsed.boards) || parsed.boards.length === 0) return null;
     if (Date.now() - parsed.fetchedAt > CACHE_TTL_MS) return null;
-    return parsed;
+    // `category` is derived from cid, never a stored truth: a cache written
+    // before the names were corrected must not keep serving the old words.
+    return {
+      fetchedAt: parsed.fetchedAt,
+      boards: parsed.boards.map((board) => ({
+        ...board,
+        category: CID_CATEGORY[String(board.cid)] ?? "other",
+      })),
+    };
   } catch {
     return null;
   }
@@ -87,6 +113,7 @@ function toBoard(node: RawNode): Board | null {
     name: (node.name ?? "").trim(),
     display: (node.display ?? "").trim(),
     domain: (node.domain ?? "").trim(),
+    ...(node.logo?.trim() ? { logo: node.logo.trim() } : {}),
     category: CID_CATEGORY[cid] ?? "other",
     cid,
   };
@@ -96,7 +123,7 @@ async function fetchCatalogue(): Promise<Board[]> {
   const key = loadConfig().tophubKey;
   if (!key) {
     throw new Error(
-      "The board catalogue needs HOTLENS_TOPHUB_KEY. Without it only the six keyless platforms are available.",
+      "The board catalogue needs HOTLENS_TOPHUB_KEY. It costs no credits to list, but the endpoint still requires a key. Without one, only the six keyless platforms are available.",
     );
   }
 
@@ -107,7 +134,22 @@ async function fetchCatalogue(): Promise<Board[]> {
       { headers: { Authorization: key } },
       15000,
     );
-    const nodes = json.data ?? [];
+    // Refusals arrive as HTTP 200 with data:{}. Reading `data` as an array
+    // would throw "not iterable", which tells the user nothing useful.
+    if (json.error) {
+      const detail = json.msg ?? `status ${json.status ?? "unknown"}`;
+      if (json.status === 100201 || /授权|authoriz/i.test(detail)) {
+        throw new Error(
+          `HOTLENS_TOPHUB_KEY was rejected by the catalogue endpoint (${detail}). Check the key, then retry.`,
+        );
+      }
+      if (json.status === 100300) {
+        throw new Error(`Aggregator balance is exhausted (${detail}). Top up to list boards.`);
+      }
+      throw new Error(`The catalogue endpoint refused the request: ${detail}`);
+    }
+
+    const nodes = Array.isArray(json.data) ? json.data : [];
     for (const node of nodes) {
       const board = toBoard(node);
       if (board) boards.set(board.hashid, board);

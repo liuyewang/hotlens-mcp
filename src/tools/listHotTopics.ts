@@ -50,7 +50,16 @@ export function registerListHotTopics(server: McpServer): void {
               `No board matched "${board}". Call list_boards to see which boards exist, or pass one of the core platforms instead: ${availablePlatforms().join(", ")}.`,
             );
           }
-          const result = await fetchBoard(found, limit);
+          // A board that fails must not fall back to yesterday's *other*
+          // platforms: the user asked for Hupu, not a consolation Weibo list.
+          let result;
+          try {
+            result = await fetchBoard(found, limit);
+          } catch (boardErr) {
+            return errorContent(
+              `That board could not be fetched: ${boardErr instanceof Error ? boardErr.message : String(boardErr)}. Nothing else was substituted, because a different board is not an answer.`,
+            );
+          }
           if (result.items.length > 0) {
             // Archiving is a side effect of reading, never a reason to fail.
             try {

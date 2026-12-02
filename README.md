@@ -57,14 +57,14 @@ Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus 
 
 ### `list_boards`
 
-The catalogue of what else exists: 3,992 boards across 473+ domains, measured 2026-12-02. Hupu, Douban, Xueqiu, 36Kr, SSPAI, The Paper, local newspapers, government bulletins.
+The catalogue of what else exists: 3,992 boards across 2,304 domains, measured 2026-12-02. Hupu, Douban, Xueqiu, 36Kr, SSPAI, The Paper, local newspapers, government bulletins.
 
 ```
 list_boards({ category: "finance", limit: 20 })
 list_boards({ query: "hupu" })
 ```
 
-Free to call — it spends no aggregator credits, and the catalogue itself is cached for seven days. It returns `hashid` and `domain` for each board. Pass either one to `list_hot_topics` as `board`.
+**No credits are spent by listing**, and the catalogue is cached for seven days — but the endpoint still requires `HOTLENS_TOPHUB_KEY`. Without a key this tool returns an error naming the variable, which is the honest answer; the six keyless platforms keep working either way. It returns `hashid` and `domain` for each board. Pass either one to `list_hot_topics` as `board`.
 
 Why this exists: nine platforms answer "what is China talking about", but they cannot answer "what are Chinese *sports fans* talking about" or "what are Chinese *retail investors* arguing about". Those are different boards.
 
