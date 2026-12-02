@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HotLens — What China is talking about, explained</title>
-<meta name="description" content="An MCP server that turns Chinese trending topics into English context: who is involved, why it matters, and how far it has spread. Weibo, Douyin, Baidu, Bilibili, Juejin and Hacker News.">
+<meta name="description" content="An MCP server that turns Chinese trending topics into English context: who is involved, why it matters, and how far it has spread. Nine boards across Weibo, Douyin, Baidu, Bilibili, Juejin, Hacker News, Zhihu, Toutiao and WeChat.">
 <link rel="canonical" href="https://hotlens.ai/">
 <meta name="theme-color" content="#08090a">
 <meta property="og:type" content="website">
@@ -357,12 +357,13 @@
   <div class="wrap">
     <h2>What it reads</h2>
     <p class="lead">
-      Each source fails independently. One blocked request does not take down the other five.
+      Nine boards. Six work with zero configuration. Each source fails independently,
+      so one blocked request does not take down the rest.
     </p>
 
     <table>
       <thead>
-        <tr><th>Platform</th><th>Status</th><th>Cookie</th><th>Notes</th></tr>
+        <tr><th>Platform</th><th>Status</th><th>Key</th><th>Notes</th></tr>
       </thead>
       <tbody>
         <tr><td>Weibo Hot Search</td><td><span class="pill ok">working</span></td><td>no</td><td>Loudest public-opinion signal</td></tr>
@@ -371,17 +372,21 @@
         <tr><td>Bilibili Ranking</td><td><span class="pill ok">working</span></td><td>no</td><td>Younger, video-first audience</td></tr>
         <tr><td>Juejin</td><td><span class="pill ok">working</span></td><td>no</td><td>Developer audience</td></tr>
         <tr><td>Hacker News</td><td><span class="pill ok">working</span></td><td>no</td><td>Baseline for comparison</td></tr>
-        <tr><td>Zhihu</td><td><span class="pill wait">planned</span></td><td>yes</td><td>401 without an authenticated cookie</td></tr>
+        <tr><td>Zhihu Hot List</td><td><span class="pill ok">opt-in</span></td><td>yes</td><td>Long-form opinion, with the platform's own summary</td></tr>
+        <tr><td>Toutiao Hot Board</td><td><span class="pill ok">opt-in</span></td><td>yes</td><td>Mass-market news attention</td></tr>
+        <tr><td>WeChat 24h Articles</td><td><span class="pill ok">opt-in</span></td><td>yes</td><td>What the closed ecosystem is reading</td></tr>
       </tbody>
     </table>
 
     <div class="note">
-      <strong style="color:var(--text)">Why Zhihu is "planned" rather than shipped:</strong>
-      a source that fails half the time is worse than a source that is absent.
-      We list it so you know what is coming, not to inflate the feature list.
+      <strong style="color:var(--text)">Why three of them need a key:</strong>
+      Zhihu answers 401 even to a full browser request, and Toutiao and WeChat are
+      closed boards. Rather than ship a broken adapter, those three run through a
+      commercial Chinese aggregator that you bring your own key for — set
+      <code>HOTLENS_TOPHUB_KEY</code>, about CN¥0.01 per call, no data no charge.
+      Without a key they are not registered at all, so the six keyless boards always work.
     </div>
-  </div>
-</section>
+  </section>
 
 <section class="cta" id="install">
   <div class="wrap">
