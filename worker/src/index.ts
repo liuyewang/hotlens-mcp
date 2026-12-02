@@ -122,6 +122,9 @@ const CATEGORY_LABELS: Record<string, { en: string; zh: string }> = {
   developer: { en: "Developer and open source", zh: "开发者" },
   community: { en: "Forums and communities", zh: "社区" },
   entertainment: { en: "Entertainment and video", zh: "娱乐" },
+  // `ent` is what the watchlist stores; `entertainment` is what the old shard
+  // names used. Both must resolve to a label or the group renders as "ent".
+  ent: { en: "Entertainment and video", zh: "娱乐" },
 };
 
 interface Env {
@@ -320,9 +323,12 @@ interface SnapshotIndex {
  * Aliases so both the shard names and the short URL names work:
  * /v1/snapshot/ent and /v1/snapshot/entertainment must hit the same vertical.
  */
+/** The only shard the service reads. Everything else in KV is legacy. */
+const WATCH_SHARD_KEY = "snapshot:watch:0";
+
 const CATEGORY_ALIASES: Record<string, string> = {
-  ent: "entertainment",
-  entertainment: "entertainment",
+  ent: "ent",
+  entertainment: "ent",
   community: "community",
   news: "news",
   tech: "tech",
@@ -410,6 +416,8 @@ interface SnapshotBoard {
   display: string;
   domain: string;
   items: RawItem[];
+  /** Vertical, assigned when the board was added to the watchlist. */
+  group?: string;
   error?: string;
 }
 
@@ -690,49 +698,40 @@ async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promi
  * before seeing a single headline. Only the shards needed to satisfy the
  * request are read, which keeps a 3-board answer at one KV read.
  */
+/**
+ * One vertical, from the single watchlist shard.
+ *
+ * There is exactly one shard now. The service covers the boards the user
+ * subscribes to (35 of them), not the upstream catalogue's 1,758 — scraping
+ * everything twice a day cost about ¥1,055/month for boards nobody asked for.
+ * A vertical is therefore a filter over one shard, not a walk across many.
+ */
 async function serveCategorySnapshot(env: Env, category: string, maxBoards: number): Promise<Response> {
-  const index = await readIndex(env);
-  if (!index) return json(NO_SNAPSHOT, 503);
-
   const canonical = CATEGORY_ALIASES[category] ?? category;
-  const meta = (index.categories?.[canonical] ?? deriveCategoryMeta(index, canonical));
-  if (!meta) {
+  const shard = await readShard(env, WATCH_SHARD_KEY);
+  if (!shard) return json(NO_SNAPSHOT, 503);
+
+  const pool = shard.boards.filter((b) => (b.group ?? "news") === canonical);
+  if (!pool.length) {
     return json(
       {
         error: true,
         status: 404,
-        msg: `Unknown category ${category}. Known: ${Object.keys(CATEGORY_ALIASES).join(", ")}.`,
+        msg: `No board in the ${canonical} vertical. The service covers ${shard.boards.length} curated boards; GET /v1/categories lists them all.`,
       },
       404,
     );
-  }
-  if (meta.count === 0) {
-    return json(
-      {
-        error: true,
-        status: 503,
-        msg: `The ${canonical} vertical has no boards in the current snapshot. It was not fetched, not found empty.`,
-      },
-      503,
-    );
-  }
-
-  const boards: SnapshotBoard[] = [];
-  const shardsNeeded = Math.min(meta.shards, Math.ceil((maxBoards + 50) / 50));
-  for (let i = 0; i < shardsNeeded && boards.length < maxBoards + 50; i++) {
-    const shard = await readShard(env, `snapshot:${canonical}:${i}`);
-    if (shard) boards.push(...shard.boards);
   }
 
   return json(
     {
       data: {
         category: canonical,
-        generated_at: index.generated_at,
-        attempted: meta.count,
-        ok: meta.ok,
-        returned: Math.min(maxBoards, boards.length),
-        boards: boards.slice(0, maxBoards),
+        generated_at: shard.generated_at,
+        attempted: pool.length,
+        ok: pool.filter((b) => !b.error).length,
+        returned: Math.min(maxBoards, pool.length),
+        boards: pool.slice(0, maxBoards),
       },
     },
     200,
@@ -740,30 +739,37 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
   );
 }
 
-function categoriesPayload(): Response {
-  const grouped: Record<string, { en: string; zh: string; boards: Array<Omit<BoardMeta, "category">> }> = {};
-  for (const board of FREE_BOARDS) {
-    const bucket = (grouped[board.category] ??= {
-      en: CATEGORY_LABELS[board.category]?.en ?? board.category,
-      zh: CATEGORY_LABELS[board.category]?.zh ?? board.category,
+/**
+ * Every board in the service, grouped by vertical.
+ *
+ * Read from the live shard rather than a hardcoded allowlist: the allowlist
+ * drifted from reality twice (it still claimed 26 boards when the service had
+ * grown to hundreds, and then again when it shrank back).
+ */
+async function categoriesPayload(env: Env): Promise<Response> {
+  const shard = await readShard(env, WATCH_SHARD_KEY);
+  if (!shard) return json(NO_SNAPSHOT, 503);
+
+  const grouped: Record<string, { en: string; zh: string; boards: Array<{ hashid: string; name: string; display: string; domain: string }> }> = {};
+  for (const board of shard.boards) {
+    const key = board.group ?? "news";
+    const bucket = (grouped[key] ??= {
+      en: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.en ?? key,
+      zh: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.zh ?? key,
       boards: [],
     });
-    bucket.boards.push({
-      hashid: board.hashid,
-      name: board.name,
-      display: board.display,
-      domain: board.domain,
-    });
+    bucket.boards.push({ hashid: board.hashid, name: board.name, display: board.display, domain: board.domain });
   }
   return json(
     {
-      service: "hotlens-api free tier",
-      note: "These boards need no key and cost the caller nothing. Read one with GET /v1/boards/:hashid. The full catalogue is served from a snapshot refreshed twice a day.",
-      snapshot_ttl_seconds: SNAPSHOT_HTTP_TTL,
+      service: "hotlens-api",
+      note: "Every board this service covers. No key, no signup, no charge. Read one with GET /v1/boards/:hashid.",
+      generated_at: shard.generated_at,
+      total: shard.boards.length,
       categories: grouped,
     },
     200,
-    { "cache-control": "public, max-age=3600" },
+    { "cache-control": "public, max-age=300" },
   );
 }
 
@@ -846,7 +852,7 @@ export default {
     if (url.pathname === "/" || url.pathname === "/docs") return landing();
 
     // --- free tier ----------------------------------------------------------
-    if (url.pathname === "/v1/categories") return categoriesPayload();
+    if (url.pathname === "/v1/categories") return categoriesPayload(env);
 
     /**
      * The whole catalogue in one response, pre-built.
@@ -870,6 +876,9 @@ export default {
           503,
         );
       }
+      // Narrow it to what we actually serve. The published catalogue holds
+      // ~4,000 boards from upstream, most of which have no fresh data here; a
+      // listing you cannot open is worse than a shorter listing.
       // Splice in the boards we own (rebang, watch) so the catalogue lists
       // everything that is actually reachable, not just tophub's own set.
       let body = raw;
@@ -879,7 +888,10 @@ export default {
           const parsed = JSON.parse(raw);
           const base: Array<Record<string, unknown>> = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : [];
           const merged = await spliceBoardMeta(env, base, idx);
-          body = JSON.stringify(Array.isArray(parsed) ? merged : { ...parsed, data: merged });
+          // Keep only what the index can serve. `idx.boards` is the watchlist,
+          // so this drops every board we no longer fetch.
+          const served = merged.filter((b) => idx.boards[String(b.hashid)]);
+          body = JSON.stringify(Array.isArray(parsed) ? served : { ...parsed, data: served });
         } catch {
           // A malformed catalogue should still be served verbatim rather than
           // turned into a 500; the splice is an enhancement, not a requirement.

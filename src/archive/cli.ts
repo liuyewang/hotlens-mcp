@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { loadDotEnv } from "../env.js";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
+import { makeItem } from "../sources/types.js";
 import { archiveStats, saveDay, todayLocal } from "./store.js";
 import { BRIEF_PLATFORMS, briefBoard } from "../brief/enrich.js";
 import { loadBriefs, saveBriefs } from "../brief/store.js";
@@ -13,17 +14,85 @@ import type { HotItem } from "../types.js";
  * Intended to run from cron once a day. It writes exactly one file per day, so
  * running it twice simply overwrites today's snapshot with a fresher one.
  */
+/**
+ * Board ids used by the English brief, and where they live in the service.
+ *
+ * Baidu is absent from the account's watchlist, so it is dropped rather than
+ * fetched on the side: the brief reads four boards instead of five, which
+ * changes nothing a reader would notice.
+ */
+const SERVICE_BOARDS: Record<string, string> = {
+  weibo: "KqndgxeLl9",
+  douyin: "DpQvNABoNE",
+  zhihu: "mproPpoq6O",
+  bilibili: "74KvxwokxM",
+};
+
+/** Read boards from the service. No credits: the Worker only touches KV. */
+async function fetchFromService(limit: number): Promise<{ items: HotItem[]; failed: string[] }> {
+  const items: HotItem[] = [];
+  const failed: string[] = [];
+  const base = (process.env.HOTLENS_FREE_BASE || "https://api.hotlens.ai").replace(/\/+$/, "");
+
+  for (const [id, hashid] of Object.entries(SERVICE_BOARDS)) {
+    try {
+      const res = await fetch(`${base}/v1/boards/${hashid}?limit=${limit}`, {
+        signal: AbortSignal.timeout(20_000),
+      });
+      const payload = (await res.json()) as {
+        error?: boolean;
+        data?: { items?: Array<Record<string, unknown>> };
+        msg?: string;
+      };
+      const raw = payload.data?.items;
+      if (payload.error || !raw?.length) {
+        failed.push(id);
+        console.error(`[hotlens archive] ${id}: ${payload.msg ?? "no items"}`);
+        continue;
+      }
+      for (const it of raw) {
+        items.push(
+          makeItem(
+            id,
+            Number(it.rank) || items.length + 1,
+            String(it.title ?? ""),
+            String(it.url ?? ""),
+            typeof it.extra === "string" ? it.extra : undefined,
+            typeof it.description === "string" ? it.description : undefined,
+            typeof it.thumbnail === "string" ? it.thumbnail : undefined,
+          ),
+        );
+      }
+      console.log(`[hotlens archive] ${id}: ${raw.length} items from the service`);
+    } catch (err) {
+      failed.push(id);
+      console.error(`[hotlens archive] ${id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return { items, failed };
+}
+
 async function main(): Promise<void> {
   // A cron job's working directory is not necessarily the project, so the .env
   // next to the installed package is what gets read.
   loadDotEnv();
 
-  const platforms = availablePlatforms();
+  /**
+   * Two ways in.
+   *
+   * `--from-api` reads api.hotlens.ai, which serves the watchlist shard out of
+   * KV: no upstream call, no credits. That is now the default path for cron,
+   * because the old one re-fetched every enabled platform once a day (~¥17.6
+   * at 1u a board) to rebuild data the snapshot already held.
+   *
+   * The direct path is kept for the case the API itself is the thing being
+   * tested — running both at once would double-pay for the same boards.
+   */
+  const fromApi = process.argv.includes("--from-api");
   const startedAt = Date.now();
-
-  // A cron job is not a chat turn: nobody is waiting, so give slow sources room
-  // instead of cutting them off at the interactive deadline.
-  const outcome = await fetchFromPlatforms(platforms, 50, { deadlineMs: 45_000 });
+  const outcome = fromApi
+    ? await fetchFromService(50)
+    : await fetchFromPlatforms(availablePlatforms(), 50, { deadlineMs: 45_000 });
 
   const grouped: Record<string, HotItem[]> = {};
   for (const item of outcome.items) {
