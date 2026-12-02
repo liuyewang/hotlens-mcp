@@ -91,6 +91,26 @@ function todayShanghai(): string {
   return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+function daysAgoShanghai(n: number): string {
+  return new Date(Date.now() - n * 86400 * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * The newest brief available, falling back a few days.
+ *
+ * Asking only for today leaves a nine-hour hole: the brief is written at 09:10
+ * China time, so every request between midnight and then would 404 — during
+ * exactly the hours an American or European reader is awake. Serving
+ * yesterday's brief with the date attached is honest; returning nothing is not.
+ */
+async function latestBrief(env: Env, maxAgeDays = 4): Promise<{ day: BriefDay; age: number } | null> {
+  for (let age = 0; age < maxAgeDays; age += 1) {
+    const day = await loadBrief(env, daysAgoShanghai(age));
+    if (day) return { day, age };
+  }
+  return null;
+}
+
 /**
  * The cache key must include the caller's key, not just the URL.
  *
@@ -193,7 +213,23 @@ export default {
 
     // --- English brief -----------------------------------------------------
     if (url.pathname === "/brief" || url.pathname.startsWith("/brief/")) {
-      const requested = url.pathname === "/brief" ? todayShanghai() : url.pathname.slice("/brief/".length);
+      // No date means "the newest one", not "today's": see latestBrief.
+      if (url.pathname === "/brief") {
+        const found = await latestBrief(env);
+        if (!found) {
+          return json(
+            {
+              error: true,
+              status: 404,
+              msg: "No brief yet. The first one is written shortly after 09:10 China time.",
+            },
+            404,
+          );
+        }
+        return publicBrief(found.day, found.age > 0 ? { age_days: found.age } : {});
+      }
+
+      const requested = url.pathname.slice("/brief/".length);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(requested)) {
         return json({ error: true, status: 400, msg: "Date must be YYYY-MM-DD." }, 400);
       }
@@ -204,7 +240,7 @@ export default {
             error: true,
             status: 404,
             msg: `No brief for ${requested}. It is written once a day and cannot be backfilled.`,
-            available_hint: "Try /brief for today, or check back after 09:10 China time.",
+            available_hint: "GET /brief returns the newest one.",
           },
           404,
         );
@@ -286,9 +322,15 @@ export default {
     // that never asks for lang=en sees an unchanged response.
     const hashidMatch = url.pathname.match(/^\/nodes\/([A-Za-z0-9]+)$/);
     const platform = hashidMatch ? BRIEF_HASHIDS[hashidMatch[1]] : undefined;
-    const dateParam = url.searchParams.get("date") ?? todayShanghai();
-    const day = await loadBrief(env, dateParam);
-    const board = platform && day ? day.boards.find((b) => b.platform === platform) : undefined;
+    const dateParam = url.searchParams.get("date");
+    let found: { day: BriefDay; age: number } | null = null;
+    if (dateParam) {
+      const exact = await loadBrief(env, dateParam);
+      found = exact ? { day: exact, age: 0 } : null;
+    } else {
+      found = await latestBrief(env);
+    }
+    const board = platform && found ? found.day.boards.find((b) => b.platform === platform) : undefined;
 
     let parsed: Record<string, unknown>;
     try {
@@ -304,7 +346,9 @@ export default {
       ? {
           available: true,
           platform,
-          generated_at: day!.generated_at,
+          brief_date: found!.day.date,
+          ...(found!.age > 0 ? { age_days: found!.age } : {}),
+          generated_at: found!.day.generated_at,
           source: "morning capture, not the items above",
           note: "Translated from that morning's capture of this board, so it will not line up one-for-one with the live items in `data`.",
           items: board.items.map((item) => ({
@@ -317,7 +361,9 @@ export default {
       : {
           available: false,
           reason: platform
-            ? `No brief for ${dateParam}. It is written once a day around 09:10 China time.`
+            ? dateParam
+              ? `No brief for ${dateParam}. It is written once a day and cannot be backfilled.`
+              : "No brief yet. The first one is written shortly after 09:10 China time."
             : "This board is outside the five that get a daily translation (weibo, douyin, baidu, zhihu, bilibili).",
         };
 

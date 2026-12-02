@@ -57,3 +57,51 @@ curl 'http://localhost:8787/nodes?p=1' -H "Authorization: $KEY"
 ```bash
 CLOUDFLARE_API_TOKEN=... npx wrangler deploy
 ```
+
+---
+
+## The English layer
+
+Everything above is a proxy. It makes the API reachable from a domain you control; it does not make
+it readable. Two additions do that, and nothing else changes.
+
+### `GET /brief` and `GET /brief/:date`
+
+Today's English reading of five boards — Weibo, Douyin, Baidu, Zhihu, Bilibili — twenty items each,
+with `title_en` and a one-sentence `gloss`. **No key.** It is our reading of the day, not a copy of
+the platforms' content, so it ships without the Chinese originals and without the originals' billing.
+
+`/brief` with no date returns the **newest** brief, not today's. Asking for today would 404 for nine
+hours every day — the brief is written at 09:10 China time, and that window is exactly when an
+American reader is awake. When it falls back, the response says so with `age_days`.
+
+Written once a day by `node dist/archive/cli.js`, which pushes to KV as `brief:YYYY-MM-DD`. The
+Worker reads KV and never calls a model: translating on demand would put an uncappable bill behind a
+public endpoint.
+
+### `GET /nodes/:hashid?lang=en`
+
+The upstream response, unchanged, plus an `en` block. A client that never asks for `lang=en` sees a
+byte-identical response.
+
+```json
+{
+  "error": false,
+  "data": [ ...upstream items... ],
+  "en": {
+    "available": true,
+    "platform": "zhihu",
+    "brief_date": "2026-12-02",
+    "generated_at": "2026-12-02T09:19:29.363Z",
+    "source": "morning capture, not the items above",
+    "note": "Translated from that morning's capture of this board, so it will not line up one-for-one with the live items in `data`.",
+    "items": [{ "rank": 1, "title": "...", "title_en": "...", "gloss": "..." }]
+  }
+}
+```
+
+`note` exists because the two halves really are different reads: `data` is live, `en` is from the
+morning. Presenting them as one list would invent an alignment that is not there.
+
+An unknown board, or one outside the five, gets `available: false` with the reason — not a 404, so a
+client that asked for English still receives the data it paid for.

@@ -56,10 +56,18 @@ function json(payload, status = 200, extra = {}) {
   });
 }
 __name(json, "json");
-function todayShanghai() {
-  return new Date(Date.now() + 8 * 3600 * 1e3).toISOString().slice(0, 10);
+function daysAgoShanghai(n) {
+  return new Date(Date.now() - n * 86400 * 1e3 + 8 * 3600 * 1e3).toISOString().slice(0, 10);
 }
-__name(todayShanghai, "todayShanghai");
+__name(daysAgoShanghai, "daysAgoShanghai");
+async function latestBrief(env, maxAgeDays = 4) {
+  for (let age = 0; age < maxAgeDays; age += 1) {
+    const day = await loadBrief(env, daysAgoShanghai(age));
+    if (day) return { day, age };
+  }
+  return null;
+}
+__name(latestBrief, "latestBrief");
 async function cacheKeyFor(url, authorization) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(authorization));
   const fingerprint = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -125,23 +133,37 @@ var src_default = {
     if (url.pathname === "/health") return json({ ok: true, upstream: UPSTREAM });
     if (url.pathname === "/" || url.pathname === "/docs") return landing();
     if (url.pathname === "/brief" || url.pathname.startsWith("/brief/")) {
-      const requested = url.pathname === "/brief" ? todayShanghai() : url.pathname.slice("/brief/".length);
+      if (url.pathname === "/brief") {
+        const found2 = await latestBrief(env);
+        if (!found2) {
+          return json(
+            {
+              error: true,
+              status: 404,
+              msg: "No brief yet. The first one is written shortly after 09:10 China time."
+            },
+            404
+          );
+        }
+        return publicBrief(found2.day, found2.age > 0 ? { age_days: found2.age } : {});
+      }
+      const requested = url.pathname.slice("/brief/".length);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(requested)) {
         return json({ error: true, status: 400, msg: "Date must be YYYY-MM-DD." }, 400);
       }
-      const day2 = await loadBrief(env, requested);
-      if (!day2) {
+      const day = await loadBrief(env, requested);
+      if (!day) {
         return json(
           {
             error: true,
             status: 404,
             msg: `No brief for ${requested}. It is written once a day and cannot be backfilled.`,
-            available_hint: "Try /brief for today, or check back after 09:10 China time."
+            available_hint: "GET /brief returns the newest one."
           },
           404
         );
       }
-      return publicBrief(day2);
+      return publicBrief(day);
     }
     const rule = RULES.find((r) => r.match(url.pathname));
     if (!rule) {
@@ -200,9 +222,15 @@ var src_default = {
     }
     const hashidMatch = url.pathname.match(/^\/nodes\/([A-Za-z0-9]+)$/);
     const platform = hashidMatch ? BRIEF_HASHIDS[hashidMatch[1]] : void 0;
-    const dateParam = url.searchParams.get("date") ?? todayShanghai();
-    const day = await loadBrief(env, dateParam);
-    const board = platform && day ? day.boards.find((b) => b.platform === platform) : void 0;
+    const dateParam = url.searchParams.get("date");
+    let found = null;
+    if (dateParam) {
+      const exact = await loadBrief(env, dateParam);
+      found = exact ? { day: exact, age: 0 } : null;
+    } else {
+      found = await latestBrief(env);
+    }
+    const board = platform && found ? found.day.boards.find((b) => b.platform === platform) : void 0;
     let parsed;
     try {
       parsed = JSON.parse(body);
@@ -215,7 +243,9 @@ var src_default = {
     parsed.en = board ? {
       available: true,
       platform,
-      generated_at: day.generated_at,
+      brief_date: found.day.date,
+      ...found.age > 0 ? { age_days: found.age } : {},
+      generated_at: found.day.generated_at,
       source: "morning capture, not the items above",
       note: "Translated from that morning's capture of this board, so it will not line up one-for-one with the live items in `data`.",
       items: board.items.map((item) => ({
@@ -226,7 +256,7 @@ var src_default = {
       }))
     } : {
       available: false,
-      reason: platform ? `No brief for ${dateParam}. It is written once a day around 09:10 China time.` : "This board is outside the five that get a daily translation (weibo, douyin, baidu, zhihu, bilibili)."
+      reason: platform ? dateParam ? `No brief for ${dateParam}. It is written once a day and cannot be backfilled.` : "No brief yet. The first one is written shortly after 09:10 China time." : "This board is outside the five that get a daily translation (weibo, douyin, baidu, zhihu, bilibili)."
     };
     return new Response(JSON.stringify(parsed), {
       status: 200,
