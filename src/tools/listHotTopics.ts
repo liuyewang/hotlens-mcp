@@ -6,13 +6,13 @@ import { PLATFORM_IDS } from "../types.js";
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is currently trending on Chinese platforms (Weibo, Douyin, Baidu, Bilibili, Juejin) or Hacker News. Call this when the user asks what China is talking about right now, or when you need raw trending titles before explaining them with explain_topic.",
+    "List what is currently trending on Chinese platforms (Weibo, Douyin, Baidu, Bilibili, Juejin, Zhihu, Toutiao, WeChat 24h) or Hacker News. Call this when the user asks what China is talking about right now, or when you need raw trending titles before explaining them with explain_topic. Omit `platform` to get every source this install has enabled at once.",
     {
       platform: z
         .enum(PLATFORM_IDS)
         .optional()
         .describe(
-          "Restrict to one platform. Omit to get all platforms at once. Weibo and Douyin are the loudest mainstream signals; Baidu is news search; Bilibili is video; Juejin is developer-focused; Hacker News is the English-language tech baseline.",
+          "Restrict to one platform. Omit to get all enabled platforms at once. Weibo is the loudest public-opinion signal; Douyin is what people are watching; Baidu is news search; Bilibili is video; Juejin is developer articles; Hacker News is the English-language tech baseline. Zhihu (long-form opinion, entries carry a `summary`), Toutiao (mass-market news) and WeChat (closed ecosystem) are only present when this install has an aggregator key — if one is refused, tell the user it needs HOTLENS_TOPHUB_KEY rather than that the platform does not exist.",
         ),
       limit: z
         .number()

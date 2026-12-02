@@ -1,5 +1,5 @@
 import type { HotItem } from "../types.js";
-import { fetchJson, makeItem, type SourceAdapter } from "./types.js";
+import { fetchJson, formatHeat, makeItem, type SourceAdapter } from "./types.js";
 
 interface BiliVideo {
   title?: string;
@@ -39,7 +39,7 @@ export const bilibili: SourceAdapter = {
         i + 1,
         String(v.title ?? ""),
         v.short_link_v2 ?? (v.bvid ? `https://www.bilibili.com/video/${v.bvid}` : ""),
-        v.stat?.view ? String(v.stat.view) : undefined,
+        formatHeat(v.stat?.view),
       ),
     );
   },

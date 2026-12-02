@@ -47,9 +47,12 @@ export const weibo: SourceAdapter = {
       .map((e, i) => {
         const title = String(e.word ?? e.note ?? "");
         const query = encodeURIComponent(`#${title}#`);
+        // Prefer the platform's own position: it survives pinned or promoted
+        // entries, which would otherwise shift every rank below them.
+        const pos = Number(e.realpos);
         return makeItem(
           "weibo",
-          i + 1,
+          Number.isFinite(pos) && pos > 0 ? pos : i + 1,
           title,
           `https://s.weibo.com/weibo?q=${query}`,
           formatHeat(e.num),

@@ -54,8 +54,15 @@ export interface DegradedExplanation {
 
 export interface CrossPlatformRow {
   platform: PlatformId;
+  /**
+   * null means one of two very different things. `unavailable: true` means the
+   * source did not answer this call; `unavailable` absent means the source
+   * answered and the topic was not in the scanned depth. Collapsing both into
+   * "silent" invites a censorship conclusion the data cannot support.
+   */
   rank: number | null;
   title: string | null;
+  unavailable?: boolean;
   heat?: string;
   url?: string;
 }

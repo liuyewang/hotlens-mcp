@@ -1,5 +1,5 @@
 import type { HotItem } from "../types.js";
-import { fetchText, makeItem, type SourceAdapter } from "./types.js";
+import { fetchText, formatHeat, makeItem, type SourceAdapter } from "./types.js";
 
 interface BaiduEntry {
   query?: string;
@@ -9,6 +9,13 @@ interface BaiduEntry {
   url?: string;
   appUrl?: string;
   hotScore?: string;
+}
+
+/** Baidu ships its score as a decimal string ("7811923"); normalize it like the rest. */
+function toHeat(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? formatHeat(n) : raw;
 }
 
 interface BaiduCard {
@@ -50,7 +57,7 @@ export const baidu: SourceAdapter = {
           i + 1,
           String(e.query ?? e.word ?? ""),
           String(e.rawUrl ?? e.url ?? e.appUrl ?? ""),
-          e.hotScore ? String(e.hotScore) : undefined,
+          toHeat(e.hotScore),
         ),
       );
   },

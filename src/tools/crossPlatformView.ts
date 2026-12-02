@@ -43,6 +43,9 @@ export function registerCrossPlatformView(server: McpServer): void {
         const outcome = await fetchFromPlatforms(platforms, limit);
 
         const rows: CrossPlatformRow[] = platforms.map((platform) => {
+          if (outcome.failed.includes(platform)) {
+            return { platform, rank: null, title: null, unavailable: true };
+          }
           const hit = outcome.items.find(
             (item) => item.platform === platform && titleMatches(item.title, query),
           );
@@ -65,11 +68,16 @@ export function registerCrossPlatformView(server: McpServer): void {
           fetched_at: new Date().toISOString(),
           platforms_covering: covered.length,
           best_rank: covered[0]?.rank ?? null,
-          platforms_silent: rows.filter((r) => r.rank === null).map((r) => r.platform),
+          // Only platforms that actually answered. A source that failed is not
+          // evidence of anything about the topic.
+          platforms_silent: rows
+            .filter((r) => r.rank === null && !r.unavailable)
+            .map((r) => r.platform),
+          platforms_unavailable: rows.filter((r) => r.unavailable).map((r) => r.platform),
           rows,
           warnings: outcome.warnings,
           note:
-            "Rank null means the topic did not appear in the scanned depth on that platform. It does not prove the platform is censoring it — scan depth is limited by `limit`.",
+            "`platforms_silent` means the platform answered and the topic was not within the scanned depth (`limit`) — it does not prove censorship, only that the scan did not reach it. `platforms_unavailable` means the source did not answer this call at all, so it says nothing about the topic either way.",
         };
 
         return {

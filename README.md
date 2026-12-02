@@ -134,7 +134,7 @@ Without a key, `list_hot_topics` and `cross_platform_view` still work fully. Onl
 
 Weibo and Douyin both return 403 to a client that looks like a bare script. With a browser User-Agent and the matching Referer they answer with full JSON and need no login cookie — as of 2026-12-02 that is enough.
 
-Each source fails independently: one 403 does not take down the other five.
+Each source fails independently: one 403 does not take down the others.
 
 ### The optional three: Zhihu, Toutiao, WeChat
 
@@ -178,10 +178,14 @@ export HOTLENS_TOPHUB_KEY=your_key
 
 三个工具：`list_hot_topics`（拉取）、`explain_topic`（解读，核心）、`cross_platform_view`（跨平台对比）。
 
-六个数据源：微博、抖音、百度、B 站、掘金、Hacker News。
+六个数据源开箱即用：微博、抖音、百度、B 站、掘金、Hacker News。
+
+另外三个（知乎、头条、微信 24 小时）没有公开的匿名接口，走第三方聚合服务，需要自己配
+`HOTLENS_TOPHUB_KEY` 才会注册。不配也没有失败提示——它们根本不出现。知乎条目的
+`summary` 是平台自己的描述，传给 `explain_topic` 能明显提高准确度。
 
 用自己的 LLM key（BYOK），不配置也能用，只是 `explain_topic` 会降级返回原始数据。
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).

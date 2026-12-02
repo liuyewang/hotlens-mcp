@@ -75,3 +75,38 @@ test("explain_topic degrades instead of throwing without a key", async () => {
     assert.match(out.hint, /HOTLENS_LLM_API_KEY/);
   }
 });
+
+test("a paid platform without a key says so, instead of claiming it does not exist", async () => {
+  const saved = process.env.HOTLENS_TOPHUB_KEY;
+  const savedAlt = process.env.tophub_data_key;
+  delete process.env.HOTLENS_TOPHUB_KEY;
+  delete process.env.tophub_data_key;
+  try {
+    const { fetchFromPlatforms } = await import("../src/sources/registry.js");
+    let message = "";
+    try {
+      await fetchFromPlatforms(["zhihu"], 5);
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err);
+    }
+    // The actionable fix has to be in the message: a user who reads "unknown
+    // platform" would conclude the feature does not exist and stop looking.
+    assert.match(message, /HOTLENS_TOPHUB_KEY/);
+    assert.doesNotMatch(message, /Unknown platform/i);
+  } finally {
+    if (saved !== undefined) process.env.HOTLENS_TOPHUB_KEY = saved;
+    if (savedAlt !== undefined) process.env.tophub_data_key = savedAlt;
+  }
+});
+
+test("an actually unknown platform lists what is available", async () => {
+  const { fetchFromPlatforms } = await import("../src/sources/registry.js");
+  let message = "";
+  try {
+    await fetchFromPlatforms(["bluesky" as never], 5);
+  } catch (err) {
+    message = err instanceof Error ? err.message : String(err);
+  }
+  assert.match(message, /Unknown platform/);
+  assert.match(message, /weibo/);
+});
