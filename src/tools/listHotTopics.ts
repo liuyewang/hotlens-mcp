@@ -1,0 +1,52 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { ALL_PLATFORMS, fetchFromPlatforms } from "../sources/registry.js";
+import { PLATFORM_IDS } from "../types.js";
+
+export function registerListHotTopics(server: McpServer): void {
+  server.tool(
+    "list_hot_topics",
+    "List what is currently trending on Chinese platforms (Baidu, Bilibili, Juejin) or Hacker News. Call this when the user asks what China is talking about right now, or when you need raw trending titles before explaining them with explain_topic.",
+    {
+      platform: z
+        .enum(PLATFORM_IDS)
+        .optional()
+        .describe(
+          "Restrict to one platform. Omit to get all platforms at once. Baidu and Bilibili are the best signal for mainstream Chinese attention; Juejin is developer-focused.",
+        ),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .default(20)
+        .describe("How many items per platform, 1-50. Default 20."),
+    },
+    async ({ platform, limit }) => {
+      const platforms = platform ? [platform] : ALL_PLATFORMS;
+      try {
+        const outcome = await fetchFromPlatforms(platforms, limit);
+        const payload = {
+          fetched_at: new Date().toISOString(),
+          cached: outcome.cached,
+          count: outcome.items.length,
+          warnings: outcome.warnings,
+          items: outcome.items,
+        };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: err instanceof Error ? err.message : String(err),
+            },
+          ],
+        };
+      }
+    },
+  );
+}

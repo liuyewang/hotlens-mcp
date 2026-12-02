@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotLens — What China is talking about, explained</title>
+<meta name="description" content="An MCP server that turns Chinese trending topics into English context: who is involved, why it matters, and how far it has spread.">
+<style>
+  :root {
+    --bg: #08090a;
+    --card: #101214;
+    --line: #1e2124;
+    --text: #e7e8ea;
+    --muted: #8b9098;
+    --accent: #6ee7b7;
+    --warn: #f0b429;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(8,9,10,.82);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -.01em; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px rgba(110,231,183,.7); }
+  .nav-links { display: flex; gap: 22px; font-size: 14px; color: var(--muted); }
+  .nav-links a { text-decoration: none; }
+  .nav-links a:hover { color: var(--text); }
+
+  section { padding: 96px 0; border-bottom: 1px solid var(--line); }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 18px;
+  }
+  h1 {
+    font-size: clamp(34px, 5.2vw, 58px);
+    line-height: 1.08;
+    letter-spacing: -.03em;
+    font-weight: 680;
+    margin: 0 0 20px;
+    max-width: 15ch;
+  }
+  .sub {
+    color: var(--muted);
+    font-size: 18px;
+    max-width: 62ch;
+    margin: 0 0 48px;
+  }
+
+  .compare {
+    display: grid;
+    grid-template-columns: 1fr 40px 1fr;
+    align-items: stretch;
+    gap: 0;
+    margin-bottom: 44px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 22px;
+    min-width: 0;
+  }
+  .card .tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+  .card.raw .headline {
+    font-size: 22px;
+    line-height: 1.35;
+    color: var(--muted);
+  }
+  .card.out { border-color: rgba(110,231,183,.35); background: linear-gradient(180deg, rgba(110,231,183,.05), rgba(16,18,20,.9) 55%); }
+  .card.out .headline { font-size: 22px; line-height: 1.35; font-weight: 600; }
+  .card.out .why { margin-top: 12px; color: var(--muted); font-size: 14.5px; }
+  .meta { margin-top: 16px; font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  .arrow {
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 20px;
+  }
+  .example-note { font-family: var(--mono); font-size: 11px; color: #5f646c; margin-top: 14px; }
+
+  .install-box {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: #0d0f11;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    max-width: 620px;
+  }
+  code, .mono { font-family: var(--mono); }
+  .cmd { font-size: 15px; color: var(--text); overflow-x: auto; white-space: nowrap; }
+  .cmd .prompt { color: var(--accent); margin-right: 8px; }
+  .copy {
+    margin-left: auto;
+    background: #1a1d21; color: var(--text);
+    border: 1px solid #2a2e33; border-radius: 8px;
+    padding: 8px 14px; font-size: 13px; cursor: pointer;
+    font-family: var(--mono);
+  }
+  .copy:hover { background: #22262b; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 14px; }
+
+  h2 {
+    font-size: clamp(24px, 3vw, 32px);
+    letter-spacing: -.02em;
+    font-weight: 650;
+    margin: 0 0 10px;
+  }
+  .lead { color: var(--muted); margin: 0 0 40px; max-width: 60ch; }
+
+  .tool-grid { display: grid; gap: 20px; }
+  .tool {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 20px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .tool-info { padding: 24px; }
+  .tool-name { font-family: var(--mono); font-size: 15px; color: var(--accent); margin-bottom: 8px; }
+  .tool-desc { font-size: 14.5px; color: var(--muted); margin: 0; }
+  .tool-desc strong { color: var(--text); font-weight: 600; }
+  pre {
+    margin: 0;
+    background: #0b0d0f;
+    border-left: 1px solid var(--line);
+    padding: 22px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: #b9bec7;
+  }
+  pre .k { color: #8ab4f8; }
+  pre .s { color: var(--accent); }
+  pre .c { color: #5f646c; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  td:first-child { font-weight: 550; }
+  .pill {
+    display: inline-block; font-family: var(--mono); font-size: 11px;
+    padding: 2px 8px; border-radius: 999px; letter-spacing: .04em;
+  }
+  .pill.ok { color: var(--accent); background: rgba(110,231,183,.1); border: 1px solid rgba(110,231,183,.25); }
+  .pill.wait { color: var(--warn); background: rgba(240,180,41,.08); border: 1px solid rgba(240,180,41,.25); }
+  .note {
+    margin-top: 26px; padding: 18px 20px;
+    border: 1px solid var(--line); border-left: 2px solid var(--accent);
+    border-radius: 0 10px 10px 0;
+    color: var(--muted); font-size: 14.5px;
+  }
+
+  .cta { text-align: center; padding: 110px 0; }
+  .cta h2 { margin-bottom: 26px; }
+  .big-cmd {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: #0d0f11; border: 1px solid #2a2e33; border-radius: 12px;
+    padding: 16px 24px; font-family: var(--mono); font-size: 16px;
+    margin-bottom: 26px;
+  }
+  .links { display: flex; gap: 18px; justify-content: center; font-size: 14px; color: var(--muted); flex-wrap: wrap; }
+  .links span { color: #5f646c; }
+
+  footer { padding: 34px 0; color: #5f646c; font-size: 13px; }
+  .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+  @media (max-width: 860px) {
+    .compare { grid-template-columns: 1fr; }
+    .arrow { padding: 12px 0; transform: rotate(90deg); }
+    .tool { grid-template-columns: 1fr; }
+    pre { border-left: none; border-top: 1px solid var(--line); }
+    section { padding: 68px 0; }
+    .nav-links { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <div class="brand"><span class="dot"></span> HotLens</div>
+    <nav class="nav-links">
+      <a href="#tools">Tools</a>
+      <a href="#sources">Sources</a>
+      <a href="#install">Install</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="wrap">
+    <div class="eyebrow">MCP Server</div>
+    <h1>What China is talking about right now — and why it matters.</h1>
+    <p class="sub">
+      Raw Chinese headlines are useless to an agent that doesn't know the context.
+      HotLens returns the English headline, the background, the reason it matters,
+      and how far it has spread across platforms.
+    </p>
+
+    <div class="compare">
+      <div class="card raw">
+        <div class="tag">Raw trend · as every other server returns it</div>
+        <div class="headline">孙颖莎11比0后笑了</div>
+        <div class="example-note">Literal: "Sun Yingsha smiled after 11–0." Who? Why does it matter? Unclear.</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="card out">
+        <div class="tag">HotLens · explain_topic</div>
+        <div class="headline">Sun Yingsha's 11–0 win sparks a debate about sportsmanship</div>
+        <div class="why">
+          A table-tennis star's reaction after a shutout became a proxy argument about whether
+          dominant athletes should show restraint. Trending #1 on Weibo, absent from Bilibili's ranking.
+        </div>
+        <div class="meta">confidence: medium · entities: Sun Yingsha</div>
+        <div class="example-note">Illustrative output. Real values are generated at query time with your own model.</div>
+      </div>
+    </div>
+
+    <div class="install-box">
+      <code class="cmd"><span class="prompt">$</span>npx -y hotlens-mcp</code>
+      <button class="copy" data-copy="npx -y hotlens-mcp">Copy</button>
+    </div>
+    <div class="hint">No account. No API key required to start. Explanations are opt-in (BYOK).</div>
+  </div>
+</section>
+
+<section id="tools">
+  <div class="wrap">
+    <h2>Three tools. Not five.</h2>
+    <p class="lead">
+      Every extra tool is another chance for an agent to pick the wrong one on the first call.
+      These three cover the whole job: fetch, explain, compare.
+    </p>
+
+    <div class="tool-grid">
+
+      <div class="tool">
+        <div class="tool-info">
+          <div class="tool-name">list_hot_topics</div>
+          <p class="tool-desc">
+            <strong>When to call it:</strong> the user asks what China is talking about right now,
+            or you need raw titles before explaining them.
+          </p>
+        </div>
+<pre>{
+  <span class="k">"platform"</span>: <span class="s">"baidu"</span>,
+  <span class="k">"limit"</span>: 10
+}
+
+<span class="c">→ items: [{</span>
+  <span class="k">"rank"</span>: 1,
+  <span class="k">"title"</span>: <span class="s">"…"</span>,
+  <span class="k">"heat"</span>: <span class="s">"7904807"</span>,
+  <span class="k">"fetched_at"</span>: <span class="s">"2026-12-02T…"</span>
+<span class="c">}]</span></pre>
+      </div>
+
+      <div class="tool">
+        <div class="tool-info">
+          <div class="tool-name">explain_topic</div>
+          <p class="tool-desc">
+            <strong>When to call it:</strong> a raw headline is not self-explanatory to a non-Chinese reader.
+            This is the core of the server.
+          </p>
+        </div>
+<pre>{
+  <span class="k">"title_en"</span>: <span class="s">"…"</span>,
+  <span class="k">"background"</span>: <span class="s">"…"</span>,
+  <span class="k">"why_it_matters"</span>: <span class="s">"…"</span>,
+  <span class="k">"entities"</span>: [<span class="s">"…"</span>],
+  <span class="k">"sentiment"</span>: <span class="s">"neutral"</span>,
+  <span class="k">"confidence"</span>: <span class="s">"medium"</span>
+}</pre>
+      </div>
+
+      <div class="tool">
+        <div class="tool-info">
+          <div class="tool-name">cross_platform_view</div>
+          <p class="tool-desc">
+            <strong>When to call it:</strong> the user asks whether an event is actually big,
+            or whether different audiences care about the same thing.
+          </p>
+        </div>
+<pre>{
+  <span class="k">"query"</span>: <span class="s">"孙颖莎"</span>,
+  <span class="k">"best_rank"</span>: 1,
+  <span class="k">"platforms_covering"</span>: 2,
+  <span class="k">"platforms_silent"</span>: [<span class="s">"juejin"</span>, <span class="s">"hackernews"</span>]
+}</pre>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<section id="sources">
+  <div class="wrap">
+    <h2>What it reads</h2>
+    <p class="lead">
+      Each source fails independently. One blocked request does not take down the other three.
+    </p>
+
+    <table>
+      <thead>
+        <tr><th>Platform</th><th>Status</th><th>Cookie</th><th>Notes</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Baidu Hot Search</td><td><span class="pill ok">working</span></td><td>no</td><td>Mainstream attention signal</td></tr>
+        <tr><td>Bilibili Ranking</td><td><span class="pill ok">working</span></td><td>no</td><td>Younger, video-first audience</td></tr>
+        <tr><td>Juejin</td><td><span class="pill ok">working</span></td><td>no</td><td>Developer audience</td></tr>
+        <tr><td>Hacker News</td><td><span class="pill ok">working</span></td><td>no</td><td>Baseline for comparison</td></tr>
+        <tr><td>Weibo</td><td><span class="pill wait">planned</span></td><td>yes</td><td>403 to unauthenticated requests</td></tr>
+        <tr><td>Zhihu</td><td><span class="pill wait">planned</span></td><td>yes</td><td>401 to unauthenticated requests</td></tr>
+      </tbody>
+    </table>
+
+    <div class="note">
+      <strong style="color:var(--text)">Why two sources are "planned" rather than shipped:</strong>
+      a source that fails half the time is worse than a source that is absent.
+      We list them so you know what is coming, not to inflate the feature list.
+    </div>
+  </div>
+</section>
+
+<section class="cta" id="install">
+  <div class="wrap">
+    <h2>Add it to your agent</h2>
+    <div class="big-cmd">
+      <span class="cmd">npx -y hotlens-mcp</span>
+      <button class="copy" data-copy="npx -y hotlens-mcp">Copy</button>
+    </div>
+    <div class="links">
+      <span>Works with Claude Desktop, Claude Code, Cursor, Cline</span>
+    </div>
+    <p class="hint" style="margin-top:26px">
+      Explanations need an OpenAI-compatible key. Any provider works — OpenAI, DeepSeek, Qwen, or a local endpoint.
+    </p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div>HotLens · MIT licensed · v0.1.0</div>
+    <div>Built for agents that don't read Chinese.</div>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll(".copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy");
+      navigator.clipboard.writeText(text).then(function () {
+        var old = btn.textContent;
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = old; }, 1400);
+      });
+    });
+  });
+</script>
+
+</body>
+</html>

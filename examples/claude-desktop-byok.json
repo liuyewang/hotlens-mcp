@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "hotlens": {
+      "command": "npx",
+      "args": ["-y", "hotlens-mcp"],
+      "env": {
+        "HOTLENS_LLM_API_KEY": "sk-your-key",
+        "HOTLENS_LLM_BASE_URL": "https://api.deepseek.com/v1",
+        "HOTLENS_LLM_MODEL": "deepseek-chat"
+      }
+    }
+  }
+}

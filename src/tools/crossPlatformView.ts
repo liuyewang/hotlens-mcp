@@ -1,0 +1,90 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { ALL_PLATFORMS, fetchFromPlatforms } from "../sources/registry.js";
+import type { CrossPlatformRow } from "../types.js";
+
+/** Lowercases, strips punctuation, whitespace and hashtag markers. */
+export function normalizeForMatch(input: string): string {
+  return input
+    .normalize("NFKC")
+    .replace(/^#+/, "")
+    .replace(/[\s\p{P}\p{S}]/gu, "")
+    .toLowerCase();
+}
+
+export function titleMatches(title: string, query: string): boolean {
+  const q = normalizeForMatch(query);
+  if (!q) return false;
+  return normalizeForMatch(title).includes(q);
+}
+
+export function registerCrossPlatformView(server: McpServer): void {
+  server.tool(
+    "cross_platform_view",
+    "Compare how the same topic ranks across platforms, to see who is amplifying it and who is ignoring it. Call this when the user asks whether an event is big in China, or whether different audiences care about the same thing.",
+    {
+      query: z
+        .string()
+        .min(1)
+        .describe(
+          "A keyword or phrase to look for, in Chinese or English. A person's name, an event, a product.",
+        ),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .default(30)
+        .describe("How deep to scan on each platform. Default 30."),
+    },
+    async ({ query, limit }) => {
+      try {
+        const outcome = await fetchFromPlatforms(ALL_PLATFORMS, limit);
+
+        const rows: CrossPlatformRow[] = ALL_PLATFORMS.map((platform) => {
+          const hit = outcome.items.find(
+            (item) => item.platform === platform && titleMatches(item.title, query),
+          );
+          if (!hit) return { platform, rank: null, title: null };
+          return {
+            platform,
+            rank: hit.rank,
+            title: hit.title,
+            ...(hit.heat ? { heat: hit.heat } : {}),
+            ...(hit.url ? { url: hit.url } : {}),
+          };
+        });
+
+        const covered = rows
+          .filter((r) => r.rank !== null)
+          .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+
+        const payload = {
+          query,
+          fetched_at: new Date().toISOString(),
+          platforms_covering: covered.length,
+          best_rank: covered[0]?.rank ?? null,
+          platforms_silent: rows.filter((r) => r.rank === null).map((r) => r.platform),
+          rows,
+          warnings: outcome.warnings,
+          note:
+            "Rank null means the topic did not appear in the scanned depth on that platform. It does not prove the platform is censoring it — scan depth is limited by `limit`.",
+        };
+
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: err instanceof Error ? err.message : String(err),
+            },
+          ],
+        };
+      }
+    },
+  );
+}
