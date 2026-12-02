@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.liuyewang/hotlens-mcp",
+  "description": "Explains China's trending topics in English: what's hot, who's involved, and why it matters.",
+  "version": "0.1.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "hotlens-mcp",
+      "version": "0.1.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "HOTLENS_LLM_API_KEY",
+          "description": "Optional. Any OpenAI-compatible API key. Without it, explain_topic returns structured raw data instead of an English explanation.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "HOTLENS_LLM_BASE_URL",
+          "description": "Optional. OpenAI-compatible base URL. Defaults to https://api.openai.com/v1",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "HOTLENS_LLM_MODEL",
+          "description": "Optional. Model name. Defaults to gpt-4o-mini. Works with deepseek-chat, qwen-plus, etc.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { loadDotEnv } from "./env.js";
 import { registerCrossPlatformView } from "./tools/crossPlatformView.js";
 import { registerExplainTopic } from "./tools/explainTopic.js";
 import { registerListHotTopics } from "./tools/listHotTopics.js";
+
+// Load ./.env before any tool reads process.env. Client-provided env wins.
+loadDotEnv();
 
 const VERSION = "0.1.0";
 
