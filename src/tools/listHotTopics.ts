@@ -6,13 +6,13 @@ import { PLATFORM_IDS } from "../types.js";
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is currently trending on Chinese platforms (Baidu, Bilibili, Juejin) or Hacker News. Call this when the user asks what China is talking about right now, or when you need raw trending titles before explaining them with explain_topic.",
+    "List what is currently trending on Chinese platforms (Weibo, Douyin, Baidu, Bilibili, Juejin) or Hacker News. Call this when the user asks what China is talking about right now, or when you need raw trending titles before explaining them with explain_topic.",
     {
       platform: z
         .enum(PLATFORM_IDS)
         .optional()
         .describe(
-          "Restrict to one platform. Omit to get all platforms at once. Baidu and Bilibili are the best signal for mainstream Chinese attention; Juejin is developer-focused.",
+          "Restrict to one platform. Omit to get all platforms at once. Weibo and Douyin are the loudest mainstream signals; Baidu is news search; Bilibili is video; Juejin is developer-focused; Hacker News is the English-language tech baseline.",
         ),
       limit: z
         .number()

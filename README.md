@@ -47,10 +47,10 @@ No account. No API key required to start.
 
 ### `list_hot_topics`
 
-What is trending, right now, on Baidu, Bilibili, Juejin and Hacker News.
+What is trending, right now, on Weibo, Douyin, Baidu, Bilibili, Juejin and Hacker News.
 
 ```
-list_hot_topics({ platform: "baidu", limit: 10 })
+list_hot_topics({ platform: "weibo", limit: 10 })
 ```
 
 Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus a `warnings` array for any source that failed.
@@ -121,17 +121,18 @@ Without a key, `list_hot_topics` and `cross_platform_view` still work fully. Onl
 
 | Platform | Status | Cookie needed |
 |---|---|---|
+| Weibo Hot Search | working | no |
+| Douyin Hot Search | working | no |
 | Baidu Hot Search | working | no |
 | Bilibili Ranking | working | no |
 | Juejin | working | no |
 | Hacker News | working | no |
-| Weibo | planned | yes |
 | Zhihu | planned | yes |
 | 36Kr | not planned | JS-rendered page, signed API |
 
-Weibo returns 403 and Zhihu returns 401 to unauthenticated requests. They are listed as planned rather than shipped, because a source that fails half the time is worse than a source that is absent.
+Weibo and Douyin both return 403 to a client that looks like a bare script. With a browser User-Agent and the matching Referer they answer with full JSON and need no login cookie — as of 2026-12-02 that is enough. Zhihu still requires an authenticated cookie, so it stays planned.
 
-Each source fails independently: one 403 does not take down the other three.
+Each source fails independently: one 403 does not take down the other five.
 
 ---
 
@@ -146,10 +147,11 @@ Each source fails independently: one 403 does not take down the other three.
 
 ## Roadmap
 
-- [ ] Weibo and Zhihu adapters with optional cookie support
+- [ ] Zhihu adapter with optional cookie support
 - [ ] Cross-platform entity linking (same event, different wording)
 - [ ] Historical snapshot store
 - [ ] Hosted endpoint for agents that cannot run npx
+- [ ] Glama / Smithery / mcp.so listings
 
 ---
 
@@ -160,6 +162,8 @@ Each source fails independently: one 403 does not take down the other three.
 现有同类工具只给原始中文标题，海外 Agent 拿到之后无法理解。HotLens 补的是判断层：英文标题、背景、为什么重要、关键实体、可信度。
 
 三个工具：`list_hot_topics`（拉取）、`explain_topic`（解读，核心）、`cross_platform_view`（跨平台对比）。
+
+六个数据源：微博、抖音、百度、B 站、掘金、Hacker News。
 
 用自己的 LLM key（BYOK），不配置也能用，只是 `explain_topic` 会降级返回原始数据。
 

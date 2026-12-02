@@ -4,11 +4,20 @@ import { AllSourcesFailedError, toUserMessage } from "../errors.js";
 import type { HotItem, PlatformId } from "../types.js";
 import { baidu } from "./baidu.js";
 import { bilibili } from "./bilibili.js";
+import { douyin } from "./douyin.js";
 import { hackernews } from "./hackernews.js";
 import { juejin } from "./juejin.js";
+import { weibo } from "./weibo.js";
 import type { SourceAdapter } from "./types.js";
 
-export const adapters: SourceAdapter[] = [baidu, bilibili, juejin, hackernews];
+export const adapters: SourceAdapter[] = [
+  weibo,
+  douyin,
+  baidu,
+  bilibili,
+  juejin,
+  hackernews,
+];
 
 export const ALL_PLATFORMS: PlatformId[] = adapters.map((a) => a.id);
 

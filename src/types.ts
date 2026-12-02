@@ -1,4 +1,11 @@
-export const PLATFORM_IDS = ["baidu", "bilibili", "juejin", "hackernews"] as const;
+export const PLATFORM_IDS = [
+  "weibo",
+  "douyin",
+  "baidu",
+  "bilibili",
+  "juejin",
+  "hackernews",
+] as const;
 
 export type PlatformId = (typeof PLATFORM_IDS)[number];
 

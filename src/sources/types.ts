@@ -48,6 +48,18 @@ export async function fetchJson<T>(
   return JSON.parse(text) as T;
 }
 
+/**
+ * Heat counters arrive as raw integers (1099496, 12025057). Agents read them
+ * far better as "1.1M" than as a twelve-digit number, and the raw value loses
+ * nothing important at this scale.
+ */
+export function formatHeat(value: number | undefined): string | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return String(value);
+}
+
 export function makeItem(
   platform: PlatformId,
   rank: number,

@@ -1,6 +1,6 @@
 {
   "name": "hotlens-mcp",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "mcpName": "io.github.liuyewang/hotlens-mcp",
   "description": "An MCP server that explains China's trending topics in English — what's hot, and why it matters.",
   "type": "module",
@@ -47,7 +47,12 @@
     "hacker-news",
     "ai-agent",
     "llm",
-    "context"
+    "context",
+    "weibo",
+    "douyin",
+    "weibo-trending",
+    "douyin-hot",
+    "china-trending"
   ],
   "license": "MIT",
   "dependencies": {
