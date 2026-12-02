@@ -23,18 +23,22 @@ const CATEGORIES = [
   "design",
   "other",
   "widget",
+  // Not a tophub category: the boards we scrape ourselves. Listed here so one
+  // filter reaches everything, rather than making callers know which
+  // vertical came from which source.
+  "rebang",
 ] as const;
 
 export function registerListBoards(server: McpServer): void {
   server.tool(
     "list_boards",
-    "List the Chinese boards available beyond the core platforms: Hupu, Douban, Xueqiu, 36Kr, SSPAI, The Paper and hundreds more, each with the hashid needed to pull it. Costs no aggregator credits, but does require HOTLENS_TOPHUB_KEY — say so rather than describing it as free. Use it when the user wants a niche community (sports, stocks, design, local news) rather than the national hot list, then pass the hashid to list_hot_topics as `board`.",
+    "List every Chinese board this server can read — Hupu, Douban, Xueqiu, 36Kr, SSPAI, The Paper, Xiaohongshu, Pinduoduo and about four thousand more — each with the hashid needed to pull it. Free: no key, no signup, no charge. Use it when the user wants a niche community (sports, stocks, design, local news, e-commerce) rather than the national hot list, then pass the hashid to list_hot_topics as `board`.",
     {
       category: z
         .enum(CATEGORIES)
         .optional()
         .describe(
-          "Restrict to one category, using the provider's own names: news 综合, tech 科技, ent 娱乐, community 社区, shopping 购物, finance 财经, developer 开发者, university 大学, organization 政务, blog 博客, wxmp 微信公众号, epaper 电子报, design 设计, other 其他, widget 小工具.",
+          "Restrict to one category: news 综合, tech 科技, ent 娱乐, community 社区, shopping 购物, finance 财经, developer 开发者, university 大学, organization 政务, blog 博客, wxmp 微信公众号, epaper 电子报, design 设计, other 其他, widget 小工具, rebang 自建抓取(小红书/拼多多).",
         ),
       query: z
         .string()

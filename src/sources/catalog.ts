@@ -51,6 +51,12 @@ interface RawNode {
   domain?: string;
   logo?: string;
   cid?: string | number;
+  /**
+   * Present when the catalogue came from api.hotlens.ai rather than upstream.
+   * Authoritative when set: it knows which vertical a board actually belongs to,
+   * including the ones we scrape ourselves, which carry no cid at all.
+   */
+  category?: string;
 }
 
 interface NodesResponse {
@@ -115,7 +121,7 @@ function toBoard(node: RawNode): Board | null {
     display: (node.display ?? "").trim(),
     domain: (node.domain ?? "").trim(),
     ...(node.logo?.trim() ? { logo: node.logo.trim() } : {}),
-    category: CID_CATEGORY[cid] ?? "other",
+    category: node.category?.trim() || CID_CATEGORY[cid] || "other",
     cid,
   };
 }

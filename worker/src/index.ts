@@ -361,11 +361,16 @@ async function spliceBoardMeta(
   base: Array<Record<string, unknown>>,
   index: SnapshotIndex,
 ): Promise<Array<Record<string, unknown>>> {
-  const known = new Set(base.map((b) => String(b.hashid)));
   const out = base.slice();
+  const pos = new Map(out.map((b, i) => [String(b.hashid), i]));
   const wanted = Object.entries(index.boards).filter(([hashid, where]) => {
     const cat = where.split(":")[0];
-    return (cat === "rebang" || cat === "watch") && !known.has(hashid);
+    if (cat !== "rebang" && cat !== "watch") return false;
+    // Keep our own boards even when tophub lists them: the listing is stale
+    // (that is why we scrape them ourselves) and its category points at the
+    // dead vertical, so a caller filtering by "shopping" would get 拼多多 with
+    // no data behind it while "rebang" got nothing at all.
+    return true;
   });
   if (!wanted.length) return out;
 
@@ -379,14 +384,21 @@ async function spliceBoardMeta(
     const shard = await readShard(env, `snapshot:${where.slice(0, where.lastIndexOf(":"))}:${where.slice(where.lastIndexOf(":") + 1)}`);
     for (const hashid of hashids) {
       const board = shard?.boards.find((b) => b.hashid === hashid);
-      out.push({
+      const meta = {
         hashid,
         name: board?.name ?? hashid,
         display: board?.display ?? "热榜",
         domain: board?.domain ?? "",
         cid: "-1",
         category: where.split(":")[0],
-      });
+      };
+      const at = pos.get(hashid);
+      if (at === undefined) {
+        pos.set(hashid, out.length);
+        out.push(meta);
+      } else {
+        out[at] = { ...out[at], ...meta };
+      }
     }
   }
   return out;

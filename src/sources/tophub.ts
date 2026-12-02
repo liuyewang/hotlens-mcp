@@ -1,6 +1,6 @@
 import type { Board, HotItem } from "../types.js";
 import { loadConfig } from "../config.js";
-import { HOTLENS_FREE_BASE, freeBoardByHashid } from "./freeTier.js";
+import { HOTLENS_FREE_BASE } from "./freeTier.js";
 import { fetchJson, makeItem, type SourceAdapter } from "./types.js";
 
 interface RawItem {
@@ -83,11 +83,7 @@ async function viaFreeTier(hashid: string): Promise<RawItem[]> {
     15000,
   );
   if (json.error || (json.status && json.status !== 200)) {
-    const known = freeBoardByHashid(hashid);
-    const hint = known
-      ? ""
-      : " This board is not in the free allowlist; set HOTLENS_TOPHUB_KEY to read it on your own balance.";
-    throw new Error(`${json.msg ?? `Free tier returned status ${json.status ?? "unknown"}`}${hint}`);
+    throw new Error(json.msg ?? `Free tier returned status ${json.status ?? "unknown"}`);
   }
   return json.data?.items ?? [];
 }
@@ -99,24 +95,23 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
     requiresCookie: false,
 
     async fetch(limit: number): Promise<HotItem[]> {
-      const key = loadConfig().tophubKey;
       let raw: RawItem[];
 
-      if (key) {
-        try {
-          raw = await viaKey(key, spec.hashid);
-        } catch (keyErr) {
-          // A key that has run out of credit must not take the board down with
-          // it: the free tier serves the same board from the service's balance.
-          // Only when both paths fail does the caller hear about it.
-          try {
-            raw = await viaFreeTier(spec.hashid);
-          } catch {
-            throw keyErr;
-          }
-        }
-      } else {
+      /**
+       * Free service first, always.
+       *
+       * Every board in the catalogue is served from hotlens.ai's own snapshot,
+       * so this costs the caller nothing and costs us nothing per request. A
+       * user who happens to have a tophubdata key is only reached when the free
+       * path fails — that way an outage never forces anyone to pay, and no
+       * request spends a key that did not need spending.
+       */
+      try {
         raw = await viaFreeTier(spec.hashid);
+      } catch (freeErr) {
+        const key = loadConfig().tophubKey;
+        if (!key) throw freeErr;
+        raw = await viaKey(key, spec.hashid);
       }
 
       // The upstream returns the whole board whatever depth was asked for.
@@ -161,8 +156,7 @@ export function createBoardAdapter(board: Board): SourceAdapter {
 /**
  * The three aggregator-only core platforms.
  *
- * Zhihu and Toutiao are in the free allowlist, so they work with no key at all.
- * WeChat 24h is not, so it needs the caller's key.
+ * All three are served free from api.hotlens.ai; a key is never required.
  */
 export const tophubSpecs: NodeSpec[] = [
   { id: "zhihu", label: "Zhihu Hot List", hashid: "mproPpoq6O" },
