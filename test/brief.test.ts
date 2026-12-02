@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 const dir = mkdtempSync(join(tmpdir(), "hotlens-brief-"));
 process.env.HOTLENS_BRIEF_DIR = dir;
 
-const { saveBriefs, loadBriefs, listBriefDates, flattenBrief } = await import("../src/brief/store.js");
+const { saveBriefs, loadBriefs, listBriefDates, flattenBrief, loadBriefIndex, loadNewestBriefIndex } = await import("../src/brief/store.js");
 
 const day = {
   date: "2026-12-02",
@@ -76,4 +76,21 @@ test("a malformed date is refused rather than written", () => {
   // Not a shape the filename pattern can absorb: a single-digit month would
   // sort and glob differently from every other file in the directory.
   assert.throws(() => saveBriefs({ ...day, date: "2026-12-2" }));
+});
+
+test("the index finds a translation by exact title, per board", () => {
+  const index = loadBriefIndex("2026-12-02");
+  assert.equal(index.get("weibo")?.get("巴菲特去世")?.title_en, "Buffett has died");
+  assert.equal(index.get("zhihu")?.get("如何评价")?.title_en, "How to judge this");
+  // A title the brief never saw must not borrow its neighbour's translation.
+  assert.equal(index.get("weibo")?.get("一条简报没见过的标题"), undefined);
+});
+
+test("the newest index skips a day whose brief carries no boards", () => {
+  // The later day written above has an empty crossed-out board list; returning
+  // it would hand the caller an index that matches nothing.
+  const newest = loadNewestBriefIndex();
+  assert.ok(newest);
+  assert.equal(newest.date, "2026-12-02");
+  assert.ok(newest.index.size > 0);
 });

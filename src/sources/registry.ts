@@ -119,7 +119,8 @@ export interface FetchOutcome {
   cached: boolean;
 }
 
-async function fetchOne(
+/** @internal exported so the cache-depth contract can be tested with a fake adapter. */
+export async function fetchOne(
   adapter: SourceAdapter,
   limit: number,
   deadlineMs?: number,
@@ -143,7 +144,11 @@ async function fetchOne(
   const work = (async () => {
     try {
       const items = await adapter.fetch(limit);
-      store.set(key, { items, servedLimit: limit });
+      // Record how many items we actually hold, not how many were asked for.
+      // The aggregator returns a full board whatever depth you request, so
+      // storing `limit` made a later request for 30 look unsatisfied by a cache
+      // that already held 50 — and paid for the same board twice.
+      store.set(key, { items, servedLimit: items.length });
       return items;
     } catch (err) {
       fails.set(key, toUserMessage(adapter.label, err));
@@ -155,7 +160,10 @@ async function fetchOne(
 
   try {
     const items = await withDeadline(work, deadlineMs ?? softDeadlineMs(), adapter.label);
-    return { items, fromCache: false };
+    // The cache already holds the full board; hand back the depth requested,
+    // exactly as a cache hit does. Without this trim, a source that returns
+    // everything would leak 50 items into a call that asked for 5.
+    return { items: items.slice(0, limit), fromCache: false };
   } catch (err) {
     const message = toUserMessage(adapter.label, err);
     throw new HotLensError("SOURCE_FAILED", message, { cause: err });

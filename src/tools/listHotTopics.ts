@@ -4,7 +4,28 @@ import { findBoard, getBoardCatalogue } from "../sources/catalog.js";
 import { availablePlatforms, fetchBoard, fetchFromPlatforms } from "../sources/registry.js";
 import { HotLensError } from "../errors.js";
 import { findLatestBefore, mergeIntoDay, todayLocal } from "../archive/store.js";
+import { loadNewestBriefIndex } from "../brief/store.js";
 import { PLATFORM_IDS } from "../types.js";
+
+type EnIndex = Map<string, Map<string, { title_en: string; gloss: string }>>;
+
+/**
+ * Attach the morning's English reading to live items by exact title.
+ *
+ * Only a title that is byte-identical gets a translation. Anything else would
+ * be guessing which story a gloss belongs to, and a wrong gloss is worse than
+ * a missing one — the agent would report a plausible-sounding explanation for
+ * the wrong headline.
+ */
+function attachEnglish<T extends { platform: string; title: string }>(
+  items: T[],
+  index: EnIndex,
+): Array<T & { title_en?: string; gloss?: string }> {
+  return items.map((item) => {
+    const hit = index.get(item.platform)?.get(item.title);
+    return hit ? { ...item, title_en: hit.title_en, gloss: hit.gloss } : item;
+  });
+}
 
 const errorContent = (message: string) => ({
   isError: true as const,
@@ -39,8 +60,14 @@ export function registerListHotTopics(server: McpServer): void {
         .max(50)
         .default(20)
         .describe("How many items per platform or board, 1-50. Default 20."),
+      lang: z
+        .enum(["zh", "en"])
+        .default("zh")
+        .describe(
+          'Add "en" to attach title_en and a one-sentence gloss to every item that the morning brief already covered, matched by exact title. Costs nothing extra and never calls a model. Items the brief did not see come back without those fields — read them as untranslated, not as failures.',
+        ),
     },
-    async ({ platform, board, limit }) => {
+    async ({ platform, board, limit, lang }) => {
       try {
         if (board) {
           const catalogue = await getBoardCatalogue();
@@ -89,6 +116,10 @@ export function registerListHotTopics(server: McpServer): void {
         const platforms = platform ? [platform] : availablePlatforms();
         const outcome = await fetchFromPlatforms(platforms, limit);
 
+        // Loaded once per call, and only when asked for: the brief is a file
+        // read, but there is no reason to pay it on every Chinese request.
+        const newest = lang === "en" ? loadNewestBriefIndex() : null;
+
         if (outcome.items.length > 0) {
           const grouped: Record<string, typeof outcome.items> = {};
           for (const item of outcome.items) {
@@ -109,7 +140,10 @@ export function registerListHotTopics(server: McpServer): void {
           cached: outcome.cached,
           count: outcome.items.length,
           warnings: outcome.warnings,
-          items: outcome.items,
+          ...(lang === "en" && newest
+            ? { brief_date: newest.date, brief_note: "title_en and gloss come from that morning's capture, matched by exact title. Items without them were not covered by the brief." }
+            : {}),
+          items: lang === "en" && newest ? attachEnglish(outcome.items, newest.index) : outcome.items,
         });
       } catch (err) {
         // A configuration mistake must never be papered over with old data: if

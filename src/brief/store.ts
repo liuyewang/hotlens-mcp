@@ -77,3 +77,36 @@ export function flattenBrief(day: BriefDay): Array<Record<string, unknown>> {
     })),
   );
 }
+
+/**
+ * The brief keyed by platform and then by the exact Chinese title.
+ *
+ * The live fetch and the morning capture both come from the same endpoint, so
+ * an unchanged headline matches verbatim — no fuzzy matching needed, and no
+ * chance of attaching the wrong translation to a story that merely looks
+ * similar. A headline that moved off the board simply finds nothing, which is
+ * the honest outcome.
+ */
+export function loadBriefIndex(date: string): Map<string, Map<string, { title_en: string; gloss: string }>> {
+  const day = loadBriefs(date);
+  const index = new Map<string, Map<string, { title_en: string; gloss: string }>>();
+  if (!day) return index;
+
+  for (const board of day.boards) {
+    const byTitle = new Map<string, { title_en: string; gloss: string }>();
+    for (const item of board.items) {
+      byTitle.set(item.title, { title_en: item.title_en, gloss: item.gloss });
+    }
+    index.set(board.platform, byTitle);
+  }
+  return index;
+}
+
+/** The newest brief on disk at or before `date`, since a day may have none. */
+export function loadNewestBriefIndex(maxAgeDays = 7): { date: string; index: Map<string, Map<string, { title_en: string; gloss: string }>> } | null {
+  for (const date of listBriefDates().slice(0, maxAgeDays)) {
+    const index = loadBriefIndex(date);
+    if (index.size > 0) return { date, index };
+  }
+  return null;
+}

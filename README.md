@@ -51,9 +51,12 @@ What is trending, right now, on Weibo, Douyin, Baidu, Bilibili, Juejin and Hacke
 
 ```
 list_hot_topics({ platform: "weibo", limit: 10 })
+list_hot_topics({ lang: "en", limit: 20 })   // attach English where the brief covers it
 ```
 
-Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus a `warnings` array for any source that failed. Items from the aggregator-served platforms also carry `summary`, the platform's own description — feed it into `explain_topic` for a much better answer.
+Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus a `warnings` array for any source that failed.
+
+With `lang: "en"`, every item whose headline the morning brief already saw gains `title_en` and `gloss`, matched by exact title — free, and never a model call. An item without them was not in the brief; that means untranslated, not failed. Items from the aggregator-served platforms also carry `summary`, the platform's own description — feed it into `explain_topic` for a much better answer.
 
 ### `list_boards`
 

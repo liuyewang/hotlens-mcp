@@ -75,9 +75,13 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
 
       const items = json.data?.items ?? [];
 
+      // The upstream returns the whole board whatever depth was asked for, and
+      // this is the one source that charges per call. Trimming here would store
+      // a 5-item cache for a 50-item board, so a later request for 20 would pay
+      // for the same board a second time. Depth is applied by the caller, which
+      // keeps the full list in cache.
       return items
         .filter((it) => Boolean(it.title))
-        .slice(0, limit)
         .map((it, i) =>
           makeItem(
             spec.itemPlatform ?? spec.id,
