@@ -1,13 +1,13 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.liuyewang/hotlens-mcp",
-  "description": "Free China trending boards: 25 boards, 7 verticals, no API key. Plus a daily English brief.",
-  "version": "0.6.0",
+  "description": "Free China trending boards: 35 boards across 6 verticals (news, tech, entertainment, community, shopping, finance). No API key, no signup, no quota. Plus a daily English brief.",
+  "version": "0.6.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "hotlens-mcp",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "transport": {
         "type": "stdio"
       },

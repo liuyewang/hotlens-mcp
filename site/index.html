@@ -297,7 +297,7 @@
       <code class="cmd"><span class="prompt">$</span>npx -y hotlens-mcp</code>
       <button class="copy" data-copy="npx -y hotlens-mcp">Copy</button>
     </div>
-    <div class="hint">No account. No API key. 25 boards across 7 verticals — news, tech, finance, shopping, developer, community, entertainment — free. Explanations are opt-in (BYOK).</div>
+    <div class="hint">No account. No API key. No quota. 35 boards across 6 verticals — news, tech, entertainment, community, shopping, finance — all free. Explanations are opt-in (BYOK).</div>
   </div>
 </section>
 
@@ -365,7 +365,7 @@
   <span class="k">"limit"</span>: 20
 }
 
-<span class="c">→ 3,992 boards, e.g.</span>
+<span class="c">→ 35 boards, e.g.</span>
 { <span class="k">"domain"</span>: <span class="s">"xueqiu.com"</span>,
   <span class="k">"name"</span>: <span class="s">"雪球"</span> }</pre>
       </div>
@@ -431,14 +431,13 @@
   <div class="wrap">
     <h2>What it reads</h2>
     <p class="lead">
-      25 boards across 7 verticals, none of them requiring a key. Six more are fetched
-      straight from their own endpoints. Each source fails independently, so one blocked
-      request does not take down the rest.
+      35 boards across 6 verticals, none of them requiring a key. Freshness comes from
+      upstream webhook pushes in real time, with a twice-daily snapshot as the floor.
+      Each source fails independently, so one blocked request does not take down the rest.
     </p>
     <p class="lead">
-      Behind them sits a catalogue of 3,992 boards across 2,304 domains — Hupu, Douban,
-      Xueqiu, 36Kr, local newspapers, government bulletins — reachable one at a time
-      through <code>list_boards</code>.
+      The list is short on purpose. A 4,000-board directory reads as generous until you
+      click one and get nothing — these 35 are the ones with data behind them.
     </p>
 
     <table>
@@ -446,24 +445,21 @@
         <tr><th>Vertical</th><th>Boards</th><th>Key</th><th>Ask for it with</th></tr>
       </thead>
       <tbody>
-        <tr><td>News</td><td>Weibo · Baidu · Toutiao · The Paper · Zhihu</td><td>no</td><td><code>category: "news"</code></td></tr>
-        <tr><td>Technology</td><td>36Kr · IT之家 · 少数派</td><td>no</td><td><code>category: "tech"</code></td></tr>
-        <tr><td>Finance</td><td>财联社 · 雪球 · 东方财富</td><td>no</td><td><code>category: "finance"</code></td></tr>
-        <tr><td>E-commerce</td><td>JD · Taobao/Tmall · Pinduoduo · SMZDM</td><td>no</td><td><code>category: "shopping"</code></td></tr>
-        <tr><td>Developer</td><td>GitHub · Juejin · CSDN · OSChina</td><td>no</td><td><code>category: "developer"</code></td></tr>
-        <tr><td>Community</td><td>Hupu · 52pojie · Douban</td><td>no</td><td><code>category: "community"</code></td></tr>
-        <tr><td>Entertainment</td><td>Bilibili · Douyin · Douban Movies</td><td>no</td><td><code>category: "entertainment"</code></td></tr>
-        <tr><td>WeChat 24h</td><td>Closed ecosystem</td><td>yes</td><td><code>platform: "wechat"</code></td></tr>
+        <tr><td>News</td><td>Weibo · Zhihu Daily · MFA</td><td>no</td><td><code>category: "news"</code></td></tr>
+        <tr><td>Technology</td><td>36Kr · 虎嗅 · 少数派 · Juejin · CSDN · GitHub · 创业邦 · 站酷 · 小众软件 · 异次元</td><td>no</td><td><code>category: "tech"</code></td></tr>
+        <tr><td>Entertainment</td><td>Bilibili · Douyin · Douban Movies · WeChat Read · Xiaohongshu · ONE</td><td>no</td><td><code>category: "ent"</code></td></tr>
+        <tr><td>Community</td><td>Zhihu · Baidu Tieba</td><td>no</td><td><code>category: "community"</code></td></tr>
+        <tr><td>Shopping</td><td>Taobao/Tmall · Pinduoduo · 今日热卖 · Google Alert 服装</td><td>no</td><td><code>category: "shopping"</code></td></tr>
+        <tr><td>Finance</td><td>Xueqiu · 第一财经 · 东方财富 · 新浪财经 · 国家统计局</td><td>no</td><td><code>category: "finance"</code></td></tr>
       </tbody>
     </table>
 
     <div class="note">
-      <strong style="color:var(--text)">How the free tier stays free:</strong>
-      <code>api.hotlens.ai</code> holds the upstream key, not your config. 25 boards,
-      cached 30 minutes — that ceiling is what keeps it from being an open wallet.
-      If that key runs out, the Worker parses the public page instead and says
-      <code>source: "web"</code> so you know which path answered. Bring your own key
-      and yours is used first; the free tier becomes the fallback, not the detour.
+      <strong style="color:var(--text)">How it stays free:</strong>
+      <code>api.hotlens.ai</code> holds the upstream key, not your config — and it never
+      spends it per request. Every read is answered from a snapshot or the edge cache,
+      so the cost of a request is zero no matter how many people make it. The snapshot
+      itself is refreshed twice a day, and webhook pushes fill the gaps in between.
     </div>
   </div>
 </section>

@@ -23,70 +23,7 @@ const UPSTREAM = "https://api.tophubdata.com";
 const WEB = "https://tophub.today";
 
 /** Board hashids whose translated version is published at /brief. */
-const BRIEF_HASHIDS: Record<string, string> = {
-  KqndgxeLl9: "weibo",
-  DpQvNABoNE: "douyin",
-  Jb0vmloB1G: "baidu",
-  mproPpoq6O: "zhihu",
-  "74KvxwokxM": "bilibili",
-};
 
-interface BoardMeta {
-  hashid: string;
-  name: string;
-  display: string;
-  domain: string;
-  category: string;
-}
-
-/**
- * The free tier.
- *
- * Deliberately small. Every board here is refreshed at most once per cache
- * window on our key, so the ceiling on our spend is (boards × windows per day),
- * not (requests per day). Widening this list is a cost decision, not a code
- * one — add a board only when its vertical is under-served.
- */
-const FREE_BOARDS: BoardMeta[] = [
-  // news
-  { hashid: "KqndgxeLl9", name: "微博", display: "热搜榜", domain: "s.weibo.com", category: "news" },
-  { hashid: "Jb0vmloB1G", name: "百度", display: "实时热点", domain: "baidu.com", category: "news" },
-  { hashid: "x9ozB4KoXb", name: "今日头条", display: "头条热榜", domain: "toutiao.com", category: "news" },
-  { hashid: "wWmoO5Rd4E", name: "澎湃", display: "热榜", domain: "thepaper.cn", category: "news" },
-  { hashid: "mproPpoq6O", name: "知乎", display: "热榜", domain: "zhihu.com", category: "news" },
-  // WeChat belongs here and was excluded on a guess. Measured 2026-12-02: the
-  // public page parses to 30 items that match the paid API one for one,
-  // including the read counts. There was never a reason to keep it keyed.
-  { hashid: "WnBe01o371", name: "微信", display: "24h热文榜", domain: "mp.weixin.qq.com", category: "news" },
-  // tech
-  { hashid: "Q1Vd5Ko85R", name: "36氪", display: "24小时热榜", domain: "36kr.com", category: "tech" },
-  { hashid: "74Kvx59dkx", name: "IT之家", display: "日榜", domain: "ithome.com", category: "tech" },
-  { hashid: "Y2KeDGQdNP", name: "少数派", display: "热门文章", domain: "sspai.com", category: "tech" },
-  // finance
-  { hashid: "qndg5MpoLl", name: "财联社", display: "热门文章排行榜", domain: "cls.cn", category: "finance" },
-  { hashid: "X12owXzvNV", name: "雪球", display: "今日话题", domain: "xueqiu.com", category: "finance" },
-  { hashid: "YqoXWJxeOD", name: "东方财富网", display: "财经导读", domain: "finance.eastmoney.com", category: "finance" },
-  // shopping
-  { hashid: "YqoXzV6dOD", name: "京东", display: "热销总榜", domain: "jd.com", category: "shopping" },
-  { hashid: "yjvQDpjobg", name: "淘宝·天猫", display: "热销总榜", domain: "taobao.com", category: "shopping" },
-  { hashid: "ARe1QZ2e7n", name: "拼多多", display: "实时热销榜", domain: "p.pinduoduo.com", category: "shopping" },
-  { hashid: "Y2KeDmQoNP", name: "什么值得买", display: "京东好价榜", domain: "smzdm.com", category: "shopping" },
-  // developer
-  { hashid: "rYqoXQ8vOD", name: "GitHub", display: "Trending Today", domain: "github.com", category: "developer" },
-  { hashid: "QaqeEaVe9R", name: "掘金", display: "全站本周最热", domain: "juejin.cn", category: "developer" },
-  { hashid: "n3moBVoN5O", name: "CSDN", display: "今日头条热点", domain: "blog.csdn.net", category: "developer" },
-  { hashid: "rYqoXZzdOD", name: "开源中国", display: "热门资讯", domain: "oschina.net", category: "developer" },
-  // community
-  { hashid: "G47o8weMmN", name: "虎扑社区", display: "步行街热帖", domain: "bbs.hupu.com", category: "community" },
-  { hashid: "NKGoRAzel6", name: "吾爱破解", display: "今日热帖", domain: "52pojie.cn", category: "community" },
-  { hashid: "KqndgxxeLl", name: "豆瓣", display: "每日发现", domain: "douban.com", category: "community" },
-  // entertainment
-  { hashid: "74KvxwokxM", name: "哔哩哔哩", display: "全站日榜", domain: "bilibili.com", category: "entertainment" },
-  { hashid: "DpQvNABoNE", name: "抖音", display: "总榜", domain: "douyin.com", category: "entertainment" },
-  { hashid: "mDOvnyBoEB", name: "豆瓣电影", display: "新片榜", domain: "movie.douban.com", category: "entertainment" },
-];
-
-const FREE_BY_HASHID = new Map(FREE_BOARDS.map((b) => [b.hashid, b]));
 
 /**
  * The full 3,992-board catalogue, parsed once per isolate and reused.
@@ -144,37 +81,6 @@ interface Env {
   };
 }
 
-interface Rule {
-  name: string;
-  match: (path: string) => boolean;
-  /** Seconds. 0 disables caching for that endpoint. */
-  cacheTtl: number;
-  note: string;
-}
-
-const RULES: Rule[] = [
-  {
-    name: "GET /nodes",
-    match: (p) => p === "/nodes",
-    cacheTtl: 604800,
-    note: "All boards, paged 100 at a time. Free upstream.",
-  },
-  {
-    name: "GET /nodes/:hashid",
-    match: (p) => /^\/nodes\/[A-Za-z0-9]+$/.test(p),
-    cacheTtl: 300,
-    note: "One board, latest items. One credit per uncached fetch. Add ?lang=en for the translated version.",
-  },
-  {
-    name: "GET /nodes/:hashid/historys",
-    match: (p) => /^\/nodes\/[A-Za-z0-9]+\/historys$/.test(p),
-    cacheTtl: 604800,
-    note: "One board for a past date.",
-  },
-  { name: "GET /search", match: (p) => p === "/search", cacheTtl: 0, note: "Cross-board search. Never cached." },
-  { name: "GET /hot", match: (p) => p === "/hot", cacheTtl: 3600, note: "Top 100 across boards for a date." },
-  { name: "GET /calendar/events", match: (p) => p === "/calendar/events", cacheTtl: 86400, note: "Event calendar." },
-];
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -828,7 +734,7 @@ export default {
       return json({ error: true, status: 405, msg: "Only GET is supported." }, 405);
     }
 
-    if (url.pathname === "/health") return json({ ok: true, upstream: UPSTREAM, free_boards: FREE_BOARDS.length });
+    if (url.pathname === "/health") return json({ ok: true, service: "hotlens-api", boards: "see /v1/categories" });
 
     // Delivery ledger. `total` is also the bill: tophub charges 1u per callback.
     if (url.pathname === "/wh/stats") {
@@ -1067,146 +973,20 @@ const freeMatch = url.pathname.match(/^\/v1\/boards\/([A-Za-z0-9]{6,14})$/);
       return publicBrief(day);
     }
 
-    // --- Transparent proxy --------------------------------------------------
-    const rule = RULES.find((r) => r.match(url.pathname));
-    if (!rule) {
-      return json({ error: true, status: 404, msg: `No such endpoint: ${url.pathname}. Known endpoints are listed at /.` }, 404);
-    }
-
-    let authorization = request.headers.get("Authorization");
-
-    /**
-     * The catalogue is free upstream, so it is free here too, key or no key.
-     *
-     * Without this a fresh install could read 22 boards but could not list them:
-     * `list_boards` would fail on the one endpoint that costs nothing, which is
-     * the worst possible place to put a paywall. The service's key fills in, and
-     * the answer is cached for a week under its fingerprint like any other.
-     */
-    if (!authorization && url.pathname === "/nodes" && env.TOPHUB_KEY) {
-      authorization = env.TOPHUB_KEY;
-    }
-
-    if (!authorization) {
-      return json(
-        {
-          error: true,
-          status: 100201,
-          msg: `Missing Authorization header. If this board is in the free tier, read it at /v1/boards/:hashid (no key). Otherwise send your own tophubdata key.`,
-        },
-        200,
-      );
-    }
-
-    const upstreamUrl = new URL(url.pathname + url.search, UPSTREAM);
-    upstreamUrl.searchParams.delete("lang");
-    const wantsEnglish = url.searchParams.get("lang") === "en";
-
-    const cache = caches.default;
-    let body: string | null = null;
-    let cacheState = "miss";
-
-    if (rule.cacheTtl > 0) {
-      const hit = await cache.match(await cacheKeyFor(upstreamUrl.toString(), authorization));
-      if (hit) {
-        body = await hit.text();
-        cacheState = "hit";
-      }
-    }
-
-    if (body === null) {
-      let upstream: Response;
-      try {
-        upstream = await fetch(upstreamUrl.toString(), {
-          headers: { Authorization: authorization },
-          cf: { cacheTtl: 0, cacheEverything: false },
-        });
-      } catch (err) {
-        return json({ error: true, status: 502, msg: `Upstream unreachable: ${err instanceof Error ? err.message : String(err)}` }, 502);
-      }
-      body = await upstream.text();
-
-      let refused = true;
-      try {
-        refused = JSON.parse(body).error !== false;
-      } catch {
-        refused = true;
-      }
-      if (refused) cacheState = "bypass";
-
-      if (rule.cacheTtl > 0 && !refused) {
-        const toCache = new Response(body, {
-          headers: {
-            "content-type": "application/json; charset=utf-8",
-            "cache-control": `max-age=${rule.cacheTtl}`,
-          },
-        });
-        ctx.waitUntil(cache.put(await cacheKeyFor(upstreamUrl.toString(), authorization), toCache));
-      }
-    }
-
-    if (!wantsEnglish) {
-      return new Response(body, {
-        status: 200,
-        headers: { "content-type": "application/json; charset=utf-8", "x-hotlens-cache": cacheState, ...CORS },
-      });
-    }
-
-    const hashidMatch = url.pathname.match(/^\/nodes\/([A-Za-z0-9]+)$/);
-    const platform = hashidMatch ? BRIEF_HASHIDS[hashidMatch[1]] : undefined;
-    const dateParam = url.searchParams.get("date");
-    let found: { day: BriefDay; age: number } | null = null;
-    if (dateParam) {
-      const exact = await loadBrief(env, dateParam);
-      found = exact ? { day: exact, age: 0 } : null;
-    } else {
-      found = await latestBrief(env);
-    }
-    const board = platform && found ? found.day.boards.find((b) => b.platform === platform) : undefined;
-
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(body) as Record<string, unknown>;
-    } catch {
-      return new Response(body, {
-        status: 200,
-        headers: { "content-type": "application/json; charset=utf-8", "x-hotlens-cache": cacheState, ...CORS },
-      });
-    }
-
-    parsed.en = board
-      ? {
-          available: true,
-          platform,
-          brief_date: found!.day.date,
-          ...(found!.age > 0 ? { age_days: found!.age } : {}),
-          generated_at: found!.day.generated_at,
-          source: "morning capture, not the items above",
-          note: "Translated from that morning's capture of this board, so it will not line up one-for-one with the live items in `data`.",
-          items: board.items.map((item) => ({
-            rank: item.rank,
-            title: item.title,
-            title_en: item.title_en,
-            gloss: item.gloss,
-          })),
-        }
-      : {
-          available: false,
-          reason: platform
-            ? dateParam
-              ? `No brief for ${dateParam}. It is written once a day and cannot be backfilled.`
-              : "No brief yet. The first one is written shortly after 09:10 China time."
-            : "This board is outside the five that get a daily translation (weibo, douyin, baidu, zhihu, bilibili).",
-        };
-
-    return new Response(JSON.stringify(parsed), {
-      status: 200,
-      headers: {
-        "content-type": "application/json; charset=utf-8",
-        "x-hotlens-cache": cacheState,
-        "x-hotlens-lang": "en",
-        ...CORS,
+    // --- nothing else --------------------------------------------------------
+    // There used to be a transparent proxy here: any rule in RULES was forwarded
+    // to upstream on the caller's key. It is gone, and it must not come back.
+    // Every path in RULES is now either answered above from KV or refused with
+    // 501, so this branch could only ever be reached by a path added later —
+    // exactly the kind of addition that would quietly start spending credits
+    // again. A 404 is the right answer for anything not handled explicitly.
+    return json(
+      {
+        error: true,
+        status: 404,
+        msg: `No such endpoint: ${url.pathname}. Known endpoints are listed at /.`,
       },
-    });
+      404,
+    );
   },
 };

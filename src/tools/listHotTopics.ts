@@ -54,13 +54,13 @@ function asBoard(free: { hashid: string; name: string; display: string; domain: 
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is trending in China right now. Works with no API key and no signup: six verticals covering ~1,700 boards (news, tech, finance, shopping, community, entertainment) are published as a snapshot twice a day and served free from api.hotlens.ai, and six platforms are fetched directly from their own endpoints. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on JD/Taobao/Pinduoduo, or `{category:\"tech\"}` for 36kr/IT之家/少数派. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
+    "List what is trending in China right now. Free: no API key, no signup, no quota. Covers 35 boards in six verticals (news, tech, ent, community, shopping, finance), kept fresh by real-time upstream webhook pushes with a twice-daily snapshot as the floor. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on Taobao/Pinduoduo, `{category:\"tech\"}` for 36kr/虎嗅/掘金, or `{category:\"ent\"}` for Bilibili/Douyin/豆瓣电影. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
     {
       category: z
         .enum(FREE_CATEGORIES)
         .optional()
         .describe(
-          'A vertical, instead of a platform: "news", "tech", "finance", "shopping", "developer", "community", "entertainment". Returns boards from that vertical merged, three by default -- raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site.',
+          'A vertical, instead of a platform: "news", "tech", "ent", "community", "shopping", "finance". Returns every board in that vertical merged, three by default -- raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site.',
         ),
       boards: z
         .number()
@@ -75,7 +75,7 @@ export function registerListHotTopics(server: McpServer): void {
         .enum(PLATFORM_IDS)
         .optional()
         .describe(
-          "Restrict to one platform. Omit to get all enabled platforms at once. Weibo is the loudest public-opinion signal; Douyin is what people are watching; Baidu is news search; Bilibili is video; Juejin is developer articles; Hacker News is the English-language tech baseline. Zhihu, Toutiao and WeChat 24h all come through the free tier -- no key needed for any of them.",
+          "Restrict to one platform. Omit to get all enabled platforms at once. Weibo is the loudest public-opinion signal; Douyin is what people are watching; Baidu is news search; Bilibili is video; Juejin is developer articles; Hacker News is the English-language tech baseline. Zhihu comes through the free tier too -- no key needed for any of them.",
         ),
       board: z
         .string()
@@ -135,9 +135,23 @@ export function registerListHotTopics(server: McpServer): void {
                 warnings.push(`${board.name} ${board.display}: ${board.error}`);
               }
             }
+            /**
+             * Interleave, do not append.
+             *
+             * Appending board by board means the first board fills the whole
+             * `limit`: a finance query came back as nine US-credit-card posts
+             * before it reached Xueqiu at all. Taking rank 1 from every board,
+             * then rank 2, gives a sample of the vertical instead of a sample of
+             * its first entry.
+             */
             for (const board of usable) {
               boardsRead.push({ hashid: board.hashid, name: board.name, display: board.display });
-              for (const item of board.items.slice(0, limit)) {
+            }
+            const depth = Math.max(0, ...usable.map((b) => Math.min(b.items.length, limit)));
+            for (let rankIndex = 0; rankIndex < depth; rankIndex++) {
+              for (const board of usable) {
+                const item = board.items[rankIndex];
+                if (!item) continue;
                 items.push({
                   rank: item.rank,
                   title: item.title,

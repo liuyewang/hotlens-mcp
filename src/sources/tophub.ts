@@ -1,5 +1,4 @@
 import type { Board, HotItem } from "../types.js";
-import { loadConfig } from "../config.js";
 import { HOTLENS_FREE_BASE } from "./freeTier.js";
 import { fetchJson, makeItem, type SourceAdapter } from "./types.js";
 
@@ -53,21 +52,6 @@ function extraToHeat(extra: unknown): string | undefined {
   return undefined;
 }
 
-/** One board from the aggregator API, on the caller's own key. */
-async function viaKey(key: string, hashid: string): Promise<RawItem[]> {
-  const json = await fetchJson<TophubResponse>(
-    `https://api.tophubdata.com/nodes/${hashid}`,
-    { headers: { Authorization: key } },
-    12000,
-  );
-  if (json.error || (json.status && json.status !== 200)) {
-    throw new Error(
-      `Aggregator returned status ${json.status ?? "unknown"}${json.message ? `: ${json.message}` : ""}`,
-    );
-  }
-  return json.data?.items ?? [];
-}
-
 /**
  * One board from the free tier at api.hotlens.ai.
  *
@@ -98,21 +82,15 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
       let raw: RawItem[];
 
       /**
-       * Free service first, always.
+       * Free service only.
        *
-       * Every board in the catalogue is served from hotlens.ai's own snapshot,
-       * so this costs the caller nothing and costs us nothing per request. A
-       * user who happens to have a tophubdata key is only reached when the free
-       * path fails — that way an outage never forces anyone to pay, and no
-       * request spends a key that did not need spending.
+       * There used to be a fallback to the caller's own tophubdata key. It is
+       * gone: having two ways in meant the second one silently started spending
+       * money the moment the first had a hiccup, and a user who was told "this
+       * is free" should never be billed because of our outage. If the service
+       * is down, the tool reports that it is down.
        */
-      try {
-        raw = await viaFreeTier(spec.hashid);
-      } catch (freeErr) {
-        const key = loadConfig().tophubKey;
-        if (!key) throw freeErr;
-        raw = await viaKey(key, spec.hashid);
-      }
+      raw = await viaFreeTier(spec.hashid);
 
       // The upstream returns the whole board whatever depth was asked for.
       // Trimming here would store a 5-item cache for a 50-item board, so a
