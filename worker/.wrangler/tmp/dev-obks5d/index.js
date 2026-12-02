@@ -3,6 +3,13 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 
 // src/index.ts
 var UPSTREAM = "https://api.tophubdata.com";
+var BRIEF_HASHIDS = {
+  KqndgxeLl9: "weibo",
+  DpQvNABoNE: "douyin",
+  Jb0vmloB1G: "baidu",
+  mproPpoq6O: "zhihu",
+  "74KvxwokxM": "bilibili"
+};
 var RULES = [
   {
     name: "GET /nodes",
@@ -15,17 +22,17 @@ var RULES = [
   {
     name: "GET /nodes/:hashid",
     match: /* @__PURE__ */ __name((p) => /^\/nodes\/[A-Za-z0-9]+$/.test(p), "match"),
-    // A hot board is stale within minutes, so a short cache only absorbs
-    // bursts from one caller rather than serving the world day-old rankings.
+    // A hot board is stale within minutes, so a short cache only absorbs bursts
+    // from one caller rather than serving the world day-old rankings.
     cacheTtl: 300,
-    note: "One board, latest items. One credit per uncached fetch."
+    note: "One board, latest items. One credit per uncached fetch. Add ?lang=en for the translated version."
   },
   {
     name: "GET /nodes/:hashid/historys",
     match: /* @__PURE__ */ __name((p) => /^\/nodes\/[A-Za-z0-9]+\/historys$/.test(p), "match"),
     // Past days never change.
     cacheTtl: 604800,
-    note: "One board for a past date. Cached forever, because history does not move."
+    note: "One board for a past date."
   },
   {
     name: "GET /search",
@@ -33,18 +40,8 @@ var RULES = [
     cacheTtl: 0,
     note: "Cross-board search. Never cached: the query space is unbounded."
   },
-  {
-    name: "GET /hot",
-    match: /* @__PURE__ */ __name((p) => p === "/hot", "match"),
-    cacheTtl: 3600,
-    note: "Top 100 across boards for a date."
-  },
-  {
-    name: "GET /calendar/events",
-    match: /* @__PURE__ */ __name((p) => p === "/calendar/events", "match"),
-    cacheTtl: 86400,
-    note: "Event calendar."
-  }
+  { name: "GET /hot", match: /* @__PURE__ */ __name((p) => p === "/hot", "match"), cacheTtl: 3600, note: "Top 100 across boards for a date." },
+  { name: "GET /calendar/events", match: /* @__PURE__ */ __name((p) => p === "/calendar/events", "match"), cacheTtl: 86400, note: "Event calendar." }
 ];
 var CORS = {
   "access-control-allow-origin": "*",
@@ -59,121 +56,184 @@ function json(payload, status = 200, extra = {}) {
   });
 }
 __name(json, "json");
+function todayShanghai() {
+  return new Date(Date.now() + 8 * 3600 * 1e3).toISOString().slice(0, 10);
+}
+__name(todayShanghai, "todayShanghai");
 async function cacheKeyFor(url, authorization) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(authorization));
   const fingerprint = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
-  const synthetic = `https://cache.hotlens.internal/${fingerprint}?u=${encodeURIComponent(url)}`;
-  return new Request(synthetic, { method: "GET" });
+  return new Request(`https://cache.hotlens.internal/${fingerprint}?u=${encodeURIComponent(url)}`, {
+    method: "GET"
+  });
 }
 __name(cacheKeyFor, "cacheKeyFor");
+async function loadBrief(env, date) {
+  if (!env.BRIEFS) return null;
+  const raw = await env.BRIEFS.get(`brief:${date}`, "json").catch(() => null);
+  return raw ?? null;
+}
+__name(loadBrief, "loadBrief");
+function publicBrief(day) {
+  return json(
+    {
+      date: day.date,
+      generated_at: day.generated_at,
+      model: day.model,
+      note: "English reading of the day's boards. The Chinese originals come from /nodes/:hashid, with your own key.",
+      boards: day.boards.map((board) => ({
+        platform: board.platform,
+        platform_en: board.platform_en,
+        items: board.items.map((item) => ({
+          rank: item.rank,
+          title_en: item.title_en,
+          gloss: item.gloss,
+          url: item.url,
+          ...item.heat ? { heat: item.heat } : {}
+        }))
+      }))
+    },
+    200,
+    { "cache-control": "public, max-age=1800" }
+  );
+}
+__name(publicBrief, "publicBrief");
 function landing() {
-  const endpoints = RULES.map((r) => ({
-    endpoint: r.name,
-    cache_seconds: r.cacheTtl,
-    note: r.note
-  }));
   return json({
     service: "hotlens-api",
-    purpose: "Same API as api.tophubdata.com, different domain.",
+    purpose: "Same API as api.tophubdata.com, different domain, plus an English reading of the day.",
     usage: "Send the same request you would send upstream, with your own Authorization header.",
     example: "curl 'https://api.hotlens.ai/nodes?p=1' -H 'Authorization: YOUR_KEY'",
     upstream_reference: "https://www.tophubdata.com/documentation.md",
     billing: "Your key is forwarded unchanged. Credits are spent from your own balance.",
-    endpoints
+    additions: {
+      "GET /brief": "Today's English brief. No key needed. English only.",
+      "GET /brief/:date": "The English brief for a past date.",
+      "GET /nodes/:hashid?lang=en": "Upstream data with an `en` block attached, when a brief exists for today."
+    },
+    endpoints: RULES.map((r) => ({ endpoint: r.name, cache_seconds: r.cacheTtl, note: r.note }))
   });
 }
 __name(landing, "landing");
 var src_default = {
-  async fetch(request, _env, ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS });
-    }
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (request.method !== "GET") {
       return json({ error: true, status: 405, msg: "Only GET is supported." }, 405);
     }
-    if (url.pathname === "/health") {
-      return json({ ok: true, upstream: UPSTREAM });
-    }
-    if (url.pathname === "/" || url.pathname === "/docs") {
-      return landing();
+    if (url.pathname === "/health") return json({ ok: true, upstream: UPSTREAM });
+    if (url.pathname === "/" || url.pathname === "/docs") return landing();
+    if (url.pathname === "/brief" || url.pathname.startsWith("/brief/")) {
+      const requested = url.pathname === "/brief" ? todayShanghai() : url.pathname.slice("/brief/".length);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(requested)) {
+        return json({ error: true, status: 400, msg: "Date must be YYYY-MM-DD." }, 400);
+      }
+      const day2 = await loadBrief(env, requested);
+      if (!day2) {
+        return json(
+          {
+            error: true,
+            status: 404,
+            msg: `No brief for ${requested}. It is written once a day and cannot be backfilled.`,
+            available_hint: "Try /brief for today, or check back after 09:10 China time."
+          },
+          404
+        );
+      }
+      return publicBrief(day2);
     }
     const rule = RULES.find((r) => r.match(url.pathname));
     if (!rule) {
-      return json(
-        {
-          error: true,
-          status: 404,
-          msg: `No such endpoint: ${url.pathname}. Known endpoints are listed at /.`
-        },
-        404
-      );
+      return json({ error: true, status: 404, msg: `No such endpoint: ${url.pathname}. Known endpoints are listed at /.` }, 404);
     }
     const authorization = request.headers.get("Authorization");
     if (!authorization) {
-      return json(
-        {
-          error: true,
-          status: 100201,
-          msg: "Missing Authorization header. Send your own tophubdata key."
-        },
-        200
-      );
+      return json({ error: true, status: 100201, msg: "Missing Authorization header. Send your own tophubdata key." }, 200);
     }
     const upstreamUrl = new URL(url.pathname + url.search, UPSTREAM);
+    upstreamUrl.searchParams.delete("lang");
+    const wantsEnglish = url.searchParams.get("lang") === "en";
     const cache = caches.default;
+    let body = null;
+    let cacheState = "miss";
     if (rule.cacheTtl > 0) {
       const hit = await cache.match(await cacheKeyFor(upstreamUrl.toString(), authorization));
       if (hit) {
-        const body2 = await hit.text();
-        return new Response(body2, {
-          status: 200,
-          headers: {
-            "content-type": "application/json; charset=utf-8",
-            "x-hotlens-cache": "hit",
-            ...CORS
-          }
-        });
+        body = await hit.text();
+        cacheState = "hit";
       }
     }
-    let upstream;
-    try {
-      upstream = await fetch(upstreamUrl.toString(), {
-        headers: { Authorization: authorization },
-        // Never let Cloudflare's own edge cache sit in front of this decision.
-        cf: { cacheTtl: 0, cacheEverything: false }
-      });
-    } catch (err) {
-      return json(
-        {
-          error: true,
-          status: 502,
-          msg: `Upstream unreachable: ${err instanceof Error ? err.message : String(err)}`
-        },
-        502
-      );
+    if (body === null) {
+      let upstream;
+      try {
+        upstream = await fetch(upstreamUrl.toString(), {
+          headers: { Authorization: authorization },
+          cf: { cacheTtl: 0, cacheEverything: false }
+        });
+      } catch (err) {
+        return json({ error: true, status: 502, msg: `Upstream unreachable: ${err instanceof Error ? err.message : String(err)}` }, 502);
+      }
+      body = await upstream.text();
+      let refused = true;
+      try {
+        refused = JSON.parse(body).error !== false;
+      } catch {
+        refused = true;
+      }
+      if (refused) cacheState = "bypass";
+      if (rule.cacheTtl > 0 && !refused) {
+        const toCache = new Response(body, {
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": `max-age=${rule.cacheTtl}`
+          }
+        });
+        ctx.waitUntil(cache.put(await cacheKeyFor(upstreamUrl.toString(), authorization), toCache));
+      }
     }
-    const body = await upstream.text();
-    let refused = true;
+    if (!wantsEnglish) {
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8", "x-hotlens-cache": cacheState, ...CORS }
+      });
+    }
+    const hashidMatch = url.pathname.match(/^\/nodes\/([A-Za-z0-9]+)$/);
+    const platform = hashidMatch ? BRIEF_HASHIDS[hashidMatch[1]] : void 0;
+    const dateParam = url.searchParams.get("date") ?? todayShanghai();
+    const day = await loadBrief(env, dateParam);
+    const board = platform && day ? day.boards.find((b) => b.platform === platform) : void 0;
+    let parsed;
     try {
-      refused = JSON.parse(body).error !== false;
+      parsed = JSON.parse(body);
     } catch {
-      refused = true;
-    }
-    if (rule.cacheTtl > 0 && !refused) {
-      const toCache = new Response(body, {
-        headers: {
-          "content-type": "application/json; charset=utf-8",
-          "cache-control": `max-age=${rule.cacheTtl}`
-        }
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8", "x-hotlens-cache": cacheState, ...CORS }
       });
-      ctx.waitUntil(cache.put(await cacheKeyFor(upstreamUrl.toString(), authorization), toCache));
     }
-    return new Response(body, {
-      status: upstream.status,
+    parsed.en = board ? {
+      available: true,
+      platform,
+      generated_at: day.generated_at,
+      source: "morning capture, not the items above",
+      note: "Translated from that morning's capture of this board, so it will not line up one-for-one with the live items in `data`.",
+      items: board.items.map((item) => ({
+        rank: item.rank,
+        title: item.title,
+        title_en: item.title_en,
+        gloss: item.gloss
+      }))
+    } : {
+      available: false,
+      reason: platform ? `No brief for ${dateParam}. It is written once a day around 09:10 China time.` : "This board is outside the five that get a daily translation (weibo, douyin, baidu, zhihu, bilibili)."
+    };
+    return new Response(JSON.stringify(parsed), {
+      status: 200,
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "x-hotlens-cache": refused ? "bypass" : "miss",
+        "x-hotlens-cache": cacheState,
+        "x-hotlens-lang": "en",
         ...CORS
       }
     });
@@ -227,7 +287,7 @@ var jsonError = /* @__PURE__ */ __name(async (request, env, _ctx, middlewareCtx)
 }, "jsonError");
 var middleware_miniflare3_json_error_default = jsonError;
 
-// .wrangler/tmp/bundle-ib2Zfz/middleware-insertion-facade.js
+// .wrangler/tmp/bundle-UaVg9J/middleware-insertion-facade.js
 var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
   middleware_ensure_req_body_drained_default,
   middleware_miniflare3_json_error_default
@@ -259,7 +319,7 @@ function __facade_invoke__(request, env, ctx, dispatch, finalMiddleware) {
 }
 __name(__facade_invoke__, "__facade_invoke__");
 
-// .wrangler/tmp/bundle-ib2Zfz/middleware-loader.entry.ts
+// .wrangler/tmp/bundle-UaVg9J/middleware-loader.entry.ts
 var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
   constructor(scheduledTime, cron, noRetry) {
     this.scheduledTime = scheduledTime;

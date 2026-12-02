@@ -3,12 +3,12 @@
 // export dynamically through wrangler, or we can potentially let users directly
 // add them as a sort of "plugin" system.
 
-import ENTRY, { __INTERNAL_WRANGLER_MIDDLEWARE__ } from "/Users/guan/Documents/ChatGPT/热榜2英文MCP/worker/.wrangler/tmp/bundle-ib2Zfz/middleware-insertion-facade.js";
+import ENTRY, { __INTERNAL_WRANGLER_MIDDLEWARE__ } from "/Users/guan/Documents/ChatGPT/热榜2英文MCP/worker/.wrangler/tmp/bundle-UaVg9J/middleware-insertion-facade.js";
 import { __facade_invoke__, __facade_register__, Dispatcher } from "/Users/guan/Library/Application Support/Doubao/sandbox_runtime/.cache/node/npm-cache/_npx/d77349f55c2be1c0/node_modules/wrangler/templates/middleware/common.ts";
-import type { WorkerEntrypointConstructor } from "/Users/guan/Documents/ChatGPT/热榜2英文MCP/worker/.wrangler/tmp/bundle-ib2Zfz/middleware-insertion-facade.js";
+import type { WorkerEntrypointConstructor } from "/Users/guan/Documents/ChatGPT/热榜2英文MCP/worker/.wrangler/tmp/bundle-UaVg9J/middleware-insertion-facade.js";
 
 // Preserve all the exports from the worker
-export * from "/Users/guan/Documents/ChatGPT/热榜2英文MCP/worker/.wrangler/tmp/bundle-ib2Zfz/middleware-insertion-facade.js";
+export * from "/Users/guan/Documents/ChatGPT/热榜2英文MCP/worker/.wrangler/tmp/bundle-UaVg9J/middleware-insertion-facade.js";
 
 class __Facade_ScheduledController__ implements ScheduledController {
 	readonly #noRetry: ScheduledController["noRetry"];

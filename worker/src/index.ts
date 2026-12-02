@@ -1,17 +1,34 @@
 /**
- * A drop-in compatible endpoint for api.tophubdata.com.
+ * api.hotlens.ai — the same API as api.tophubdata.com, on a different domain,
+ * plus an English layer the upstream does not have.
  *
- * Same paths, same query parameters, same response shape. The only thing a
- * caller changes is the domain, which is the entire point: existing code that
- * reads the upstream docs keeps working, and anything we add later is an
- * opt-in parameter rather than a new API to learn.
+ * Two independent things live here:
  *
- * The caller's own key is forwarded untouched, so every request is billed to
- * whoever made it. This Worker holds no credential and grants no access it
- * would not have granted itself.
+ * 1. A transparent proxy. Paths, parameters, fields and error codes are the
+ *    upstream ones, so existing code changes one string. The caller's own key
+ *    is forwarded untouched; this Worker holds no credential.
+ *
+ * 2. An English reading of the day. Built offline (one batch per board, once a
+ *    day) and stored in KV, because translating on demand would put a model
+ *    bill behind a public endpoint with no way to cap it.
  */
 
 const UPSTREAM = "https://api.tophubdata.com";
+
+/** Board hashids whose translated version is published at /brief. */
+const BRIEF_HASHIDS: Record<string, string> = {
+  KqndgxeLl9: "weibo",
+  DpQvNABoNE: "douyin",
+  Jb0vmloB1G: "baidu",
+  mproPpoq6O: "zhihu",
+  "74KvxwokxM": "bilibili",
+};
+
+interface Env {
+  BRIEFS?: {
+    get(key: string, type: "json"): Promise<unknown>;
+  };
+}
 
 interface Rule {
   name: string;
@@ -33,17 +50,17 @@ const RULES: Rule[] = [
   {
     name: "GET /nodes/:hashid",
     match: (p) => /^\/nodes\/[A-Za-z0-9]+$/.test(p),
-    // A hot board is stale within minutes, so a short cache only absorbs
-    // bursts from one caller rather than serving the world day-old rankings.
+    // A hot board is stale within minutes, so a short cache only absorbs bursts
+    // from one caller rather than serving the world day-old rankings.
     cacheTtl: 300,
-    note: "One board, latest items. One credit per uncached fetch.",
+    note: "One board, latest items. One credit per uncached fetch. Add ?lang=en for the translated version.",
   },
   {
     name: "GET /nodes/:hashid/historys",
     match: (p) => /^\/nodes\/[A-Za-z0-9]+\/historys$/.test(p),
     // Past days never change.
     cacheTtl: 604800,
-    note: "One board for a past date. Cached forever, because history does not move.",
+    note: "One board for a past date.",
   },
   {
     name: "GET /search",
@@ -51,18 +68,8 @@ const RULES: Rule[] = [
     cacheTtl: 0,
     note: "Cross-board search. Never cached: the query space is unbounded.",
   },
-  {
-    name: "GET /hot",
-    match: (p) => p === "/hot",
-    cacheTtl: 3600,
-    note: "Top 100 across boards for a date.",
-  },
-  {
-    name: "GET /calendar/events",
-    match: (p) => p === "/calendar/events",
-    cacheTtl: 86400,
-    note: "Event calendar.",
-  },
+  { name: "GET /hot", match: (p) => p === "/hot", cacheTtl: 3600, note: "Top 100 across boards for a date." },
+  { name: "GET /calendar/events", match: (p) => p === "/calendar/events", cacheTtl: 86400, note: "Event calendar." },
 ];
 
 const CORS: Record<string, string> = {
@@ -79,12 +86,19 @@ function json(payload: unknown, status = 200, extra: Record<string, string> = {}
   });
 }
 
+/** The brief is dated in Beijing time, matching how the archive is written. */
+function todayShanghai(): string {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 /**
  * The cache key must include the caller's key, not just the URL.
  *
  * Without it, one caller with a valid key fills the cache and every later
- * caller reads it without ever presenting one. That would turn "register and
- * get a key" into an optional formality, and hand out paid boards for free.
+ * caller reads it without ever presenting one. The fingerprint goes in the
+ * path, never a fragment: Request serialisation drops fragments, which
+ * silently collapses every caller onto one entry. Measured before the fix: a
+ * bogus key got a cache hit with 100 boards.
  */
 async function cacheKeyFor(url: string, authorization: string): Promise<Request> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(authorization));
@@ -92,137 +106,227 @@ async function cacheKeyFor(url: string, authorization: string): Promise<Request>
     .slice(0, 8)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
-  // The fingerprint must live in the path, not a fragment: Request serialisation
-  // drops the fragment, which silently collapses every caller onto one cache
-  // entry and hands paid boards to anyone who asks. Measured: a bogus key got a
-  // hit with 100 boards before this was fixed.
-  const synthetic = `https://cache.hotlens.internal/${fingerprint}?u=${encodeURIComponent(url)}`;
-  return new Request(synthetic, { method: "GET" });
+  return new Request(`https://cache.hotlens.internal/${fingerprint}?u=${encodeURIComponent(url)}`, {
+    method: "GET",
+  });
+}
+
+interface BriefBoard {
+  platform: string;
+  platform_en: string;
+  items: Array<{ rank: number; title: string; title_en: string; gloss: string; url: string; heat?: string }>;
+}
+
+interface BriefDay {
+  date: string;
+  generated_at: string;
+  model: string;
+  boards: BriefBoard[];
+}
+
+async function loadBrief(env: Env, date: string): Promise<BriefDay | null> {
+  if (!env.BRIEFS) return null;
+  const raw = await env.BRIEFS.get(`brief:${date}`, "json").catch(() => null);
+  return (raw as BriefDay) ?? null;
+}
+
+/**
+ * English-only view of a day.
+ *
+ * Deliberately drops the Chinese originals: what is published here is our
+ * reading of the day, not a redistribution of upstream content. The `?lang=en`
+ * form on /nodes/:hashid does carry the originals, because that response is
+ * upstream data the caller already holds a key for.
+ */
+function publicBrief(day: BriefDay): Response {
+  return json(
+    {
+      date: day.date,
+      generated_at: day.generated_at,
+      model: day.model,
+      note: "English reading of the day's boards. The Chinese originals come from /nodes/:hashid, with your own key.",
+      boards: day.boards.map((board) => ({
+        platform: board.platform,
+        platform_en: board.platform_en,
+        items: board.items.map((item) => ({
+          rank: item.rank,
+          title_en: item.title_en,
+          gloss: item.gloss,
+          url: item.url,
+          ...(item.heat ? { heat: item.heat } : {}),
+        })),
+      })),
+    },
+    200,
+    { "cache-control": "public, max-age=1800" },
+  );
 }
 
 function landing(): Response {
-  const endpoints = RULES.map((r) => ({
-    endpoint: r.name,
-    cache_seconds: r.cacheTtl,
-    note: r.note,
-  }));
   return json({
     service: "hotlens-api",
-    purpose: "Same API as api.tophubdata.com, different domain.",
+    purpose: "Same API as api.tophubdata.com, different domain, plus an English reading of the day.",
     usage: "Send the same request you would send upstream, with your own Authorization header.",
     example: "curl 'https://api.hotlens.ai/nodes?p=1' -H 'Authorization: YOUR_KEY'",
     upstream_reference: "https://www.tophubdata.com/documentation.md",
     billing: "Your key is forwarded unchanged. Credits are spent from your own balance.",
-    endpoints,
+    additions: {
+      "GET /brief": "Today's English brief. No key needed. English only.",
+      "GET /brief/:date": "The English brief for a past date.",
+      "GET /nodes/:hashid?lang=en": "Upstream data with an `en` block attached, when a brief exists for today.",
+    },
+    endpoints: RULES.map((r) => ({ endpoint: r.name, cache_seconds: r.cacheTtl, note: r.note })),
   });
 }
 
 export default {
-  async fetch(request: Request, _env: unknown, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(request.url);
 
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS });
-    }
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (request.method !== "GET") {
       return json({ error: true, status: 405, msg: "Only GET is supported." }, 405);
     }
 
-    if (url.pathname === "/health") {
-      return json({ ok: true, upstream: UPSTREAM });
-    }
-    if (url.pathname === "/" || url.pathname === "/docs") {
-      return landing();
+    if (url.pathname === "/health") return json({ ok: true, upstream: UPSTREAM });
+    if (url.pathname === "/" || url.pathname === "/docs") return landing();
+
+    // --- English brief -----------------------------------------------------
+    if (url.pathname === "/brief" || url.pathname.startsWith("/brief/")) {
+      const requested = url.pathname === "/brief" ? todayShanghai() : url.pathname.slice("/brief/".length);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(requested)) {
+        return json({ error: true, status: 400, msg: "Date must be YYYY-MM-DD." }, 400);
+      }
+      const day = await loadBrief(env, requested);
+      if (!day) {
+        return json(
+          {
+            error: true,
+            status: 404,
+            msg: `No brief for ${requested}. It is written once a day and cannot be backfilled.`,
+            available_hint: "Try /brief for today, or check back after 09:10 China time.",
+          },
+          404,
+        );
+      }
+      return publicBrief(day);
     }
 
+    // --- Transparent proxy --------------------------------------------------
     const rule = RULES.find((r) => r.match(url.pathname));
     if (!rule) {
-      return json(
-        {
-          error: true,
-          status: 404,
-          msg: `No such endpoint: ${url.pathname}. Known endpoints are listed at /.`,
-        },
-        404,
-      );
+      return json({ error: true, status: 404, msg: `No such endpoint: ${url.pathname}. Known endpoints are listed at /.` }, 404);
     }
 
     const authorization = request.headers.get("Authorization");
     if (!authorization) {
       // Mirrors the upstream error shape rather than inventing a new one, so a
       // client that already handles code 100201 keeps working.
-      return json(
-        {
-          error: true,
-          status: 100201,
-          msg: "Missing Authorization header. Send your own tophubdata key.",
-        },
-        200,
-      );
+      return json({ error: true, status: 100201, msg: "Missing Authorization header. Send your own tophubdata key." }, 200);
     }
 
     const upstreamUrl = new URL(url.pathname + url.search, UPSTREAM);
+    // lang is ours, not the upstream's: strip it before forwarding.
+    upstreamUrl.searchParams.delete("lang");
+    const wantsEnglish = url.searchParams.get("lang") === "en";
+
     const cache = caches.default;
+    let body: string | null = null;
+    let cacheState = "miss";
 
     if (rule.cacheTtl > 0) {
       const hit = await cache.match(await cacheKeyFor(upstreamUrl.toString(), authorization));
       if (hit) {
-        const body = await hit.text();
-        return new Response(body, {
-          status: 200,
-          headers: {
-            "content-type": "application/json; charset=utf-8",
-            "x-hotlens-cache": "hit",
-            ...CORS,
-          },
-        });
+        body = await hit.text();
+        cacheState = "hit";
       }
     }
 
-    let upstream: Response;
-    try {
-      upstream = await fetch(upstreamUrl.toString(), {
-        headers: { Authorization: authorization },
-        // Never let Cloudflare's own edge cache sit in front of this decision.
-        cf: { cacheTtl: 0, cacheEverything: false },
-      });
-    } catch (err) {
-      return json(
-        {
-          error: true,
-          status: 502,
-          msg: `Upstream unreachable: ${err instanceof Error ? err.message : String(err)}`,
-        },
-        502,
-      );
+    if (body === null) {
+      let upstream: Response;
+      try {
+        upstream = await fetch(upstreamUrl.toString(), {
+          headers: { Authorization: authorization },
+          cf: { cacheTtl: 0, cacheEverything: false },
+        });
+      } catch (err) {
+        return json({ error: true, status: 502, msg: `Upstream unreachable: ${err instanceof Error ? err.message : String(err)}` }, 502);
+      }
+      body = await upstream.text();
+
+      // A refusal still arrives as HTTP 200 with error:true. Caching it would
+      // pin a bad key or an empty balance in place for a week.
+      let refused = true;
+      try {
+        refused = JSON.parse(body).error !== false;
+      } catch {
+        refused = true;
+      }
+      if (refused) cacheState = "bypass";
+
+      if (rule.cacheTtl > 0 && !refused) {
+        const toCache = new Response(body, {
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": `max-age=${rule.cacheTtl}`,
+          },
+        });
+        ctx.waitUntil(cache.put(await cacheKeyFor(upstreamUrl.toString(), authorization), toCache));
+      }
     }
 
-    const body = await upstream.text();
+    if (!wantsEnglish) {
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8", "x-hotlens-cache": cacheState, ...CORS },
+      });
+    }
 
-    // A refusal still arrives as HTTP 200 with error:true. Caching it would
-    // pin a bad key or an empty balance in place for a week.
-    let refused = true;
+    // Attach the English reading without touching the upstream shape: a client
+    // that never asks for lang=en sees an unchanged response.
+    const hashidMatch = url.pathname.match(/^\/nodes\/([A-Za-z0-9]+)$/);
+    const platform = hashidMatch ? BRIEF_HASHIDS[hashidMatch[1]] : undefined;
+    const dateParam = url.searchParams.get("date") ?? todayShanghai();
+    const day = await loadBrief(env, dateParam);
+    const board = platform && day ? day.boards.find((b) => b.platform === platform) : undefined;
+
+    let parsed: Record<string, unknown>;
     try {
-      refused = JSON.parse(body).error !== false;
+      parsed = JSON.parse(body) as Record<string, unknown>;
     } catch {
-      refused = true;
-    }
-
-    if (rule.cacheTtl > 0 && !refused) {
-      const toCache = new Response(body, {
-        headers: {
-          "content-type": "application/json; charset=utf-8",
-          "cache-control": `max-age=${rule.cacheTtl}`,
-        },
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8", "x-hotlens-cache": cacheState, ...CORS },
       });
-      ctx.waitUntil(cache.put(await cacheKeyFor(upstreamUrl.toString(), authorization), toCache));
     }
 
-    return new Response(body, {
-      status: upstream.status,
+    parsed.en = board
+      ? {
+          available: true,
+          platform,
+          generated_at: day!.generated_at,
+          source: "morning capture, not the items above",
+          note: "Translated from that morning's capture of this board, so it will not line up one-for-one with the live items in `data`.",
+          items: board.items.map((item) => ({
+            rank: item.rank,
+            title: item.title,
+            title_en: item.title_en,
+            gloss: item.gloss,
+          })),
+        }
+      : {
+          available: false,
+          reason: platform
+            ? `No brief for ${dateParam}. It is written once a day around 09:10 China time.`
+            : "This board is outside the five that get a daily translation (weibo, douyin, baidu, zhihu, bilibili).",
+        };
+
+    return new Response(JSON.stringify(parsed), {
+      status: 200,
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "x-hotlens-cache": refused ? "bypass" : "miss",
+        "x-hotlens-cache": cacheState,
+        "x-hotlens-lang": "en",
         ...CORS,
       },
     });

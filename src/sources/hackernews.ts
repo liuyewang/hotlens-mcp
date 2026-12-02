@@ -1,16 +1,27 @@
 import type { HotItem } from "../types.js";
 import { fetchJson, makeItem, type SourceAdapter } from "./types.js";
 
-interface HnItem {
-  id: number;
+interface AlgoliaHit {
+  objectID?: string;
   title?: string;
-  url?: string;
-  score?: number;
-  type?: string;
-  deleted?: boolean;
+  url?: string | null;
+  points?: number | null;
+  story_text?: string | null;
 }
 
-const BASE = "https://hacker-news.firebaseio.com/v0";
+interface AlgoliaResponse {
+  hits?: AlgoliaHit[];
+}
+
+/**
+ * Algolia's front_page index, not the firebase topstories feed.
+ *
+ * The firebase route needs one request per story: 50 stories meant 51 requests
+ * fired at the same host at once, which is a reliable way to get throttled. The
+ * board failed intermittently while the same thing by hand returned 200 in
+ * 1.4s. Algolia answers with the whole page in one call.
+ */
+const ENDPOINT = "https://hn.algolia.com/api/v1/search";
 
 export const hackernews: SourceAdapter = {
   id: "hackernews",
@@ -18,25 +29,23 @@ export const hackernews: SourceAdapter = {
   requiresCookie: false,
 
   async fetch(limit: number): Promise<HotItem[]> {
-    const ids = await fetchJson<number[]>(`${BASE}/topstories.json`);
-    // The list endpoint returns 500 ids; take as many as asked for rather than
-  // silently capping at 30 and returning fewer items than the caller requested.
-  const wanted = ids.slice(0, Math.min(limit, 50));
-
-    const details = await Promise.all(
-      wanted.map((id) => fetchJson<HnItem | null>(`${BASE}/item/${id}.json`).catch(() => null)),
+    const wanted = Math.min(limit, 50);
+    const json = await fetchJson<AlgoliaResponse>(
+      `${ENDPOINT}?tags=front_page&hitsPerPage=${wanted}`,
+      undefined,
+      12000,
     );
 
-    return details
-      .filter((d): d is HnItem => Boolean(d && !d.deleted && d.title))
-      .slice(0, limit)
-      .map((d, i) =>
+    return (json.hits ?? [])
+      .filter((hit) => Boolean(hit.title))
+      .slice(0, wanted)
+      .map((hit, index) =>
         makeItem(
           "hackernews",
-          i + 1,
-          String(d.title),
-          d.url ?? `https://news.ycombinator.com/item?id=${d.id}`,
-          typeof d.score === "number" ? String(d.score) : undefined,
+          index + 1,
+          String(hit.title),
+          hit.url || `https://news.ycombinator.com/item?id=${hit.objectID ?? ""}`,
+          typeof hit.points === "number" ? String(hit.points) : undefined,
         ),
       );
   },

@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+
+const dir = mkdtempSync(join(tmpdir(), "hotlens-brief-"));
+process.env.HOTLENS_BRIEF_DIR = dir;
+
+const { saveBriefs, loadBriefs, listBriefDates, flattenBrief } = await import("../src/brief/store.js");
+
+const day = {
+  date: "2026-12-02",
+  generated_at: "2026-12-02T09:10:00.000Z",
+  model: "deepseek-chat",
+  boards: [
+    {
+      platform: "weibo",
+      platform_en: "Weibo Hot Search",
+      date: "2026-12-02",
+      generated_at: "2026-12-02T09:10:00.000Z",
+      model: "deepseek-chat",
+      items: [
+        { rank: 1, title: "巴菲特去世", url: "https://example.com/a", title_en: "Buffett has died", gloss: "A headline claiming the investor has died." },
+        { rank: 2, title: "苹果新旗舰", url: "https://example.com/b", heat: "1.2M", title_en: "Apple's new flagship", gloss: "Sales claim about Apple's latest phone." },
+      ],
+    },
+    {
+      platform: "zhihu",
+      platform_en: "Zhihu Hot List",
+      date: "2026-12-02",
+      generated_at: "2026-12-02T09:10:00.000Z",
+      model: "deepseek-chat",
+      items: [
+        { rank: 1, title: "如何评价", url: "https://example.com/c", title_en: "How to judge this", gloss: "A question inviting opinions." },
+      ],
+    },
+  ],
+};
+
+before(() => {
+  saveBriefs(day);
+});
+
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a saved brief reads back with the same boards", () => {
+  const loaded = loadBriefs("2026-12-02");
+  assert.ok(loaded);
+  assert.equal(loaded.boards.length, 2);
+  assert.equal(loaded.boards[0].items[0].title_en, "Buffett has died");
+  assert.equal(loaded.boards[0].items[1].heat, "1.2M");
+});
+
+test("a date with no brief reads back as null, not a throw", () => {
+  assert.equal(loadBriefs("2020-01-01"), null);
+});
+
+test("brief dates list newest first", () => {
+  saveBriefs({ ...day, date: "2026-12-03", boards: [] });
+  const dates = listBriefDates();
+  assert.equal(dates[0], "2026-12-03");
+  assert.deepEqual(dates, [...dates].sort().reverse());
+});
+
+test("flattening keeps board attribution and item order", () => {
+  const flat = flattenBrief(loadBriefs("2026-12-02")!);
+  assert.equal(flat.length, 3);
+  assert.deepEqual(flat.map((i) => i.rank), [1, 2, 1]);
+  assert.equal(flat[0].gloss, "A headline claiming the investor has died.");
+});
+
+test("a malformed date is refused rather than written", () => {
+  // Not a shape the filename pattern can absorb: a single-digit month would
+  // sort and glob differently from every other file in the directory.
+  assert.throws(() => saveBriefs({ ...day, date: "2026-12-2" }));
+});

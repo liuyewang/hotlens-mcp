@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { archiveStats, listDays, loadDay, isValidDate, todayLocal } from "../archive/store.js";
+import { loadBriefs } from "../brief/store.js";
 
 export function registerGetHistory(server: McpServer): void {
   server.tool(
@@ -22,8 +23,14 @@ export function registerGetHistory(server: McpServer): void {
         .max(200)
         .default(30)
         .describe("How many items to return, 1-200. Default 30."),
+      lang: z
+        .enum(["zh", "en"])
+        .default("zh")
+        .describe(
+          'Output language. "en" returns the English title and a one-sentence gloss for the five core boards (weibo, douyin, baidu, zhihu, bilibili); the brief is generated once a day at capture time, so it exists only for dates the archive ran with a model key configured.',
+        ),
     },
-    async ({ date, platform, limit }) => {
+    async ({ date, platform, limit, lang }) => {
       const stats = archiveStats();
 
       if (!date) {
@@ -61,6 +68,63 @@ export function registerGetHistory(server: McpServer): void {
       }
 
       const keys = Object.keys(day.platforms);
+
+      // English lives in a separate file, on purpose: it is a derived reading,
+      // and mixing it into the snapshot would mean the evidence could no longer
+      // be read without it.
+      if (lang === "en") {
+        const brief = loadBriefs(date);
+        if (!brief) {
+          return {
+            isError: true as const,
+            content: [
+              {
+                type: "text" as const,
+                text: `No English brief for ${date}. The snapshot exists, but translation needs a model key when the archive runs, and cannot be produced afterwards without the original items. Dates with a brief: ${listDays().filter((d) => loadBriefs(d)).slice(0, 20).join(", ") || "none"}. Re-run with lang="zh" to read the original snapshot.`,
+              },
+            ],
+          };
+        }
+
+        const boards = platform ? brief.boards.filter((b) => b.platform === platform || b.platform_en.toLowerCase().includes(platform.toLowerCase())) : brief.boards;
+        if (boards.length === 0) {
+          return {
+            isError: true as const,
+            content: [
+              {
+                type: "text" as const,
+                text: `No English brief matching "${platform}" on ${date}. Translated boards that day: ${brief.boards.map((b) => b.platform).join(", ")}.`,
+              },
+            ],
+          };
+        }
+
+        const items = boards
+          .flatMap((b) => b.items.map((item) => ({ board: b.platform, ...item })))
+          .slice(0, limit);
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: JSON.stringify(
+                {
+                  date: brief.date,
+                  generated_at: brief.generated_at,
+                  model: brief.model,
+                  count: items.length,
+                  boards_in_brief: Object.fromEntries(boards.map((b) => [b.platform, b.items.length])),
+                  note: "title_en and gloss were produced from the Chinese headline at capture time. gloss explains what the item is and why it trended, using only information in the headline itself.",
+                  items,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      }
+
       const selected = platform ? keys.filter((k) => k === platform || k.includes(platform)) : keys;
 
       if (selected.length === 0) {

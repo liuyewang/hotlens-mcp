@@ -174,6 +174,7 @@ What a board looked like on a past date, read from the local archive.
 
 ```
 get_history({ date: "2026-12-01", platform: "weibo", limit: 30 })
+get_history({ date: "2026-12-01", lang: "en", limit: 20 })
 get_history({})   // which dates exist?
 ```
 
@@ -183,6 +184,26 @@ Two limits worth stating plainly:
 
 - **It starts the day you install it.** Live sources serve only the present, so there is nothing to backfill. The aggregator sells history at 15 credits per board per day; this archive costs nothing and only moves forward.
 - **It is a fallback too.** If every live source fails, `list_hot_topics` returns the previous day's snapshot with `stale: true` and says which date it came from, rather than returning nothing.
+
+### `lang: "en"` — the daily English brief
+
+The same run that captures the archive also writes an English reading of the five core boards (Weibo, Douyin, Baidu, Zhihu, Bilibili), 20 items each, into `~/.hotlens/briefs/YYYY-MM-DD.json`. Every item gets two fields the platforms never had:
+
+- `title_en` — a natural English headline, not a word-for-word translation
+- `gloss` — one sentence saying what the item is and why it trended, built only from what the headline itself states
+
+```
+get_history({ date: "2026-12-02", lang: "en", limit: 40 })
+get_history({ date: "2026-12-02", platform: "zhihu", lang: "en" })
+```
+
+Three constraints keep it honest:
+
+- **The brief is a separate file from the snapshot.** It is a reading of the record, not part of it; keeping them apart means the English can be regenerated without rewriting the evidence.
+- **Translation happens at capture time, not on read.** There is no key held by any server, and no bill that runs per request.
+- **No brief, no guessing.** Ask for a date the archive ran without a model key and `get_history` says so plainly instead of returning untranslated text dressed up as English.
+
+The same brief is published over HTTP at `https://api.hotlens.ai/brief` — English only, no key, because that is our reading of the day rather than a redistribution of the platforms' content.
 
 ---
 
@@ -201,7 +222,7 @@ Two limits worth stating plainly:
 - [x] Zhihu, Toutiao and WeChat via optional aggregator key
 - [ ] Cross-platform entity linking (same event, different wording)
 - [x] Historical snapshot store (local, one file per day, cron-installed)
-- [ ] Hosted endpoint for agents that cannot run npx
+- [x] Hosted endpoint for agents that cannot run npx (`api.hotlens.ai`, keyless `/brief`)
 - [ ] Glama / Smithery / mcp.so listings
 
 ---

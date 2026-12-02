@@ -9,3 +9,9 @@ account_id = "a334f876508f607b0fd8e3c5ae66d5ac"
 routes = [
   { pattern = "api.hotlens.ai", custom_domain = true }
 ]
+
+# Holds the daily English brief, written by `node dist/archive/cli.js` on a
+# schedule. Read by /brief and by the ?lang=en enhancement on /nodes/:hashid.
+[[kv_namespaces]]
+binding = "BRIEFS"
+id = "21ecc4bba8ce4154af601fa04a694239"

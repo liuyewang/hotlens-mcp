@@ -2,6 +2,13 @@ import { spawn } from "node:child_process";
 
 const proc = spawn("node", ["dist/index.js"], { stdio: ["pipe", "pipe", "inherit"] });
 
+/**
+ * Checked by name, not by count. Adding a tool is normal and should not break
+ * this; a tool that silently fails to register is the thing worth catching —
+ * which is exactly what a bare count let through when the fifth tool landed.
+ */
+const REQUIRED = ["list_hot_topics", "list_boards", "get_history", "explain_topic", "cross_platform_view"];
+
 let buf = "";
 let initDone = false;
 let toolsSeen = false;
@@ -41,7 +48,8 @@ proc.stdout.on("data", (chunk) => {
       toolsSeen = true;
       const names = (msg.result?.tools ?? []).map((t) => t.name);
       console.log("TOOLS:", names.join(", "));
-      if (names.length !== 3) finish(1, "EXPECTED 3 TOOLS");
+      const missing = REQUIRED.filter((n) => !names.includes(n));
+      if (missing.length) finish(1, "MISSING TOOLS: " + missing.join(", "));
       send({
         jsonrpc: "2.0",
         id: 3,
