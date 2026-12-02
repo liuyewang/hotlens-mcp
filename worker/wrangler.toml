@@ -1,0 +1,11 @@
+name = "hotlens-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-02"
+account_id = "a334f876508f607b0fd8e3c5ae66d5ac"
+
+# Same paths as api.tophubdata.com, different domain. The custom domain is
+# declared here so a deploy keeps the binding instead of needing a manual
+# dashboard step each time.
+routes = [
+  { pattern = "api.hotlens.ai", custom_domain = true }
+]
