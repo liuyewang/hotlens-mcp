@@ -1,4 +1,5 @@
 import type { AppConfig } from "../config.js";
+import { HotLensError } from "../errors.js";
 import type { Confidence, DegradedExplanation, Explanation, Sentiment } from "../types.js";
 import { chatJson } from "./llm.js";
 import { SYSTEM_PROMPT, buildUserPrompt } from "./prompt.js";
@@ -67,10 +68,39 @@ export async function explainTitle(
     };
   }
 
-  const raw = await chatJson(config.llm, [
-    { role: "system", content: SYSTEM_PROMPT },
-    { role: "user", content: buildUserPrompt(input) },
-  ]);
+  const messages = [
+    { role: "system" as const, content: SYSTEM_PROMPT },
+    { role: "user" as const, content: buildUserPrompt(input) },
+  ];
 
-  return validateExplanation(JSON.parse(extractJson(raw)));
+  // Models occasionally wrap JSON in prose or drop a required field. Retrying
+  // once is cheap and recovers most of those; the second failure degrades
+  // rather than throwing, because a thrown SyntaxError is useless to an agent
+  // and to the person reading it.
+  let lastReason = "";
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    let raw: string;
+    try {
+      raw = await chatJson(config.llm, messages);
+    } catch (err) {
+      // Configuration and network problems will not fix themselves on retry.
+      if (err instanceof HotLensError) throw err;
+      lastReason = err instanceof Error ? err.message : String(err);
+      continue;
+    }
+
+    try {
+      return validateExplanation(JSON.parse(extractJson(raw)));
+    } catch (err) {
+      lastReason = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  return {
+    degraded: true,
+    reason: `The model's answer could not be parsed after two attempts: ${lastReason}`,
+    item: { title: input.title, platform: input.platform },
+    hint:
+      "The topic is still readable in the raw list output. Retry, or try a model with stricter JSON adherence (e.g. a newer model on the same endpoint).",
+  };
 }
