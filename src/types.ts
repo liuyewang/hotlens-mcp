@@ -1,7 +1,10 @@
 export const PLATFORM_IDS = [
   "weibo",
+  "zhihu",
   "douyin",
   "baidu",
+  "toutiao",
+  "wechat",
   "bilibili",
   "juejin",
   "hackernews",
@@ -9,11 +12,16 @@ export const PLATFORM_IDS = [
 
 export type PlatformId = (typeof PLATFORM_IDS)[number];
 
+/** Platforms served by a paid aggregator; only registered when a key is set. */
+export const TOPHUB_PLATFORMS: PlatformId[] = ["zhihu", "toutiao", "wechat"];
+
 export interface HotItem {
   rank: number;
   title: string;
   url: string;
   heat?: string;
+  /** Short excerpt from the platform itself. Improves explanation quality a lot. */
+  summary?: string;
   platform: PlatformId;
   fetched_at: string;
 }

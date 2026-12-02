@@ -8,6 +8,8 @@ export interface AppConfig {
   llm: LlmConfig;
   cacheTtlMs: number;
   requestTimeoutMs: number;
+  /** Paid aggregator. Optional: without it the three aggregator-only platforms are absent. */
+  tophubKey: string | undefined;
 }
 
 function envInt(name: string, fallback: number): number {
@@ -28,5 +30,10 @@ export function loadConfig(): AppConfig {
     },
     cacheTtlMs: envInt("HOTLENS_CACHE_TTL_SECONDS", 300) * 1000,
     requestTimeoutMs: envInt("HOTLENS_REQUEST_TIMEOUT_MS", 8000),
+    // Accept both the public MCP-style name and the vendor's own variable name.
+    tophubKey:
+      process.env.HOTLENS_TOPHUB_KEY?.trim() ||
+      process.env.tophub_data_key?.trim() ||
+      undefined,
   };
 }

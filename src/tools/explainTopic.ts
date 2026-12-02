@@ -21,11 +21,17 @@ export function registerExplainTopic(server: McpServer): void {
         .string()
         .optional()
         .describe("Optional heat/score string from list_hot_topics, copied verbatim."),
+      summary: z
+        .string()
+        .optional()
+        .describe(
+          "Optional summary field from list_hot_topics, copied verbatim. When present it sharply improves accuracy, because it is the platform's own description of the entry.",
+        ),
     },
-    async ({ title, platform, heat }) => {
+    async ({ title, platform, heat, summary }) => {
       try {
         const config = loadConfig();
-        const result = await explainTitle({ title, platform, heat }, config);
+        const result = await explainTitle({ title, platform, heat, summary }, config);
         return {
           content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
         };

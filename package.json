@@ -1,6 +1,6 @@
 {
   "name": "hotlens-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "mcpName": "io.github.liuyewang/hotlens-mcp",
   "description": "An MCP server that explains China's trending topics in English — what's hot, and why it matters.",
   "type": "module",

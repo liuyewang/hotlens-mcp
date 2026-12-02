@@ -54,7 +54,7 @@ export function validateExplanation(value: unknown): Explanation {
 }
 
 export async function explainTitle(
-  input: { title: string; platform?: string; heat?: string },
+  input: { title: string; platform?: string; heat?: string; summary?: string },
   config: AppConfig,
 ): Promise<Explanation | DegradedExplanation> {
   if (!config.llm.apiKey) {

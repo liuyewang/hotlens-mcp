@@ -53,7 +53,7 @@ What is trending, right now, on Weibo, Douyin, Baidu, Bilibili, Juejin and Hacke
 list_hot_topics({ platform: "weibo", limit: 10 })
 ```
 
-Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus a `warnings` array for any source that failed.
+Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus a `warnings` array for any source that failed. Items from the aggregator-served platforms also carry `summary`, the platform's own description — feed it into `explain_topic` for a much better answer.
 
 ### `explain_topic` — the core tool
 
@@ -94,6 +94,7 @@ Returns each platform's rank for that topic, plus `platforms_silent`. A `null` r
 | `HOTLENS_LLM_MODEL` | `gpt-4o-mini` | e.g. `deepseek-chat`, `qwen-plus` |
 | `HOTLENS_CACHE_TTL_SECONDS` | `300` | Per-platform cache |
 | `HOTLENS_REQUEST_TIMEOUT_MS` | `8000` | Per-source timeout |
+| `HOTLENS_TOPHUB_KEY` | — | Enables Zhihu, Toutiao and WeChat via a paid aggregator |
 
 Example with a cheaper provider:
 
@@ -119,20 +120,34 @@ Without a key, `list_hot_topics` and `cross_platform_view` still work fully. Onl
 
 ## Sources
 
-| Platform | Status | Cookie needed |
+| Platform | Status | Needs a key |
 |---|---|---|
 | Weibo Hot Search | working | no |
 | Douyin Hot Search | working | no |
 | Baidu Hot Search | working | no |
-| Bilibili Ranking | working | no |
+| Bilibili Ranking | working, occasional `-352` | no |
 | Juejin | working | no |
 | Hacker News | working | no |
-| Zhihu | planned | yes |
-| 36Kr | not planned | JS-rendered page, signed API |
+| Zhihu Hot List | opt-in | yes |
+| Toutiao Hot Board | opt-in | yes |
+| WeChat 24h Articles | opt-in | yes |
 
-Weibo and Douyin both return 403 to a client that looks like a bare script. With a browser User-Agent and the matching Referer they answer with full JSON and need no login cookie — as of 2026-12-02 that is enough. Zhihu still requires an authenticated cookie, so it stays planned.
+Weibo and Douyin both return 403 to a client that looks like a bare script. With a browser User-Agent and the matching Referer they answer with full JSON and need no login cookie — as of 2026-12-02 that is enough.
 
 Each source fails independently: one 403 does not take down the other five.
+
+### The optional three: Zhihu, Toutiao, WeChat
+
+These three have no public unauthenticated endpoint — Zhihu answers 401 even with a full browser UA and Referer. They are served instead by a commercial Chinese aggregator, which you bring your own key for:
+
+```bash
+export HOTLENS_TOPHUB_KEY=your_key
+```
+
+- **One call per request**, about ¥0.01 (100 units per ¥1). No data, no charge.
+- **Not registered without a key.** A default install lists six platforms, not nine — the extra three never appear as failures you cannot fix.
+- **Zhihu is the quality win.** Its entries carry the platform's own summary, so `explain_topic` gets real context instead of guessing from a headline. Pass that `summary` field back into `explain_topic`.
+- **The other six stay direct on purpose.** Measured on 2026-12-02: the aggregator's Weibo board was already one refresh behind the platform, with only 9 of the top 20 matching. If an aggregator is stale for a platform you can reach directly, use the direct endpoint.
 
 ---
 
@@ -147,7 +162,7 @@ Each source fails independently: one 403 does not take down the other five.
 
 ## Roadmap
 
-- [ ] Zhihu adapter with optional cookie support
+- [x] Zhihu, Toutiao and WeChat via optional aggregator key
 - [ ] Cross-platform entity linking (same event, different wording)
 - [ ] Historical snapshot store
 - [ ] Hosted endpoint for agents that cannot run npx

@@ -1,16 +1,21 @@
 import { TtlCache } from "../cache.js";
 import { loadConfig } from "../config.js";
 import { AllSourcesFailedError, toUserMessage } from "../errors.js";
-import type { HotItem, PlatformId } from "../types.js";
+import { PLATFORM_IDS, type HotItem, type PlatformId } from "../types.js";
 import { baidu } from "./baidu.js";
 import { bilibili } from "./bilibili.js";
 import { douyin } from "./douyin.js";
 import { hackernews } from "./hackernews.js";
 import { juejin } from "./juejin.js";
+import { createTophubAdapter, tophubSpecs } from "./tophub.js";
 import { weibo } from "./weibo.js";
 import type { SourceAdapter } from "./types.js";
 
-export const adapters: SourceAdapter[] = [
+/**
+ * Sources that need no credentials. Always on: npx install must be useful with
+ * zero configuration.
+ */
+const freeAdapters: SourceAdapter[] = [
   weibo,
   douyin,
   baidu,
@@ -19,7 +24,24 @@ export const adapters: SourceAdapter[] = [
   hackernews,
 ];
 
-export const ALL_PLATFORMS: PlatformId[] = adapters.map((a) => a.id);
+/**
+ * Sources that need the paid aggregator key. Registered only when the key
+ * exists, so an unconfigured install never spends a call it cannot make and
+ * never reports a warning it cannot fix.
+ */
+function aggregatorAdapters(): SourceAdapter[] {
+  if (!loadConfig().tophubKey) return [];
+  return tophubSpecs.map(createTophubAdapter);
+}
+
+export function getAdapters(): SourceAdapter[] {
+  return [...freeAdapters, ...aggregatorAdapters()];
+}
+
+/** Platforms callable right now. Shorter than PLATFORM_IDS when no key is set. */
+export function availablePlatforms(): PlatformId[] {
+  return getAdapters().map((a) => a.id);
+}
 
 let cache: TtlCache<HotItem[]> | null = null;
 
@@ -58,7 +80,7 @@ export async function fetchFromPlatforms(
   platforms: PlatformId[],
   limit: number,
 ): Promise<FetchOutcome> {
-  const selected = adapters.filter((a) => platforms.includes(a.id));
+  const selected = getAdapters().filter((a) => platforms.includes(a.id));
   if (selected.length === 0) {
     throw new AllSourcesFailedError(["No known platform was requested"]);
   }
@@ -90,7 +112,7 @@ export async function fetchFromPlatforms(
 
   items.sort((a, b) => {
     if (a.platform === b.platform) return a.rank - b.rank;
-    return ALL_PLATFORMS.indexOf(a.platform) - ALL_PLATFORMS.indexOf(b.platform);
+    return PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform);
   });
 
   return {

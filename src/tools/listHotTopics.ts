@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { ALL_PLATFORMS, fetchFromPlatforms } from "../sources/registry.js";
+import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
 import { PLATFORM_IDS } from "../types.js";
 
 export function registerListHotTopics(server: McpServer): void {
@@ -23,7 +23,7 @@ export function registerListHotTopics(server: McpServer): void {
         .describe("How many items per platform, 1-50. Default 20."),
     },
     async ({ platform, limit }) => {
-      const platforms = platform ? [platform] : ALL_PLATFORMS;
+      const platforms = platform ? [platform] : availablePlatforms();
       try {
         const outcome = await fetchFromPlatforms(platforms, limit);
         const payload = {

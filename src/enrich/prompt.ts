@@ -19,8 +19,15 @@ export function buildUserPrompt(input: {
   title: string;
   platform?: string;
   heat?: string;
+  summary?: string;
 }): string {
   const lines = [`Platform: ${input.platform ?? "unknown"}`, `Title: ${input.title}`];
   if (input.heat) lines.push(`Heat: ${input.heat}`);
+  if (input.summary) {
+    lines.push(`Platform excerpt: ${input.summary}`);
+    lines.push(
+      "The excerpt is the platform's own description of this entry. Use it to raise confidence and to identify entities, but paraphrase it; never copy it verbatim into background.",
+    );
+  }
   return lines.join("\n");
 }

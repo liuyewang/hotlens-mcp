@@ -66,12 +66,15 @@ export function makeItem(
   title: string,
   url: string,
   heat?: string,
+  summary?: string,
 ): HotItem {
+  const cleanSummary = summary?.replace(/\s+/g, " ").trim();
   return {
     rank,
     title: title.trim(),
     url,
     ...(heat ? { heat } : {}),
+    ...(cleanSummary ? { summary: cleanSummary.slice(0, 300) } : {}),
     platform,
     fetched_at: new Date().toISOString(),
   };

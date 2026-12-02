@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { ALL_PLATFORMS, fetchFromPlatforms } from "../sources/registry.js";
+import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
 import type { CrossPlatformRow } from "../types.js";
 
 /** Lowercases, strips punctuation, whitespace and hashtag markers. */
@@ -39,9 +39,10 @@ export function registerCrossPlatformView(server: McpServer): void {
     },
     async ({ query, limit }) => {
       try {
-        const outcome = await fetchFromPlatforms(ALL_PLATFORMS, limit);
+        const platforms = availablePlatforms();
+        const outcome = await fetchFromPlatforms(platforms, limit);
 
-        const rows: CrossPlatformRow[] = ALL_PLATFORMS.map((platform) => {
+        const rows: CrossPlatformRow[] = platforms.map((platform) => {
           const hit = outcome.items.find(
             (item) => item.platform === platform && titleMatches(item.title, query),
           );
