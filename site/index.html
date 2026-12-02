@@ -4,7 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HotLens — What China is talking about, explained</title>
-<meta name="description" content="An MCP server that turns Chinese trending topics into English context: who is involved, why it matters, and how far it has spread.">
+<meta name="description" content="An MCP server that turns Chinese trending topics into English context: who is involved, why it matters, and how far it has spread. Weibo, Douyin, Baidu, Bilibili, Juejin and Hacker News.">
+<link rel="canonical" href="https://hotlens.ai/">
+<meta name="theme-color" content="#08090a">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hotlens.ai/">
+<meta property="og:site_name" content="HotLens">
+<meta property="og:title" content="HotLens — What China is talking about, explained">
+<meta property="og:description" content="An MCP server that turns Chinese trending topics into English context: what's hot, who's involved, and why it matters.">
+<meta property="og:image" content="https://hotlens.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="HotLens — What China is talking about, explained">
+<meta name="twitter:description" content="Chinese trending topics, turned into English context an agent can use.">
+<meta name="twitter:image" content="https://hotlens.ai/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "HotLens MCP",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any",
+  "description": "An MCP server that turns Chinese trending topics into English context: the English headline, background, why it matters, key entities and a confidence score.",
+  "url": "https://hotlens.ai/",
+  "codeRepository": "https://github.com/liuyewang/hotlens-mcp",
+  "downloadUrl": "https://www.npmjs.com/package/hotlens-mcp",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
 <style>
   :root {
     --bg: #08090a;
@@ -328,7 +357,7 @@
   <div class="wrap">
     <h2>What it reads</h2>
     <p class="lead">
-      Each source fails independently. One blocked request does not take down the other three.
+      Each source fails independently. One blocked request does not take down the other five.
     </p>
 
     <table>
@@ -336,19 +365,20 @@
         <tr><th>Platform</th><th>Status</th><th>Cookie</th><th>Notes</th></tr>
       </thead>
       <tbody>
-        <tr><td>Baidu Hot Search</td><td><span class="pill ok">working</span></td><td>no</td><td>Mainstream attention signal</td></tr>
+        <tr><td>Weibo Hot Search</td><td><span class="pill ok">working</span></td><td>no</td><td>Loudest public-opinion signal</td></tr>
+        <tr><td>Douyin Hot Search</td><td><span class="pill ok">working</span></td><td>no</td><td>What China is actually watching</td></tr>
+        <tr><td>Baidu Hot Search</td><td><span class="pill ok">working</span></td><td>no</td><td>Mainstream news attention</td></tr>
         <tr><td>Bilibili Ranking</td><td><span class="pill ok">working</span></td><td>no</td><td>Younger, video-first audience</td></tr>
         <tr><td>Juejin</td><td><span class="pill ok">working</span></td><td>no</td><td>Developer audience</td></tr>
         <tr><td>Hacker News</td><td><span class="pill ok">working</span></td><td>no</td><td>Baseline for comparison</td></tr>
-        <tr><td>Weibo</td><td><span class="pill wait">planned</span></td><td>yes</td><td>403 to unauthenticated requests</td></tr>
-        <tr><td>Zhihu</td><td><span class="pill wait">planned</span></td><td>yes</td><td>401 to unauthenticated requests</td></tr>
+        <tr><td>Zhihu</td><td><span class="pill wait">planned</span></td><td>yes</td><td>401 without an authenticated cookie</td></tr>
       </tbody>
     </table>
 
     <div class="note">
-      <strong style="color:var(--text)">Why two sources are "planned" rather than shipped:</strong>
+      <strong style="color:var(--text)">Why Zhihu is "planned" rather than shipped:</strong>
       a source that fails half the time is worse than a source that is absent.
-      We list them so you know what is coming, not to inflate the feature list.
+      We list it so you know what is coming, not to inflate the feature list.
     </div>
   </div>
 </section>
