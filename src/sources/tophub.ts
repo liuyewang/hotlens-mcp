@@ -1,4 +1,4 @@
-import type { HotItem, PlatformId } from "../types.js";
+import type { Board, HotItem } from "../types.js";
 import { loadConfig } from "../config.js";
 import { fetchJson, makeItem, type SourceAdapter } from "./types.js";
 
@@ -8,6 +8,7 @@ interface TophubItem {
   description?: string;
   extra?: unknown;
   rank?: number;
+  thumbnail?: string;
 }
 
 interface TophubResponse {
@@ -28,7 +29,8 @@ interface TophubResponse {
  * hashid and mixing them into one "platform" would make rank meaningless.
  */
 interface NodeSpec {
-  id: PlatformId;
+  /** A core PlatformId, or a domain for a board reached by hashid. */
+  id: string;
   label: string;
   hashid: string;
 }
@@ -78,6 +80,7 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
             String(it.url ?? ""),
             extraToHeat(it.extra),
             it.description,
+            it.thumbnail,
           ),
         );
     },
@@ -89,6 +92,18 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
  * stay on their own endpoints: measured on 2026-12-02 the aggregator's Weibo
  * board was already one refresh behind, and "right now" is the whole product.
  */
+/**
+ * Any board in the catalogue, addressed by hashid. One paid call per fetch, so
+ * the caller decides whether it is worth it.
+ */
+export function createBoardAdapter(board: Board): SourceAdapter {
+  return createTophubAdapter({
+    id: board.domain || board.hashid,
+    label: `${board.name || board.domain} ${board.display}`.trim(),
+    hashid: board.hashid,
+  });
+}
+
 export const tophubSpecs: NodeSpec[] = [
   { id: "zhihu", label: "Zhihu Hot List", hashid: "mproPpoq6O" },
   { id: "toutiao", label: "Toutiao Hot Board", hashid: "x9ozB4KoXb" },

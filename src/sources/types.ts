@@ -1,7 +1,8 @@
 import type { HotItem, PlatformId } from "../types.js";
 
 export interface SourceAdapter {
-  id: PlatformId;
+  /** A PlatformId for the nine core sources, or a domain for a long-tail board. */
+  id: string;
   /** Human-readable name used in error messages. */
   label: string;
   requiresCookie: boolean;
@@ -61,20 +62,23 @@ export function formatHeat(value: number | undefined): string | undefined {
 }
 
 export function makeItem(
-  platform: PlatformId,
+  platform: PlatformId | string,
   rank: number,
   title: string,
   url: string,
   heat?: string,
   summary?: string,
+  thumbnail?: string,
 ): HotItem {
   const cleanSummary = summary?.replace(/\s+/g, " ").trim();
+  const cleanThumb = thumbnail?.trim();
   return {
     rank,
     title: title.trim(),
     url,
     ...(heat ? { heat } : {}),
     ...(cleanSummary ? { summary: cleanSummary.slice(0, 300) } : {}),
+    ...(cleanThumb ? { thumbnail: cleanThumb } : {}),
     platform,
     fetched_at: new Date().toISOString(),
   };

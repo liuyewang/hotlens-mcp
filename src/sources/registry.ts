@@ -1,13 +1,13 @@
 import { TtlCache } from "../cache.js";
 import { loadConfig } from "../config.js";
 import { AllSourcesFailedError, HotLensError, toUserMessage } from "../errors.js";
-import { PLATFORM_IDS, TOPHUB_PLATFORMS, type HotItem, type PlatformId } from "../types.js";
+import { PLATFORM_IDS, TOPHUB_PLATFORMS, type Board, type HotItem } from "../types.js";
 import { baidu } from "./baidu.js";
 import { bilibili } from "./bilibili.js";
 import { douyin } from "./douyin.js";
 import { hackernews } from "./hackernews.js";
 import { juejin } from "./juejin.js";
-import { createTophubAdapter, tophubSpecs } from "./tophub.js";
+import { createBoardAdapter, createTophubAdapter, tophubSpecs } from "./tophub.js";
 import { weibo } from "./weibo.js";
 import type { SourceAdapter } from "./types.js";
 
@@ -39,7 +39,7 @@ export function getAdapters(): SourceAdapter[] {
 }
 
 /** Platforms callable right now. Shorter than PLATFORM_IDS when no key is set. */
-export function availablePlatforms(): PlatformId[] {
+export function availablePlatforms(): string[] {
   return getAdapters().map((a) => a.id);
 }
 
@@ -115,13 +115,14 @@ export interface FetchOutcome {
   items: HotItem[];
   warnings: string[];
   /** Platforms that did not answer. Distinct from "answered but no match". */
-  failed: PlatformId[];
+  failed: string[];
   cached: boolean;
 }
 
 async function fetchOne(
   adapter: SourceAdapter,
   limit: number,
+  deadlineMs?: number,
 ): Promise<{ items: HotItem[]; fromCache: boolean }> {
   const store = getCache();
   // Keyed by source alone, not by source+limit. An agent typically asks for 20
@@ -153,7 +154,7 @@ async function fetchOne(
   work.catch(() => {});
 
   try {
-    const items = await withDeadline(work, softDeadlineMs(), adapter.label);
+    const items = await withDeadline(work, deadlineMs ?? softDeadlineMs(), adapter.label);
     return { items, fromCache: false };
   } catch (err) {
     const message = toUserMessage(adapter.label, err);
@@ -166,8 +167,9 @@ async function fetchOne(
  * whole call: its message goes into `warnings` and the rest still return.
  */
 export async function fetchFromPlatforms(
-  platforms: PlatformId[],
+  platforms: string[],
   limit: number,
+  options: { deadlineMs?: number } = {},
 ): Promise<FetchOutcome> {
   const selected = getAdapters().filter((a) => platforms.includes(a.id));
   if (selected.length === 0) {
@@ -175,7 +177,7 @@ export async function fetchFromPlatforms(
     // does not exist, or it exists but needs a key this install does not have.
     // Reporting the second as "no known platform was requested" tells the user
     // to fix nothing.
-    const keyed = platforms.filter((p) => TOPHUB_PLATFORMS.includes(p));
+    const keyed = platforms.filter((p) => (TOPHUB_PLATFORMS as readonly string[]).includes(p));
     if (keyed.length > 0) {
       throw new HotLensError(
         "PLATFORM_NEEDS_KEY",
@@ -190,12 +192,12 @@ export async function fetchFromPlatforms(
     );
   }
 
-  const settled = await Promise.allSettled(selected.map((a) => fetchOne(a, limit)));
+  const settled = await Promise.allSettled(selected.map((a) => fetchOne(a, limit, options.deadlineMs)));
 
   const items: HotItem[] = [];
   const warnings: string[] = [];
   const failures: string[] = [];
-  const failed: PlatformId[] = [];
+  const failed: string[] = [];
   let cacheHits = 0;
   let successCount = 0;
 
@@ -217,9 +219,15 @@ export async function fetchFromPlatforms(
     throw new AllSourcesFailedError(failures);
   }
 
+  // Known platforms keep their declared order; anything reached by hashid sorts
+  // after them, so a long-tail board never displaces a core one.
+  const orderOf = (platform: string): number => {
+    const index = (PLATFORM_IDS as readonly string[]).indexOf(platform);
+    return index === -1 ? PLATFORM_IDS.length : index;
+  };
   items.sort((a, b) => {
     if (a.platform === b.platform) return a.rank - b.rank;
-    return PLATFORM_IDS.indexOf(a.platform) - PLATFORM_IDS.indexOf(b.platform);
+    return orderOf(a.platform) - orderOf(b.platform);
   });
 
   return {
@@ -228,6 +236,18 @@ export async function fetchFromPlatforms(
     failed,
     cached: cacheHits === selected.length,
   };
+}
+
+/**
+ * Fetch one catalogue board by hashid, reusing the same cache and failure cache
+ * as the core sources, so asking twice in one session is charged once.
+ */
+export async function fetchBoard(
+  board: Board,
+  limit: number,
+  deadlineMs?: number,
+): Promise<{ items: HotItem[]; fromCache: boolean }> {
+  return fetchOne(createBoardAdapter(board), limit, deadlineMs);
 }
 
 export function resetCacheForTests(): void {

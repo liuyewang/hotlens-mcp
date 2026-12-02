@@ -15,6 +15,26 @@ export type PlatformId = (typeof PLATFORM_IDS)[number];
 /** Platforms served by a paid aggregator; only registered when a key is set. */
 export const TOPHUB_PLATFORMS: PlatformId[] = ["zhihu", "toutiao", "wechat"];
 
+/**
+ * A board in the aggregator's catalogue.
+ *
+ * There are 800+ of these (measured 2026-12-02: eight pages of 100, still
+ * full), covering 473 domains. Only nine are treated as first-class platforms
+ * because only those can be reached without spending a paid call. The rest are
+ * addressable by hashid when someone actually wants them.
+ */
+export interface Board {
+  hashid: string;
+  /** Site name, e.g. 知乎 */
+  name: string;
+  /** Board type on that site, e.g. 热榜 */
+  display: string;
+  domain: string;
+  /** Human-readable category, e.g. "tech" */
+  category: string;
+  cid: string;
+}
+
 export interface HotItem {
   rank: number;
   title: string;
@@ -22,7 +42,14 @@ export interface HotItem {
   heat?: string;
   /** Short excerpt from the platform itself. Improves explanation quality a lot. */
   summary?: string;
-  platform: PlatformId;
+  /** Cover image, when the source provides one. Only the aggregator does today. */
+  thumbnail?: string;
+  /**
+   * Either one of the known PlatformIds, or a domain string for a board reached
+   * by hashid. Widened on purpose: pinning this to a union would mean the 800
+   * boards the catalogue exposes could never be returned.
+   */
+  platform: PlatformId | string;
   fetched_at: string;
 }
 
@@ -53,7 +80,7 @@ export interface DegradedExplanation {
 }
 
 export interface CrossPlatformRow {
-  platform: PlatformId;
+  platform: PlatformId | string;
   /**
    * null means one of two very different things. `unavailable: true` means the
    * source did not answer this call; `unavailable` absent means the source

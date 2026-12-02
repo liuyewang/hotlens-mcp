@@ -1,11 +1,12 @@
 {
   "name": "hotlens-mcp",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "mcpName": "io.github.liuyewang/hotlens-mcp",
   "description": "An MCP server that explains China's trending topics in English — what's hot, and why it matters.",
   "type": "module",
   "bin": {
-    "hotlens-mcp": "dist/index.js"
+    "hotlens-mcp": "dist/index.js",
+    "hotlens-archive": "./dist/archive/cli.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -31,7 +32,9 @@
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
     "test": "node --import tsx --test test/*.test.ts",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "archive": "node dist/archive/cli.js",
+    "archive:install": "bash scripts/install-archive-cron.sh"
   },
   "keywords": [
     "mcp",

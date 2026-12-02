@@ -37,7 +37,7 @@ Add this to your MCP client config:
 }
 ```
 
-Restart the client. Three tools appear.
+Restart the client. Five tools appear.
 
 No account. No API key required to start.
 
@@ -54,6 +54,25 @@ list_hot_topics({ platform: "weibo", limit: 10 })
 ```
 
 Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus a `warnings` array for any source that failed. Items from the aggregator-served platforms also carry `summary`, the platform's own description — feed it into `explain_topic` for a much better answer.
+
+### `list_boards`
+
+The catalogue of what else exists: 3,992 boards across 473+ domains, measured 2026-12-02. Hupu, Douban, Xueqiu, 36Kr, SSPAI, The Paper, local newspapers, government bulletins.
+
+```
+list_boards({ category: "finance", limit: 20 })
+list_boards({ query: "hupu" })
+```
+
+Free to call — it spends no aggregator credits, and the catalogue itself is cached for seven days. It returns `hashid` and `domain` for each board. Pass either one to `list_hot_topics` as `board`.
+
+Why this exists: nine platforms answer "what is China talking about", but they cannot answer "what are Chinese *sports fans* talking about" or "what are Chinese *retail investors* arguing about". Those are different boards.
+
+```
+list_hot_topics({ board: "bbs.hupu.com", limit: 10 })
+```
+
+One paid call per distinct board. Sweeping a hundred boards is an expensive way to learn nothing.
 
 ### `explain_topic` — the core tool
 
@@ -149,11 +168,28 @@ export HOTLENS_TOPHUB_KEY=your_key
 - **Zhihu is the quality win.** Its entries carry the platform's own summary, so `explain_topic` gets real context instead of guessing from a headline. Pass that `summary` field back into `explain_topic`.
 - **The other six stay direct on purpose.** Measured on 2026-12-02: the aggregator's Weibo board was already one refresh behind the platform, with only 9 of the top 20 matching. If an aggregator is stale for a platform you can reach directly, use the direct endpoint.
 
+### `get_history`
+
+What a board looked like on a past date, read from the local archive.
+
+```
+get_history({ date: "2026-12-01", platform: "weibo", limit: 30 })
+get_history({})   // which dates exist?
+```
+
+A cron job (`hotlens-archive`, installed daily at 09:10 by `npm run archive:install`) captures every enabled platform once a day into `~/.hotlens/archive/YYYY-MM-DD.json`, about 120 KB per day.
+
+Two limits worth stating plainly:
+
+- **It starts the day you install it.** Live sources serve only the present, so there is nothing to backfill. The aggregator sells history at 15 credits per board per day; this archive costs nothing and only moves forward.
+- **It is a fallback too.** If every live source fails, `list_hot_topics` returns the previous day's snapshot with `stale: true` and says which date it came from, rather than returning nothing.
+
 ---
 
 ## Design notes
 
-- **Three tools, not five.** More tools means the agent has more ways to pick the wrong one on the first call.
+- **Five tools, each with one job.** A tool is added only when an existing one cannot do the work: `list_boards` enumerates for free what `list_hot_topics` would charge to discover, and `get_history` reads the past, which no live fetch can. Nothing else gets added.
+- **Free before paid.** The catalogue is free; reading a board is not. Structure the product so discovery never costs the user money, or they stop exploring.
 - **Failures speak English.** You will see `Baidu returned a page we could not parse. The layout may have changed.` — never a stack trace.
 - **No key is not an error.** First calls must succeed, even degraded.
 - **`heat` stays a string.** `17.7 万热度` and `340` points are not comparable; converting them to numbers invents precision.
@@ -164,7 +200,7 @@ export HOTLENS_TOPHUB_KEY=your_key
 
 - [x] Zhihu, Toutiao and WeChat via optional aggregator key
 - [ ] Cross-platform entity linking (same event, different wording)
-- [ ] Historical snapshot store
+- [x] Historical snapshot store (local, one file per day, cron-installed)
 - [ ] Hosted endpoint for agents that cannot run npx
 - [ ] Glama / Smithery / mcp.so listings
 

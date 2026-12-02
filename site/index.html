@@ -303,10 +303,11 @@
 
 <section id="tools">
   <div class="wrap">
-    <h2>Three tools. Not five.</h2>
+    <h2>Five tools. One job each.</h2>
     <p class="lead">
-      Every extra tool is another chance for an agent to pick the wrong one on the first call.
-      These three cover the whole job: fetch, explain, compare.
+      Every extra tool is another chance for an agent to pick the wrong one on the first call,
+      so a tool is added only when an existing one cannot do the work.
+      Fetch, discover, explain, compare, remember — five verbs, nothing spare.
     </p>
 
     <div class="tool-grid">
@@ -330,6 +331,25 @@
   <span class="k">"heat"</span>: <span class="s">"7904807"</span>,
   <span class="k">"fetched_at"</span>: <span class="s">"2026-12-02T…"</span>
 <span class="c">}]</span></pre>
+      </div>
+
+      <div class="tool">
+        <div class="tool-info">
+          <div class="tool-name">list_boards</div>
+          <p class="tool-desc">
+            <strong>When to call it:</strong> the user wants a niche community —
+            sports, stocks, design, local news — not the national hot list.
+            Free: it spends no credits.
+          </p>
+        </div>
+<pre>{
+  <span class="k">"category"</span>: <span class="s">"finance"</span>,
+  <span class="k">"limit"</span>: 20
+}
+
+<span class="c">→ 3,992 boards, e.g.</span>
+{ <span class="k">"domain"</span>: <span class="s">"xueqiu.com"</span>,
+  <span class="k">"name"</span>: <span class="s">"雪球"</span> }</pre>
       </div>
 
       <div class="tool">
@@ -366,6 +386,25 @@
 }</pre>
       </div>
 
+      <div class="tool">
+        <div class="tool-info">
+          <div class="tool-name">get_history</div>
+          <p class="tool-desc">
+            <strong>When to call it:</strong> the user asks what was trending yesterday,
+            or wants today compared against an earlier day. No live source can answer this.
+          </p>
+        </div>
+<pre>{
+  <span class="k">"date"</span>: <span class="s">"2026-12-01"</span>,
+  <span class="k">"platform"</span>: <span class="s">"weibo"</span>,
+  <span class="k">"limit"</span>: 30
+}
+
+<span class="c">→ 399 items/day, ~120 KB</span>
+<span class="c">  captured once a day,</span>
+<span class="c">  from the day you install</span></pre>
+      </div>
+
     </div>
   </div>
 </section>
@@ -376,6 +415,11 @@
     <p class="lead">
       Nine boards. Six work with zero configuration. Each source fails independently,
       so one blocked request does not take down the rest.
+    </p>
+    <p class="lead">
+      Behind them sits a catalogue of 3,992 boards across 473+ domains — Hupu, Douban,
+      Xueqiu, 36Kr, local newspapers, government bulletins — reachable one at a time
+      through <code>list_boards</code>.
     </p>
 
     <table>
@@ -403,7 +447,8 @@
       <code>HOTLENS_TOPHUB_KEY</code>, about CN¥0.01 per call, no data no charge.
       Without a key they are not registered at all, so the six keyless boards always work.
     </div>
-  </section>
+  </div>
+</section>
 
 <section class="cta" id="install">
   <div class="wrap">
