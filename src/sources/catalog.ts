@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Board } from "../types.js";
 import { loadConfig } from "../config.js";
+import { HOTLENS_FREE_BASE } from "./freeTier.js";
 import { fetchJson } from "./types.js";
 
 /**
@@ -121,41 +122,94 @@ function toBoard(node: RawNode): Board | null {
 
 async function fetchCatalogue(): Promise<Board[]> {
   const key = loadConfig().tophubKey;
+
+  /**
+   * With a key, ask upstream directly. Without one, ask api.hotlens.ai, which
+   * serves the same free endpoint on its own key. Listing costs no credits
+   * either way, so this is not a paid call being absorbed — it is the one
+   * endpoint where a paywall would be pure friction.
+   */
+  const base = key ? "https://api.tophubdata.com" : HOTLENS_FREE_BASE;
+  const headers: Record<string, string> = key ? { Authorization: key } : {};
+
+  /**
+   * Whole catalogue in one read, when we have no key.
+   *
+   * Paging it on a cold path measured 90 seconds. The service publishes this
+   * blob weekly, so the common case is one request and no wait. Falling through
+   * to the paged path keeps the install working if that blob is ever missing.
+   */
   if (!key) {
-    throw new Error(
-      "The board catalogue needs HOTLENS_TOPHUB_KEY. It costs no credits to list, but the endpoint still requires a key. Without one, only the six keyless platforms are available.",
-    );
+    try {
+      const remote = await fetchJson<{ data?: RawNode[] }>(
+        `${HOTLENS_FREE_BASE}/v1/catalogue`,
+        {},
+        20000,
+      );
+      const nodes = Array.isArray(remote.data) ? remote.data : [];
+      const fromBlob = nodes.map(toBoard).filter((b): b is Board => b !== null);
+      if (fromBlob.length > 100) return fromBlob;
+    } catch {
+      /* fall through to paging */
+    }
   }
 
   const boards = new Map<string, Board>();
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const json = await fetchJson<NodesResponse>(
-      `https://api.tophubdata.com/nodes?p=${page}`,
-      { headers: { Authorization: key } },
-      15000,
-    );
-    // Refusals arrive as HTTP 200 with data:{}. Reading `data` as an array
-    // would throw "not iterable", which tells the user nothing useful.
-    if (json.error) {
-      const detail = json.msg ?? `status ${json.status ?? "unknown"}`;
-      if (json.status === 100201 || /授权|authoriz/i.test(detail)) {
-        throw new Error(
-          `HOTLENS_TOPHUB_KEY was rejected by the catalogue endpoint (${detail}). Check the key, then retry.`,
-        );
-      }
-      if (json.status === 100300) {
-        throw new Error(`Aggregator balance is exhausted (${detail}). Top up to list boards.`);
-      }
-      throw new Error(`The catalogue endpoint refused the request: ${detail}`);
-    }
 
-    const nodes = Array.isArray(json.data) ? json.data : [];
-    for (const node of nodes) {
-      const board = toBoard(node);
-      if (board) boards.set(board.hashid, board);
+  /**
+   * Fetched eight pages at a time.
+   *
+   * Serially this is forty round trips, which a first run feels as "the server
+   * is hanging". Batching keeps the documented stop condition intact — a batch
+   * that contains a short page is the last one — without paying forty latency
+   * penalties in a row.
+   */
+  const BATCH = 4;
+  for (let start = 1; start <= MAX_PAGES; start += BATCH) {
+    const pages = Array.from(
+      { length: Math.min(BATCH, MAX_PAGES - start + 1) },
+      (_, i) => start + i,
+    );
+    const results = await Promise.all(
+      pages.map((page) =>
+        fetchJson<NodesResponse>(`${base}/nodes?p=${page}`, { headers }, 25000).catch((err) => {
+          // One bad page must not discard the pages that did arrive; the caller
+          // still gets a usable catalogue rather than nothing.
+          return { error: true, msg: err instanceof Error ? err.message : String(err), soft: true } as NodesResponse;
+        }),
+      ),
+    );
+
+    let sawShortPage = false;
+    for (const json of results) {
+      // Refusals arrive as HTTP 200 with data:{}. Reading `data` as an array
+      // would throw "not iterable", which tells the user nothing useful.
+      if (json.error) {
+        const detail = json.msg ?? `status ${json.status ?? "unknown"}`;
+        if (json.status === 100201 || /授权|authoriz/i.test(detail)) {
+          throw new Error(
+            `The catalogue endpoint rejected the request (${detail}). Check HOTLENS_TOPHUB_KEY, then retry.`,
+          );
+        }
+        if (json.status === 100300) {
+          throw new Error(`Aggregator balance is exhausted (${detail}). Top up to list boards.`);
+        }
+        // A transport failure (timeout, abort) on one page is not a refusal.
+        // Skip it: a catalogue missing a page is still worth returning, and a
+        // first run that dies on one slow page teaches the user nothing.
+        if ((json as { soft?: boolean }).soft) continue;
+        throw new Error(`The catalogue endpoint refused the request: ${detail}`);
+      }
+
+      const nodes = Array.isArray(json.data) ? json.data : [];
+      for (const node of nodes) {
+        const board = toBoard(node);
+        if (board) boards.set(board.hashid, board);
+      }
+      // The documented stop condition: a short page means the end.
+      if (nodes.length < 100) sawShortPage = true;
     }
-    // The documented stop condition: a short page means the end.
-    if (nodes.length < 100) break;
+    if (sawShortPage) break;
   }
 
   if (boards.size === 0) {

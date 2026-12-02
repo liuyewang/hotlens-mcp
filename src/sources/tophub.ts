@@ -1,8 +1,9 @@
 import type { Board, HotItem } from "../types.js";
 import { loadConfig } from "../config.js";
+import { HOTLENS_FREE_BASE, freeBoardByHashid } from "./freeTier.js";
 import { fetchJson, makeItem, type SourceAdapter } from "./types.js";
 
-interface TophubItem {
+interface RawItem {
   title?: string;
   url?: string;
   description?: string;
@@ -14,20 +15,25 @@ interface TophubItem {
 interface TophubResponse {
   error?: boolean;
   status?: number;
+  data?: { items?: RawItem[] };
+  message?: string;
+}
+
+interface FreeTierResponse {
+  error?: boolean;
+  status?: number;
+  msg?: string;
+  source?: "api" | "web";
+  api_note?: string;
   data?: {
     hashid?: string;
     name?: string;
     display?: string;
     domain?: string;
-    items?: TophubItem[];
+    items?: RawItem[];
   };
-  message?: string;
 }
 
-/**
- * Paid aggregator node. One adapter per board, because each board is a stable
- * hashid and mixing them into one "platform" would make rank meaningless.
- */
 interface NodeSpec {
   /** Cache key. Must be unique across every source, so boards use their hashid. */
   id: string;
@@ -47,6 +53,45 @@ function extraToHeat(extra: unknown): string | undefined {
   return undefined;
 }
 
+/** One board from the aggregator API, on the caller's own key. */
+async function viaKey(key: string, hashid: string): Promise<RawItem[]> {
+  const json = await fetchJson<TophubResponse>(
+    `https://api.tophubdata.com/nodes/${hashid}`,
+    { headers: { Authorization: key } },
+    12000,
+  );
+  if (json.error || (json.status && json.status !== 200)) {
+    throw new Error(
+      `Aggregator returned status ${json.status ?? "unknown"}${json.message ? `: ${json.message}` : ""}`,
+    );
+  }
+  return json.data?.items ?? [];
+}
+
+/**
+ * One board from the free tier at api.hotlens.ai.
+ *
+ * No key, no signup. The service spends its own credit at most once per cache
+ * window, so a caller asking for the same board twice costs nothing, and asking
+ * for a board outside the allowlist gets a 404 that names the limit instead of
+ * a silent empty list.
+ */
+async function viaFreeTier(hashid: string): Promise<RawItem[]> {
+  const json = await fetchJson<FreeTierResponse>(
+    `${HOTLENS_FREE_BASE}/v1/boards/${hashid}?limit=100`,
+    {},
+    15000,
+  );
+  if (json.error || (json.status && json.status !== 200)) {
+    const known = freeBoardByHashid(hashid);
+    const hint = known
+      ? ""
+      : " This board is not in the free allowlist; set HOTLENS_TOPHUB_KEY to read it on your own balance.";
+    throw new Error(`${json.msg ?? `Free tier returned status ${json.status ?? "unknown"}`}${hint}`);
+  }
+  return json.data?.items ?? [];
+}
+
 export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
   return {
     id: spec.id,
@@ -55,32 +100,30 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
 
     async fetch(limit: number): Promise<HotItem[]> {
       const key = loadConfig().tophubKey;
-      if (!key) {
-        throw new Error(
-          `${spec.label} needs HOTLENS_TOPHUB_KEY. Set it to enable aggregator-only platforms.`,
-        );
+      let raw: RawItem[];
+
+      if (key) {
+        try {
+          raw = await viaKey(key, spec.hashid);
+        } catch (keyErr) {
+          // A key that has run out of credit must not take the board down with
+          // it: the free tier serves the same board from the service's balance.
+          // Only when both paths fail does the caller hear about it.
+          try {
+            raw = await viaFreeTier(spec.hashid);
+          } catch {
+            throw keyErr;
+          }
+        }
+      } else {
+        raw = await viaFreeTier(spec.hashid);
       }
 
-      const json = await fetchJson<TophubResponse>(
-        `https://api.tophubdata.com/nodes/${spec.hashid}`,
-        { headers: { Authorization: key } },
-        12000,
-      );
-
-      if (json.error || (json.status && json.status !== 200)) {
-        throw new Error(
-          `Aggregator returned status ${json.status ?? "unknown"}${json.message ? `: ${json.message}` : ""}`,
-        );
-      }
-
-      const items = json.data?.items ?? [];
-
-      // The upstream returns the whole board whatever depth was asked for, and
-      // this is the one source that charges per call. Trimming here would store
-      // a 5-item cache for a 50-item board, so a later request for 20 would pay
-      // for the same board a second time. Depth is applied by the caller, which
-      // keeps the full list in cache.
-      return items
+      // The upstream returns the whole board whatever depth was asked for.
+      // Trimming here would store a 5-item cache for a 50-item board, so a
+      // later request for 20 would re-fetch the same board. Depth is applied by
+      // the caller, which keeps the full list in cache.
+      return raw
         .filter((it) => Boolean(it.title))
         .map((it, i) =>
           makeItem(
@@ -98,13 +141,10 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
 }
 
 /**
- * Only the boards we cannot reach for free. Weibo, Douyin, Baidu and Bilibili
- * stay on their own endpoints: measured on 2026-12-02 the aggregator's Weibo
- * board was already one refresh behind, and "right now" is the whole product.
- */
-/**
- * Any board in the catalogue, addressed by hashid. One paid call per fetch, so
- * the caller decides whether it is worth it.
+ * Any board in the catalogue, addressed by hashid.
+ *
+ * Cost depends on where the board lives: allowlisted boards are free through
+ * the service, the long tail is one paid call per fetch on the caller's key.
  */
 export function createBoardAdapter(board: Board): SourceAdapter {
   return createTophubAdapter({
@@ -118,6 +158,12 @@ export function createBoardAdapter(board: Board): SourceAdapter {
   });
 }
 
+/**
+ * The three aggregator-only core platforms.
+ *
+ * Zhihu and Toutiao are in the free allowlist, so they work with no key at all.
+ * WeChat 24h is not, so it needs the caller's key.
+ */
 export const tophubSpecs: NodeSpec[] = [
   { id: "zhihu", label: "Zhihu Hot List", hashid: "mproPpoq6O" },
   { id: "toutiao", label: "Toutiao Hot Board", hashid: "x9ozB4KoXb" },

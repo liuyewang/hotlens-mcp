@@ -25,17 +25,31 @@ const freeAdapters: SourceAdapter[] = [
 ];
 
 /**
- * Sources that need the paid aggregator key. Registered only when the key
- * exists, so an unconfigured install never spends a call it cannot make and
- * never reports a warning it cannot fix.
+ * Aggregator-only platforms the service serves for free.
+ *
+ * The board itself is in api.hotlens.ai's allowlist, so a caller with no key
+ * still gets it: the request goes out, the service pays, the answer comes back.
+ * Registered unconditionally — withholding them until a key exists is exactly
+ * the friction this tier removes.
  */
-function aggregatorAdapters(): SourceAdapter[] {
+const FREE_TIER_SPEC_IDS = ["zhihu", "toutiao"];
+
+function freeTierAdapters(): SourceAdapter[] {
+  return tophubSpecs.filter((s) => FREE_TIER_SPEC_IDS.includes(s.id)).map(createTophubAdapter);
+}
+
+/**
+ * Boards that only the caller's own key can reach. WeChat 24h is outside the
+ * service's allowlist, so an unconfigured install never spends a call it cannot
+ * make and never reports a warning it cannot fix.
+ */
+function keyedAdapters(): SourceAdapter[] {
   if (!loadConfig().tophubKey) return [];
-  return tophubSpecs.map(createTophubAdapter);
+  return tophubSpecs.filter((s) => !FREE_TIER_SPEC_IDS.includes(s.id)).map(createTophubAdapter);
 }
 
 export function getAdapters(): SourceAdapter[] {
-  return [...freeAdapters, ...aggregatorAdapters()];
+  return [...freeAdapters, ...freeTierAdapters(), ...keyedAdapters()];
 }
 
 /** Platforms callable right now. Shorter than PLATFORM_IDS when no key is set. */
@@ -249,11 +263,19 @@ export async function fetchFromPlatforms(
 /**
  * Fetch one catalogue board by hashid, reusing the same cache and failure cache
  * as the core sources, so asking twice in one session is charged once.
+ *
+ * Fifteen seconds, not the six-second fan-out deadline. That deadline exists so
+ * one slow platform cannot hold a nine-platform answer hostage; a single board
+ * has nothing to hold hostage. Measured 2026-12-02: three boards cold through
+ * the free tier exceeded six seconds and all three were reported as failures
+ * while the data was on its way.
  */
+const BOARD_DEADLINE_MS = 15_000;
+
 export async function fetchBoard(
   board: Board,
   limit: number,
-  deadlineMs?: number,
+  deadlineMs = BOARD_DEADLINE_MS,
 ): Promise<{ items: HotItem[]; fromCache: boolean }> {
   return fetchOne(createBoardAdapter(board), limit, deadlineMs);
 }

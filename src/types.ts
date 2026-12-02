@@ -12,8 +12,23 @@ export const PLATFORM_IDS = [
 
 export type PlatformId = (typeof PLATFORM_IDS)[number];
 
-/** Platforms served by a paid aggregator; only registered when a key is set. */
-export const TOPHUB_PLATFORMS: PlatformId[] = ["zhihu", "toutiao", "wechat"];
+/**
+ * Platforms that only work with the caller's own aggregator key.
+ *
+ * WeChat 24h is the one board in this set that is outside the service's free
+ * allowlist: it is a closed ecosystem and the page fallback does not carry it.
+ */
+export const TOPHUB_PLATFORMS: PlatformId[] = ["wechat"];
+
+/**
+ * Platforms reached through the free tier at api.hotlens.ai.
+ *
+ * These used to need a key too. They no longer do: the service holds one, the
+ * board is on its allowlist, and the caller pays nothing. Local direct fetches
+ * were tried and refused (Zhihu answers 401 on every hot-list endpoint), so the
+ * aggregator's copy is the only source that works.
+ */
+export const FREE_TIER_PLATFORMS: PlatformId[] = ["zhihu", "toutiao"];
 
 /**
  * A board in the aggregator's catalogue.

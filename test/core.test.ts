@@ -76,7 +76,16 @@ test("explain_topic degrades instead of throwing without a key", async () => {
   }
 });
 
-test("a paid platform without a key says so, instead of claiming it does not exist", async () => {
+/**
+ * WeChat, not Zhihu.
+ *
+ * Zhihu and Toutiao moved into the free tier on 2026-12-02: a keyless install
+ * now reaches them through api.hotlens.ai, so asserting a key error against
+ * them would be asserting the old behaviour. WeChat 24h is the one board left
+ * outside the allowlist, which makes it the remaining case of "this platform
+ * exists, it just needs your own key".
+ */
+test("a keyed-only platform without a key says so, instead of claiming it does not exist", async () => {
   const saved = process.env.HOTLENS_TOPHUB_KEY;
   const savedAlt = process.env.tophub_data_key;
   delete process.env.HOTLENS_TOPHUB_KEY;
@@ -85,7 +94,7 @@ test("a paid platform without a key says so, instead of claiming it does not exi
     const { fetchFromPlatforms } = await import("../src/sources/registry.js");
     let message = "";
     try {
-      await fetchFromPlatforms(["zhihu"], 5);
+      await fetchFromPlatforms(["wechat"], 5);
     } catch (err) {
       message = err instanceof Error ? err.message : String(err);
     }

@@ -49,7 +49,31 @@ Add this to your MCP client config:
 
 Restart the client. Five tools appear.
 
-No account. No API key required to start.
+No account. No API key. No credit card. The same install reaches **25 boards across 7 verticals** — news, technology, finance, e-commerce, developer, community, entertainment — because the service behind it holds the upstream key and pays for the fetch, not you.
+
+---
+
+## What is free, and how
+
+Two paths, and neither one costs the user anything:
+
+**Direct.** Weibo, Douyin, Baidu, Bilibili, Juejin and Hacker News are fetched from their own endpoints. No key, no middleman.
+
+**Through the free tier.** `api.hotlens.ai` serves 25 boards under `/v1/boards/:hashid` with a key that lives in the Worker, not in your config:
+
+| Vertical | Boards served free |
+|---|---|
+| News | Weibo 热搜, Baidu 实时热点, Toutiao 头条热榜, The Paper 热榜, Zhihu 热榜 |
+| Technology | 36Kr 24小时热榜, IT之家 日榜, 少数派 热门 |
+| Finance | 财联社 热门, 雪球 今日话题, 东方财富 财经导读 |
+| E-commerce | 京东 热销总榜, 淘宝·天猫 热销总榜, 拼多多 实时热销, 什么值得买 好价 |
+| Developer | GitHub Trending, 掘金 本周最热, CSDN 热点, 开源中国 |
+| Community | 虎扑 步行街, 吾爱破解, 豆瓣 每日发现 |
+| Entertainment | Bilibili 全站日榜, 抖音 总榜, 豆瓣电影 新片榜 |
+
+The trade is explicit: **cached 30 minutes, 25 boards**. That ceiling is what keeps the service from being an open wallet — every board outside it needs your own key. Freshness over half an hour does not change what is trending; it only changes how many times someone pays for the same list.
+
+If the service's key runs out or rotates, the Worker falls back to parsing the public page, and the response says `source: "web"` so you know which path answered. If you have your own key, it is used first and the free tier is only the fallback — your key, your quota, no detour through us.
 
 ---
 
@@ -57,12 +81,16 @@ No account. No API key required to start.
 
 ### `list_hot_topics`
 
-What is trending, right now, on Weibo, Douyin, Baidu, Bilibili, Juejin and Hacker News.
+What is trending, right now, on Weibo, Douyin, Baidu, Bilibili, Juejin, Hacker News, plus 25 boards across 7 verticals through the free tier.
 
 ```
+list_hot_topics({ category: "finance", limit: 10 })    // 财联社 + 雪球 + 东方财富
+list_hot_topics({ category: "shopping", limit: 10 })   // 京东 + 淘宝 + 拼多多
 list_hot_topics({ platform: "weibo", limit: 10 })
-list_hot_topics({ lang: "en", limit: 20 })   // attach English where the brief covers it
+list_hot_topics({ lang: "en", limit: 20 })             // attach English where the brief covers it
 ```
+
+`category` takes `news`, `tech`, `finance`, `shopping`, `developer`, `community` or `entertainment` and merges the top three boards in that vertical. It is the shortest path for "what is hot in Chinese finance" — one call instead of three `board` calls.
 
 Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus a `warnings` array for any source that failed.
 
@@ -160,25 +188,29 @@ Without a key, `list_hot_topics` and `cross_platform_view` still work fully. Onl
 | Bilibili Ranking | working, occasional `-352` | no |
 | Juejin | working | no |
 | Hacker News | working | no |
-| Zhihu Hot List | opt-in | yes |
-| Toutiao Hot Board | opt-in | yes |
+| Zhihu Hot List | via free tier | no |
+| Toutiao Hot Board | via free tier | no |
+| 25 vertical boards | via free tier | no |
 | WeChat 24h Articles | opt-in | yes |
 
 Weibo and Douyin both return 403 to a client that looks like a bare script. With a browser User-Agent and the matching Referer they answer with full JSON and need no login cookie — as of 2026-12-02 that is enough.
 
 Each source fails independently: one 403 does not take down the others.
 
-### The optional three: Zhihu, Toutiao, WeChat
+### Why Zhihu and Toutiao no longer need a key
 
-These three have no public unauthenticated endpoint — Zhihu answers 401 even with a full browser UA and Referer. They are served instead by a commercial Chinese aggregator, which you bring your own key for:
+Neither has a public unauthenticated endpoint — Zhihu answers 401 even with a full browser UA and Referer (measured 2026-12-02). They used to be opt-in behind the user's own aggregator key. Now the service carries the key and the cost: `list_hot_topics({platform:"zhihu"})` just works on a fresh install.
+
+### The one board that still needs your key
+
+WeChat 24h is outside the free allowlist. If you want it:
 
 ```bash
 export HOTLENS_TOPHUB_KEY=your_key
 ```
 
-- **One call per request**, about ¥0.01 (100 units per ¥1). No data, no charge.
-- **Not registered without a key.** A default install lists six platforms, not nine — the extra three never appear as failures you cannot fix.
-- **Zhihu is the quality win.** Its entries carry the platform's own summary, so `explain_topic` gets real context instead of guessing from a headline. Pass that `summary` field back into `explain_topic`.
+- **Your key is used first, not last.** When it is set, direct aggregator calls win and the free tier is only the fallback, so your quota is not silently routed through the service.
+- **A key that has run out does not take the board down.** The adapter retries through the free tier before reporting anything, and only reports when both paths fail.
 - **The other six stay direct on purpose.** Measured on 2026-12-02: the aggregator's Weibo board was already one refresh behind the platform, with only 9 of the top 20 matching. If an aggregator is stale for a platform you can reach directly, use the direct endpoint.
 
 ### `get_history`
