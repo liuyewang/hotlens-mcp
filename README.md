@@ -1,8 +1,14 @@
 # HotLens MCP
 
+[![npm version](https://img.shields.io/npm/v/hotlens-mcp.svg)](https://www.npmjs.com/package/hotlens-mcp)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.liuyewang%2Fhotlens--mcp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=hotlens)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 **What China is talking about right now — and why it matters.**
 
 An MCP server that turns Chinese trending topics into English context an agent can actually use. Raw headlines like `孙颖莎11比0后笑了` mean nothing to a model without Chinese internet knowledge. HotLens returns the English headline, the background, the reason it matters, and a confidence score.
+
+Website: **https://hotlens.ai**
 
 ---
 

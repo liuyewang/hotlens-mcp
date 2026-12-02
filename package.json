@@ -1,6 +1,6 @@
 {
   "name": "hotlens-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "mcpName": "io.github.liuyewang/hotlens-mcp",
   "description": "An MCP server that explains China's trending topics in English — what's hot, and why it matters.",
   "type": "module",
@@ -14,6 +14,15 @@
     "README.md",
     "LICENSE"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liuyewang/hotlens-mcp.git"
+  },
+  "homepage": "https://hotlens.ai",
+  "bugs": {
+    "url": "https://github.com/liuyewang/hotlens-mcp/issues"
+  },
+  "author": "liuyewang",
   "engines": {
     "node": ">=18"
   },
@@ -26,13 +35,18 @@
   },
   "keywords": [
     "mcp",
+    "mcp-server",
     "modelcontextprotocol",
     "china",
     "trending",
+    "trending-topics",
     "hot-search",
     "baidu",
     "bilibili",
+    "juejin",
+    "hacker-news",
     "ai-agent",
+    "llm",
     "context"
   ],
   "license": "MIT",
