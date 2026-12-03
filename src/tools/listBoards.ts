@@ -1,6 +1,41 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { Board } from "../types.js";
+import { HOTLENS_FREE_BASE } from "../sources/freeTier.js";
 import { getBoardCatalogue } from "../sources/catalog.js";
+
+/**
+ * Verticals that exist only in our own taxonomy — the upstream catalogue has no
+ * such category, so filtering the full 4,000-board list by them finds nothing
+ * even though the service does publish boards there. Resolved against the
+ * service's curated list instead of returning an empty page.
+ */
+const CURATED_ONLY = new Set(["government", "newspaper", "general"]);
+
+type CuratedBoard = Board;
+
+async function curatedBoards(category: string): Promise<Board[] | null> {
+  try {
+    // /v1/categories, not /v1/catalogue: the catalogue parses the full 4,000
+    // board blob on a cold isolate and regularly takes six seconds, which a
+    // tool call cannot absorb.
+    const res = await fetch(`${HOTLENS_FREE_BASE}/v1/categories`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as {
+      categories?: Record<string, { boards?: Array<Omit<Board, "cid">> }>;
+    };
+    const bucket = body.categories?.[category];
+    if (!bucket?.boards?.length) return null;
+    return bucket.boards.map((b) => ({ ...b, cid: "-1" }));
+  } catch {
+    // A curated lookup is an improvement, not a requirement: fall through to
+    // the normal answer rather than failing the call on a network blip.
+    return null;
+  }
+}
 
 /**
  * The provider's own category names, taken from the cid table it publishes
@@ -27,6 +62,11 @@ const CATEGORIES = [
   // filter reaches everything, rather than making callers know which
   // vertical came from which source.
   "rebang",
+  // Curated verticals that are not upstream category names. Accepted here so a
+  // caller filtering by the same word they use for list_hot_topics gets boards
+  // back instead of a validation error naming seventeen other options.
+  "government",
+  "newspaper",
   // Mixed boards — WeChat official accounts, Weibo hot search, Xiaohongshu.
   // These also carry concrete vertical tags, but their primary is `general`
   // ("what's broadly hot"), so filtering by it returns the mixed set.
@@ -42,7 +82,7 @@ export function registerListBoards(server: McpServer): void {
         .enum(CATEGORIES)
         .optional()
         .describe(
-          "Restrict to one category: news 综合, tech 科技, ent 娱乐, community 社区, shopping 购物, finance 财经, developer 开发者, university 大学, organization 政务, blog 博客, wxmp 微信公众号, epaper 电子报, design 设计, other 其他, widget 小工具, rebang 自建抓取(小红书/拼多多). These are the upstream provider own category names, not the curated verticals. For a vertical such as government or newspaper, call list_hot_topics with that category instead.",
+          "Restrict to one category: news 综合, tech 科技, ent 娱乐, community 社区, shopping 购物, finance 财经, developer 开发者, university 大学, organization 政务, blog 博客, wxmp 微信公众号, epaper 电子报, design 设计, other 其他, widget 小工具, rebang 自建抓取(小红书/拼多多). These are the upstream provider own category names, not the curated verticals. Verticals such as government or newspaper are also accepted here, and list_hot_topics reads them directly.",
         ),
       query: z
         .string()
@@ -65,7 +105,7 @@ export function registerListBoards(server: McpServer): void {
         const catalogue = await getBoardCatalogue({ refresh });
         const needle = query?.trim().toLowerCase();
 
-        const matches = catalogue.boards.filter((board) => {
+        let matches = catalogue.boards.filter((board) => {
           if (category && board.category !== category) return false;
           if (!needle) return true;
           return (
@@ -75,6 +115,15 @@ export function registerListBoards(server: McpServer): void {
           );
         });
 
+        let resolvedFrom: "catalogue" | "curated" = "catalogue";
+        if (category && matches.length === 0 && CURATED_ONLY.has(category)) {
+          const curated = await curatedBoards(category);
+          if (curated?.length) {
+            matches = curated;
+            resolvedFrom = "curated";
+          }
+        }
+
         const shown = matches.slice(0, limit);
         const payload = {
           catalogue_fetched_at: catalogue.fetchedAt,
@@ -82,9 +131,10 @@ export function registerListBoards(server: McpServer): void {
           total_matching: matches.length,
           total_boards: catalogue.boards.length,
           shown: shown.length,
+          ...(resolvedFrom === "curated" ? { category_resolved_from: "curated" } : {}),
           note:
             category && matches.length === 0
-              ? `No board has category "${category}". Categories here are the upstream provider names (news, tech, ent, epaper, organization, ...). If you meant a vertical such as government or newspaper, call list_hot_topics({category: "${category}"}).`
+              ? `No board has category "${category}". Most categories here are the upstream provider names (news, tech, ent, epaper, organization, ...); the curated verticals government, newspaper and general are resolved separately and came back empty too.`
               : "Pass a hashid (or its domain) to list_hot_topics as `board`. Every board here is served from our own snapshot: no key, no quota, nothing billed to you.",
           ...(matches.length > shown.length
             ? { truncation_note: `Showing ${shown.length} of ${matches.length}. Narrow with category or query, or raise limit.` }
