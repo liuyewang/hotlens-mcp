@@ -7,7 +7,7 @@
 
 **What China is talking about right now — and why it matters.**
 
-36 boards from Weibo, Douyin, Bilibili, Zhihu, Xiaohongshu, WeChat Official Accounts and Pinduoduo, in English, free for any AI agent. No key, no quota.
+29 boards from Weibo, Douyin, Bilibili, Zhihu, Xiaohongshu, WeChat Official Accounts and Pinduoduo, in English, free for any AI agent. No key, no quota.
 
 An MCP server that turns Chinese trending topics into English context an agent can actually use. Raw headlines like `孙颖莎11比0后笑了` mean nothing to a model without Chinese internet knowledge. HotLens returns the English headline, the background, the reason it matters, and a confidence score.
 
@@ -57,17 +57,17 @@ Restart the client. Five tools appear.
 
 ## What you get
 
-Coverage is deliberately narrow. Thirty-six boards, chosen because they are the ones people actually read — not a mirror of a 4,000-board directory where most entries go stale.
+Coverage is deliberately narrow. Twenty-nine boards, chosen because they are the ones people actually read — not a mirror of a 4,000-board directory where most entries go stale.
 
 <!-- AUTO:boards:start -->
 | Vertical | Boards |
 |---|---|
 | News 综合新闻 | Weibo 微博 · Zhihu Daily 知乎日报 · MFA 外交部 · **WeChat Official Accounts 微信公众号*** |
-| Technology 科技 | 36Kr 36氪 ×2 · 虎嗅 · 少数派 · Juejin 掘金 · CSDN · GitHub · 创业邦 · 站酷 · 小众软件 · 异次元软件世界 · **WeChat Official Accounts 微信公众号*** |
-| Entertainment 娱乐 | Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · **WeChat Official Accounts 微信公众号*** · WeChat Read 微信读书 · MCN机构 · ONE·一个 · Xiaohongshu 小红书* |
+| Technology 科技 | 36Kr 36氪 ×2 · 虎嗅 · 少数派 · Juejin 掘金 · CSDN · GitHub · 创业邦 · 站酷 · **WeChat Official Accounts 微信公众号*** |
+| Entertainment 娱乐 | Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · **WeChat Official Accounts 微信公众号*** · WeChat Read 微信读书 · Xiaohongshu 小红书* |
 | Community 社区 | Zhihu 知乎 · Baidu Tieba 百度贴吧 |
-| Shopping 购物 | Taobao/Tmall 淘宝·天猫 ×2 · Pinduoduo 拼多多 · 今日热卖 · Google Alert 服装趋势 · Google Alert 电商服装 |
-| Finance 财经 | Xueqiu 雪球 · 第一财经 · 东方财富 · 新浪财经 · 国家统计局 · 美国信用卡指南 |
+| Shopping 购物 | Taobao/Tmall 淘宝·天猫 ×2 · Pinduoduo 拼多多 · 今日热卖 |
+| Finance 财经 | Xueqiu 雪球 · 第一财经 · 东方财富 · 新浪财经 · 国家统计局 |
 | General 综合 | **WeChat Official Accounts 微信公众号*** · Xiaohongshu 小红书* |
 <!-- AUTO:boards:end -->
 
@@ -98,7 +98,7 @@ With `lang: "en"`, every item whose headline the morning brief already saw gains
 
 ### `list_boards`
 
-The catalogue of what exists. Now short and honest: 36 boards, every one of them readable.
+The catalogue of what exists. Now short and honest: 29 boards, every one of them readable.
 
 ```
 list_boards({ category: "finance", limit: 20 })
@@ -184,7 +184,7 @@ Without a key, `list_hot_topics`, `list_boards` and `cross_platform_view` still 
 Three paths, in order of freshness:
 
 1. **Webhook.** The upstream aggregator pushes a board to us when it changes. Stored in the edge cache, served immediately.
-2. **Snapshot.** A local job re-fetches all 36 boards twice a day. This is the floor, not the ceiling: if a push is missed, the answer is at most twelve hours old, never months.
+2. **Snapshot.** A local job re-fetches all 29 boards twice a day. This is the floor, not the ceiling: if a push is missed, the answer is at most twelve hours old, never months.
 3. **Direct scrape.** Xiaohongshu, Pinduoduo and WeChat Official Accounts are parsed from `rebang.today`. The first two stopped updating upstream — its `/nodes` still answers, but with a cache weeks old. WeChat Official Accounts never had an upstream board at all, so there is nothing to inherit.
 
 Some boards are also fetched from their own public endpoints at call time (Weibo, Douyin, Baidu, Bilibili, Juejin, Hacker News). Those fail independently: one 403 does not take down the others, and `warnings` names which one broke.

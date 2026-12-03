@@ -80,13 +80,19 @@ function check(file, facts) {
   const lines = text.split("\n");
 
   // --- 1. 榜总数：形如 "36 boards" / "36 sources" / "36 榜" ---
-  const boardRe = /\b(\d{1,4})\s*(boards?|sources?|榜)\b/g;
+  // 数字和单位之间可能夹着几个形容词（"29 Chinese trending boards"），
+  // 不允许夹词就会漏改，等于给人一个虚假的"全部一致"。
+  // (?<!rank ) 挡掉 "rank 1 board" —— 那是取第几条，不是总数。
+  // 含 "more" 的串（"32 more boards"）也不是总数，在回调里跳过。
+  const boardRe = /(?<!rank )\b(\d{1,4})\s*(?:[A-Za-z][A-Za-z'-]*\s+){0,3}(boards?|sources?|榜)\b/g;
   for (let i = 0; i < lines.length; i++) {
     if (FIX) {
       // 修复模式：直接改写，改掉的不算问题。用 replace 回调保证同一行多处
       // 都能改，且不会因为长度变化打乱后续匹配位置。
       lines[i] = lines[i].replace(boardRe, (full, num, unit) => {
         const got = Number(num);
+        // "32 more boards" 说的是还剩多少，不是总数，改它就错了
+        if (/\bmore\b/i.test(full)) return full;
         if (got === 0 || got > 200 || got === facts.total) return full;
         fixes.push(`${file}:${i + 1} 榜数 ${got} → ${facts.total}`);
         return `${facts.total} ${unit}`;
@@ -98,6 +104,7 @@ function check(file, facts) {
         const got = Number(m[1]);
         // 排除 "4,000-board" 这类量级描述和年份
         if (got > 200 || got === 0) continue;
+        if (/\bmore\b/i.test(m[0])) continue;
         if (got !== facts.total) {
           problems.push({
             file,
