@@ -62,6 +62,11 @@ interface R2BucketLike {
   get(key: string): Promise<R2ObjectLike | null>;
   put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   delete(key: string): Promise<unknown>;
+  list(options: { prefix: string; cursor?: string; limit?: number }): Promise<{
+    objects: Array<{ key: string; uploaded: Date | string }>;
+    truncated: boolean;
+    cursor?: string;
+  }>;
 }
 
 interface Env {
@@ -363,12 +368,12 @@ const NO_SNAPSHOT = {  error: true,
 // matter what we answer. A 404 makes them retry three more times, so the only
 // correct first move is to answer 2xx immediately and do the work afterwards.
 //
-// Storage is the Cache API, not KV: the free KV tier allows 1,000 writes a day
-// and forty boards updated hourly already spend that. Cache API writes have no
-// such quota. The trade-off is per-POP granularity — a miss falls back to the
-// snapshot, which is exactly the right degradation.
-
+// R2 is durable storage; Cache API is only a best-effort per-PoP accelerator.
+// Daily accounting starts when durable R2 deliveries were activated. Older
+// dates must remain on the historical KV ledger instead of being backfilled as
+// false zero-delivery days.
 const WEBHOOK_PATH = "/webhook/tophub";
+const R2_WEBHOOK_STATS_START = "2026-12-03";
 
 function webhookCacheKey(hashid: string): Request {
   // The URL is only a key; nothing is ever routed here. The version segment
@@ -393,11 +398,29 @@ async function readWebhookBoard(env: Env, hashid: string): Promise<WebhookBoard 
   }
 }
 
-/** Rolled-up delivery ledger, one KV key per day. */
+/** Rolled-up delivery ledger; current aggregates live in R2, history may be KV. */
 interface WebhookStats {
   date: string;
   total: number;
   boards: Record<string, { name: string; hits: number; last: string }>;
+  generated_at?: string;
+}
+
+function publicWebhookStats(raw: WebhookStats, storage: "r2-daily-aggregate" | "legacy-kv", note: string) {
+  const boards = Object.entries(raw.boards ?? {})
+    .map(([hashid, value]) => ({ hashid, name: value.name, hits: value.hits, last: value.last }))
+    .sort((a, b) => b.hits - a.hits || a.hashid.localeCompare(b.hashid));
+  return {
+    date: raw.date,
+    total: raw.total,
+    distinct_boards: boards.length,
+    cost_yuan: Number((raw.total / 100).toFixed(2)),
+    boards,
+    storage,
+    live: false,
+    generated_at: raw.generated_at ?? null,
+    note,
+  };
 }
 
 function equalSecret(a: string, b: string): boolean {
@@ -859,6 +882,67 @@ async function handleSnapshotIngest(request: Request, env: Env, source: string):
   return json({ stored: true, source, run_id: payload.run_id });
 }
 
+async function handleWebhookStatsRebuild(request: Request, env: Env, date: string): Promise<Response> {
+  if (!env.SNAPSHOTS || !env.HOTLENS_INGEST_SECRET) {
+    return json({ error: true, status: 503, msg: "R2 stats rebuild is not configured." }, 503);
+  }
+  if (request.headers.get("authorization") !== `Bearer ${env.HOTLENS_INGEST_SECRET}`) {
+    return json({ error: true, status: 401, msg: "Bad ingest credential." }, 401);
+  }
+  if (request.method !== "POST") {
+    return json({ error: true, status: 405, msg: "Stats rebuild accepts POST only." }, 405);
+  }
+  const parsedDate = new Date(`${date}T00:00:00.000Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    return json({ error: true, status: 400, msg: "date must be a valid UTC YYYY-MM-DD value." }, 400);
+  }
+  if (date < R2_WEBHOOK_STATS_START) {
+    return json({ error: true, status: 400, msg: "This date predates R2 deliveries; read the legacy KV ledger instead." }, 400);
+  }
+
+  const aggregate: WebhookStats = { date, total: 0, boards: {}, generated_at: new Date().toISOString() };
+  try {
+    let cursor: string | undefined;
+    do {
+      const page = await env.SNAPSHOTS.list({ prefix: "v2/webhook/deliveries/", limit: 1000, ...(cursor ? { cursor } : {}) });
+      for (const listed of page.objects) {
+        const uploaded = new Date(listed.uploaded);
+        // uploaded is only a cheap prefilter; received_at is authoritative.
+        if (!Number.isFinite(uploaded.getTime()) || uploaded.toISOString().slice(0, 10) !== date) continue;
+        const object = await env.SNAPSHOTS.get(listed.key);
+        if (!object) continue;
+        const delivery = await object.json() as WebhookBoard;
+        if (!delivery.hashid || !validIso(delivery.received_at) || delivery.received_at.slice(0, 10) !== date) continue;
+        const current = aggregate.boards[delivery.hashid] ??= {
+          name: delivery.name || REGISTRY_BY_ID[delivery.hashid]?.name || delivery.hashid,
+          hits: 0,
+          last: delivery.received_at,
+        };
+        current.hits += 1;
+        if (Date.parse(delivery.received_at) > Date.parse(current.last)) current.last = delivery.received_at;
+        aggregate.total += 1;
+      }
+      if (page.truncated && !page.cursor) throw new Error("R2 stats listing was truncated without a cursor.");
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+
+    await env.SNAPSHOTS.put(`v2/webhook/stats/${date}.json`, JSON.stringify(aggregate), {
+      httpMetadata: { contentType: "application/json" },
+    });
+  } catch (error) {
+    return json({ error: true, status: 503, stored: false, msg: error instanceof Error ? error.message : String(error) }, 503);
+  }
+
+  return json({
+    stored: true,
+    ...publicWebhookStats(
+      aggregate,
+      "r2-daily-aggregate",
+      "Daily aggregate rebuilt from immutable R2 deliveries; not a real-time counter.",
+    ),
+  });
+}
+
 async function readiness(env: Env): Promise<Response> {
   const sources: Record<string, { ok: boolean; boards?: number; generated_at?: string | null; error?: string }> = {};
   for (const source of ["watch", "rebang"] as const) {
@@ -887,6 +971,9 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
 
     const ingest = url.pathname.match(/^\/admin\/snapshot\/(watch|rebang)$/);
     if (ingest) return handleSnapshotIngest(request, env, ingest[1]);
+    if (url.pathname === "/admin/webhook-stats/rebuild") {
+      return handleWebhookStatsRebuild(request, env, url.searchParams.get("date") ?? "");
+    }
 
     // Must precede the GET-only guard: tophub POSTs here, and every retry of a
     // rejected push costs another 1u on their side.
@@ -919,24 +1006,32 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
     if (url.pathname === "/health") return json({ ok: true, service: "hotlens-api", boards: "see /v1/categories" });
     if (url.pathname === "/health/ready") return readiness(env);
 
-    // Delivery ledger. `total` is also the bill: tophub charges 1u per callback.
+    // Daily aggregate from immutable R2 deliveries. Historical KV remains
+    // readable for pre-migration dates, but is never presented as live data.
     if (url.pathname === "/wh/stats") {
       const date = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
-      if (!env.BRIEFS) return json({ error: true, status: 503, msg: "Store not configured." }, 503);
-      const raw = ((await env.BRIEFS.get(`wh:stats:${date}`, "json").catch(() => null)) as WebhookStats | null) ?? null;
-      if (!raw) {
-        return json({ date, total: 0, distinct_boards: 0, cost_yuan: 0, boards: [], note: "No deliveries recorded for this date." });
+      if (env.SNAPSHOTS && date >= R2_WEBHOOK_STATS_START) {
+        const object = await env.SNAPSHOTS.get(`v2/webhook/stats/${date}.json`).catch(() => null);
+        if (object) {
+          const raw = await object.json() as WebhookStats;
+          return json(publicWebhookStats(
+            raw,
+            "r2-daily-aggregate",
+            "Daily aggregate rebuilt from immutable R2 deliveries; not a real-time counter.",
+          ));
+        }
       }
-      const boards = Object.entries(raw.boards)
-        .map(([hashid, v]) => ({ hashid, name: v.name, hits: v.hits, last: v.last }))
-        .sort((a, b) => b.hits - a.hits);
-      return json({
+      if (!env.BRIEFS) return json({ error: true, status: 503, msg: "Store not configured." }, 503);
+      const raw = ((await env.BRIEFS.get(`wh:stats:${date}`, "json").catch(() => null)) as WebhookStats | null) ?? {
         date,
-        total: raw.total,
-        distinct_boards: boards.length,
-        cost_yuan: Number((raw.total / 100).toFixed(2)),
-        boards,
-      });
+        total: 0,
+        boards: {},
+      };
+      return json(publicWebhookStats(
+        raw,
+        "legacy-kv",
+        "Historical KV ledger; not updated by R2 webhook deliveries.",
+      ));
     }
     if (url.pathname === "/" || url.pathname === "/docs") return landing();
 

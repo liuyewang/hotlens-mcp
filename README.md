@@ -62,10 +62,10 @@ Coverage is deliberately narrow. Thirty-four boards, chosen because they are the
 <!-- AUTO:boards:start -->
 | Vertical | Boards |
 |---|---|
-| News 综合新闻 | Weibo 微博 · Zhihu Daily 知乎日报 · MFA 外交部 · **WeChat Official Accounts 微信公众号*** · Baidu 百度 |
+| News 综合新闻 | Weibo 微博 · Zhihu Daily 知乎日报 · MFA 外交部 · **WeChat Official Accounts 微信公众号*** · Zhihu 知乎 · Baidu 百度 |
 | Technology 科技 | 36Kr 36氪 ×2 · 虎嗅 · 少数派 · Juejin 掘金 · CSDN · GitHub · 创业邦 · 站酷 · **WeChat Official Accounts 微信公众号*** |
 | Entertainment 娱乐 | Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · **WeChat Official Accounts 微信公众号*** · WeChat Read 微信读书 · Xiaohongshu 小红书* |
-| Community 社区 | Zhihu 知乎 · Baidu Tieba 百度贴吧 |
+| Community 社区 | Baidu Tieba 百度贴吧 |
 | Shopping 购物 | Taobao/Tmall 淘宝·天猫 ×2 · Pinduoduo 拼多多 · 今日热卖 |
 | Finance 财经 | Xueqiu 雪球 · 第一财经 · 东方财富 · 新浪财经 |
 | Government 政府与官方数据 | 国家统计局 数据解读 · 国家统计局 最新数据 |

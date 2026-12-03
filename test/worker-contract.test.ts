@@ -23,6 +23,15 @@ function r2(fixtures: Record<string, unknown>, writes: Array<{ key: string; valu
       if (!(key in fixtures)) return null;
       return { json: async () => structuredClone(fixtures[key]) };
     },
+    async list({ prefix }: { prefix: string; cursor?: string; limit?: number }) {
+      const objects = Object.entries(fixtures)
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, value]) => ({
+          key,
+          uploaded: (value as any)?.received_at ?? (value as any)?.generated_at ?? "1970-01-01T00:00:00.000Z",
+        }));
+      return { objects, truncated: false };
+    },
     async put(key: string, value: string) {
       const parsed = JSON.parse(value);
       fixtures[key] = parsed;
@@ -309,6 +318,100 @@ test("authenticated ingest writes the immutable snapshot before current", async 
     "v2/snapshots/watch/run-1.json",
     "v2/sources/watch/current.json",
   ]);
+});
+
+test("daily webhook stats are rebuilt from immutable R2 deliveries", async () => {
+  const worker = await loadWorker();
+  const writes: Array<{ key: string; value: unknown }> = [];
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/webhook/deliveries/content-a.json": pushedBoard("KqndgxeLl9", "微博", "2026-12-03T01:00:00.000Z", "A"),
+      "v2/webhook/deliveries/content-b.json": pushedBoard("KqndgxeLl9", "微博", "2026-12-03T03:00:00.000Z", "B"),
+      "v2/webhook/deliveries/content-c.json": pushedBoard("Jb0vmloB1G", "百度", "2026-12-03T02:00:00.000Z", "C"),
+      "v2/webhook/deliveries/content-old.json": pushedBoard("KqndgxeLl9", "微博", "2026-12-02T23:00:00.000Z", "Old"),
+    }, writes),
+    HOTLENS_INGEST_SECRET: "ingest-secret",
+  };
+  const context = { waitUntil() {} };
+  const unauthorized = await worker.fetch(
+    new Request("https://api.hotlens.ai/admin/webhook-stats/rebuild?date=2026-12-03", { method: "POST" }),
+    env,
+    context,
+  );
+  assert.equal(unauthorized.status, 401);
+
+  const preMigration = await worker.fetch(
+    new Request("https://api.hotlens.ai/admin/webhook-stats/rebuild?date=2026-12-02", {
+      method: "POST",
+      headers: { authorization: "Bearer ingest-secret" },
+    }),
+    env,
+    context,
+  );
+  assert.equal(preMigration.status, 400);
+
+  const rebuild = await worker.fetch(
+    new Request("https://api.hotlens.ai/admin/webhook-stats/rebuild?date=2026-12-03", {
+      method: "POST",
+      headers: { authorization: "Bearer ingest-secret" },
+    }),
+    env,
+    context,
+  );
+  assert.equal(rebuild.status, 200);
+  const rebuilt = await rebuild.json();
+  assert.equal(rebuilt.stored, true);
+  assert.equal(rebuilt.total, 3);
+  assert.equal(rebuilt.distinct_boards, 2);
+  assert.ok(writes.some(write => write.key === "v2/webhook/stats/2026-12-03.json"));
+
+  const statsResponse = await worker.fetch(new Request("https://api.hotlens.ai/wh/stats?date=2026-12-03"), env, context);
+  assert.equal(statsResponse.status, 200);
+  const stats = await statsResponse.json();
+  assert.equal(stats.storage, "r2-daily-aggregate");
+  assert.equal(stats.live, false);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.distinct_boards, 2);
+  assert.equal(stats.cost_yuan, 0.03);
+  assert.equal(stats.boards[0].hashid, "KqndgxeLl9");
+  assert.equal(stats.boards[0].hits, 2);
+  assert.equal(stats.boards[0].last, "2026-12-03T03:00:00.000Z");
+  assert.ok(Number.isFinite(Date.parse(stats.generated_at)));
+});
+
+test("legacy KV webhook stats are explicitly marked as historical", async () => {
+  const worker = await loadWorker();
+  const legacy = {
+    date: "2026-12-02",
+    total: 7,
+    boards: { KqndgxeLl9: { name: "微博", hits: 7, last: "2026-12-02T03:00:00.000Z" } },
+  };
+  const env = {
+    BRIEFS: {
+      get: async (key: string) => key === "wh:stats:2026-12-02" ? legacy : null,
+    },
+    SNAPSHOTS: r2({
+      // An empty post-migration backfill must never hide real pre-migration KV.
+      "v2/webhook/stats/2026-12-02.json": {
+        date: "2026-12-02",
+        total: 0,
+        boards: {},
+        generated_at: "2026-12-03T00:00:00.000Z",
+      },
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/wh/stats?date=2026-12-02"),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.total, 7);
+  assert.equal(body.storage, "legacy-kv");
+  assert.equal(body.live, false);
+  assert.match(body.note, /historical|not updated/i);
 });
 
 test("all directory endpoints expose the same registry even during storage failure", async () => {

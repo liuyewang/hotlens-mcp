@@ -22,8 +22,8 @@ id = "21ecc4bba8ce4154af601fa04a694239"
 binding = "SNAPSHOTS"
 bucket_name = "hotlens-data"
 
-# One row per webhook delivery. Doubles as the spend ledger: tophub bills 1u
-# per callback, so COUNT() over this dataset *is* the monthly bill.
-# [[analytics_engine_datasets]]  -- 需先在 Dashboard 启用，见 docs/06
+# Optional future real-time metrics. The supported public ledger is rebuilt
+# from immutable R2 deliveries by ops/webhook-stats.mjs, not from this binding.
+# [[analytics_engine_datasets]]
 # binding = "WH_METRICS"
 # dataset = "hotlens_webhook"

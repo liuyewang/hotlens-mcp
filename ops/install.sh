@@ -43,7 +43,7 @@ sync_one() {
 }
 
 for f in snapshot-watchlist.mjs rebang-fetch.mjs rebuild-index.mjs \
-         link-rebang-index.mjs watchlist-candidates.mjs watchlist.json; do
+         link-rebang-index.mjs watchlist-candidates.mjs webhook-stats.mjs watchlist.json; do
   sync_one "$f"
 done
 for f in rebang-daily.sh watchlist-daily.sh webhook-daily.sh; do
