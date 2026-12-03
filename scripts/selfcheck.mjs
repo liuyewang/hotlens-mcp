@@ -53,10 +53,23 @@ async function getJson(path) {
 // ── 1. 测试 ────────────────────────────────────────────────────────────────
 try {
   const out = sh("npm", ["test"]);
-  const pass = /# pass (\d+)/.exec(out)?.[1] ?? "?";
-  const fail = /# fail (\d+)/.exec(out)?.[1] ?? "?";
-  if (fail !== "0") record("单元测试", "fail", `${pass} 过 / ${fail} 失败`, "npm test 看具体断言");
-  else record("单元测试", "pass", `${pass} 个全过`);
+  // Node 22 的 spec reporter 打 "# pass 35"，Node 23 起改成 "ℹ pass 35"。
+  // 只认 "#" 会让本地（22）绿、CI（24）红，而且 detail 还写成 "? 过 / ? 失败"，
+  // 看上去像测试挂了，实际是一行正则没对上。两种都认。
+  const pass = /[#ℹ]\s*pass (\d+)/.exec(out)?.[1];
+  const fail = /[#ℹ]\s*fail (\d+)/.exec(out)?.[1];
+  if (pass === undefined || fail === undefined) {
+    record(
+      "单元测试",
+      "fail",
+      "测试跑完了，但没认出汇总行——Node 的输出格式可能又变了",
+      "npm test 看原始输出，或更新这里的正则",
+    );
+  } else if (fail !== "0") {
+    record("单元测试", "fail", `${pass} 过 / ${fail} 失败`, "npm test 看具体断言");
+  } else {
+    record("单元测试", "pass", `${pass} 个全过`);
+  }
 } catch (err) {
   record("单元测试", "fail", String(err.stdout ?? err).split("\n").slice(-6).join(" "), "npm test");
 }
