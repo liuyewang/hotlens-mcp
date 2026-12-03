@@ -59,6 +59,140 @@ function signedWebhookRequest(raw = JSON.stringify(board), deliveryId = "deliver
   });
 }
 
+function pushedBoard(hashid: string, name: string, receivedAt: string, title: string) {
+  return {
+    hashid,
+    name,
+    display: "热榜",
+    domain: "example.com",
+    category: "news",
+    groups: ["news"],
+    received_at: receivedAt,
+    delivery_id: `delivery-${title}`,
+    content_hash: `hash-${title}`,
+    items: [{ rank: 1, title, url: "https://example.com/news", extra: "", thumbnail: "", description: "" }],
+  };
+}
+
+test("single-board reads choose the freshest source independently", async () => {
+  const worker = await loadWorker();
+  const newerSnapshot = {
+    ...board,
+    source_fetched_at: "2026-12-03T02:00:00.000Z",
+    last_success_at: "2026-12-03T02:00:00.000Z",
+    last_attempt_at: "2026-12-03T02:00:00.000Z",
+    items: [{ rank: 1, title: "Newer snapshot", url: "https://example.com/1", extra: "", thumbnail: "", description: "" }],
+  };
+  const olderBaiduSnapshot = {
+    ...newerSnapshot,
+    hashid: "Jb0vmloB1G",
+    name: "百度",
+    source_fetched_at: "2026-12-03T01:00:00.000Z",
+    items: [{ rank: 1, title: "Older snapshot", url: "https://example.com/2", extra: "", thumbnail: "", description: "" }],
+  };
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": {
+        category: "watch", shard: 0, generated_at: "2026-12-03T03:00:00.000Z", boards: [newerSnapshot, olderBaiduSnapshot],
+      },
+      "v2/webhook/boards/KqndgxeLl9/current.json": pushedBoard("KqndgxeLl9", "微博", "2026-12-03T01:00:00.000Z", "Older webhook"),
+      "v2/webhook/boards/Jb0vmloB1G/current.json": pushedBoard("Jb0vmloB1G", "百度", "2026-12-03T03:00:00.000Z", "Newer webhook"),
+    }),
+  };
+  const context = { waitUntil() {} };
+
+  const snapshotResponse = await worker.fetch(new Request("https://api.hotlens.ai/v1/boards/KqndgxeLl9"), env, context);
+  const snapshotBody = await snapshotResponse.json();
+  assert.equal(snapshotBody.source, "snapshot");
+  assert.equal(snapshotBody.data.items[0].title, "Newer snapshot");
+  assert.equal(snapshotBody.data.source_fetched_at, "2026-12-03T02:00:00.000Z");
+
+  const webhookResponse = await worker.fetch(new Request("https://api.hotlens.ai/v1/boards/Jb0vmloB1G"), env, context);
+  const webhookBody = await webhookResponse.json();
+  assert.equal(webhookBody.source, "webhook");
+  assert.equal(webhookBody.data.items[0].title, "Newer webhook");
+  assert.equal(webhookBody.data.source_fetched_at, "2026-12-03T03:00:00.000Z");
+});
+
+test("future timestamps never win source arbitration", async () => {
+  const worker = await loadWorker();
+  const validWeiboSnapshot = {
+    ...board,
+    source_fetched_at: "2026-12-03T02:00:00.000Z",
+    items: [{ rank: 1, title: "Valid snapshot", url: "https://example.com/1", extra: "", thumbnail: "", description: "" }],
+  };
+  const futureBaiduSnapshot = {
+    ...validWeiboSnapshot,
+    hashid: "Jb0vmloB1G",
+    name: "百度",
+    source_fetched_at: "2999-01-01T00:00:00.000Z",
+    items: [{ rank: 1, title: "Future snapshot", url: "https://example.com/2", extra: "", thumbnail: "", description: "" }],
+  };
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": {
+        category: "watch", shard: 0, generated_at: "2026-12-03T03:00:00.000Z", boards: [validWeiboSnapshot, futureBaiduSnapshot],
+      },
+      "v2/webhook/boards/KqndgxeLl9/current.json": pushedBoard("KqndgxeLl9", "微博", "2999-01-01T00:00:00.000Z", "Future webhook"),
+      "v2/webhook/boards/Jb0vmloB1G/current.json": pushedBoard("Jb0vmloB1G", "百度", "2026-12-03T03:00:00.000Z", "Valid webhook"),
+    }),
+  };
+  const context = { waitUntil() {} };
+  const weiboResponse = await worker.fetch(new Request("https://api.hotlens.ai/v1/boards/KqndgxeLl9"), env, context);
+  const weibo = await weiboResponse.json();
+  assert.equal(weibo.source, "snapshot");
+  assert.equal(weibo.data.items[0].title, "Valid snapshot");
+
+  const baiduResponse = await worker.fetch(new Request("https://api.hotlens.ai/v1/boards/Jb0vmloB1G"), env, context);
+  const baidu = await baiduResponse.json();
+  assert.equal(baidu.source, "webhook");
+  assert.equal(baidu.data.items[0].title, "Valid webhook");
+});
+
+test("category reads choose the freshest source independently for every board", async () => {
+  const worker = await loadWorker();
+  const newerSnapshot = {
+    ...board,
+    source_fetched_at: "2026-12-03T02:00:00.000Z",
+    items: [{ rank: 1, title: "Newer snapshot", url: "https://example.com/1", extra: "", thumbnail: "", description: "" }],
+  };
+  const olderBaiduSnapshot = {
+    ...newerSnapshot,
+    hashid: "Jb0vmloB1G",
+    name: "百度",
+    source_fetched_at: "2026-12-03T01:00:00.000Z",
+    items: [{ rank: 1, title: "Older snapshot", url: "https://example.com/2", extra: "", thumbnail: "", description: "" }],
+  };
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": {
+        category: "watch", shard: 0, generated_at: "2026-12-03T03:00:00.000Z", boards: [newerSnapshot, olderBaiduSnapshot],
+      },
+      "v2/sources/rebang/current.json": { category: "rebang", shard: 0, generated_at: "2026-12-03T03:00:00.000Z", boards: [] },
+      "v2/webhook/boards/KqndgxeLl9/current.json": pushedBoard("KqndgxeLl9", "微博", "2026-12-03T01:00:00.000Z", "Older webhook"),
+      "v2/webhook/boards/Jb0vmloB1G/current.json": pushedBoard("Jb0vmloB1G", "百度", "2026-12-03T03:00:00.000Z", "Newer webhook"),
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/v1/snapshot/news?boards=50"),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  const weibo = body.data.boards.find((candidate: any) => candidate.hashid === "KqndgxeLl9");
+  const baidu = body.data.boards.find((candidate: any) => candidate.hashid === "Jb0vmloB1G");
+  assert.equal(weibo.items[0].title, "Newer snapshot");
+  assert.equal(baidu.items[0].title, "Newer webhook");
+  assert.equal(weibo.source, "snapshot");
+  assert.equal(baidu.source, "webhook");
+  assert.equal(weibo.source_fetched_at, "2026-12-03T02:00:00.000Z");
+  assert.equal(baidu.source_fetched_at, "2026-12-03T03:00:00.000Z");
+});
+
 test("category reads survive a total KV outage when R2 has current shards", async () => {
   const worker = await loadWorker();
   const env = {

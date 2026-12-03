@@ -547,15 +547,46 @@ function boardAvailability(board: SnapshotBoard, freshAfterMinutes: number) {
   };
 }
 
+type FreshestBoard =
+  | { source: "snapshot"; board: SnapshotBoard }
+  | { source: "webhook"; board: WebhookBoard };
+
+function comparableSourceTime(value: string | null | undefined): number {
+  const parsed = value ? Date.parse(value) : NaN;
+  return Number.isFinite(parsed) && parsed <= Date.now() ? parsed : 0;
+}
+
+function freshestBoard(snapshot: SnapshotBoard | undefined, webhook: WebhookBoard | null): FreshestBoard | null {
+  const hasSnapshot = Boolean(snapshot?.items?.length);
+  const hasWebhook = Boolean(webhook?.items?.length);
+  if (!hasSnapshot && !hasWebhook) return null;
+  if (!hasSnapshot) return { source: "webhook", board: webhook as WebhookBoard };
+  if (!hasWebhook) return { source: "snapshot", board: snapshot as SnapshotBoard };
+  const snapshotAt = comparableSourceTime(snapshot?.source_fetched_at);
+  const webhookAt = comparableSourceTime(webhook?.received_at);
+  return webhookAt >= snapshotAt
+    ? { source: "webhook", board: webhook as WebhookBoard }
+    : { source: "snapshot", board: snapshot as SnapshotBoard };
+}
+
 async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promise<Response> {
   const registered = REGISTRY_BY_ID[hashid];
   if (!registered) {
     return json({ error: true, status: 404, msg: `${hashid} is not in HotLens. Call GET /v1/catalogue for supported boards.` }, 404);
   }
 
-  // Freshest wins, but only an explicitly registered board can be injected.
-  const live = await readWebhookBoard(env, hashid);
-  if (live && live.items?.length) {
+  const source = registered.source === "rebang" ? "rebang" : "watch";
+  const [live, shard] = await Promise.all([
+    source === "watch" ? readWebhookBoard(env, hashid) : null,
+    readShard(env, `snapshot:${source}:0`),
+  ]);
+  const board = shard?.boards.find((candidate) => candidate.hashid === hashid);
+  const selected = freshestBoard(board, live);
+
+  // A tie keeps the push copy. Missing, invalid and future timestamps never
+  // beat a valid snapshot time; an only remaining webhook is still last-good.
+  if (selected?.source === "webhook") {
+    const live = selected.board;
     const items = live.items.slice(0, limit);
     return json({
       data: {
@@ -571,10 +602,6 @@ async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promi
       count: items.length,
     });
   }
-
-  const source = registered.source === "rebang" ? "rebang" : "watch";
-  const shard = await readShard(env, `snapshot:${source}:0`);
-  const board = shard?.boards.find((candidate) => candidate.hashid === hashid);
   if (!shard || !board) {
     return json({ error: true, status: 503, msg: `${hashid} is registered but no last-good snapshot is available.`, hashid }, 503);
   }
@@ -650,9 +677,14 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
     return json({ error: true, status: 404, msg: `No board in the ${canonical} vertical.` }, 404);
   }
 
-  const pool = registered.map((registeredBoard) => {
+  const pool = (await Promise.all(registered.map(async (registeredBoard) => {
     const existing = byId.get(registeredBoard.hashid);
-    const base: SnapshotBoard = existing ?? {
+    const live = registeredBoard.source === "rebang" ? null : await readWebhookBoard(env, registeredBoard.hashid);
+    const selection = freshestBoard(existing, live);
+    const selected = selection?.source === "webhook"
+      ? { ...selection.board, source_fetched_at: selection.board.received_at ?? null }
+      : selection?.board;
+    const base: SnapshotBoard = selected ?? existing ?? {
       hashid: registeredBoard.hashid,
       name: registeredBoard.name,
       display: registeredBoard.display,
@@ -669,9 +701,10 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
       domain: registeredBoard.domain,
       group: registeredBoard.primary_category,
       groups: [...registeredBoard.categories],
+      source: selection?.source ?? "none",
       availability: boardAvailability(base, registeredBoard.fresh_after_minutes),
     };
-  }).sort((a, b) => Number(b.items.length > 0) - Number(a.items.length > 0));
+  }))).sort((a, b) => Number(b.items.length > 0) - Number(a.items.length > 0));
   const served = pool.filter((board) => board.items.length > 0).length;
   const unavailable = pool.filter((board) => board.availability.status === "unavailable").length;
 
