@@ -59,6 +59,25 @@ jobs:
         # OIDC 直接换短期凭证，--provenance 会打包源信息。
         run: npm publish --access public --provenance
 
+      - name: Wait for npm to serve the new version
+        # Registry 发布时会去 npm 校验这个版本真实存在。npm publish 报成功之后
+        # 它的 CDN 仍可能 404 几十秒——0.7.1 实测等了 45 秒。不等就会稳定失败，
+        # 报错长得像"版本不存在"，很容易误判成发布没成功。
+        # 版本从 server.json 读，因为它在上一步刚被同步过，比 GITHUB_REF 可靠
+        # （workflow_dispatch 触发时 GITHUB_REF 不是 tag）。
+        run: |
+          V=$(node -p "require('./server.json').version")
+          for i in $(seq 1 36); do
+            if curl -fsS "https://registry.npmjs.org/hotlens-mcp/$V" >/dev/null 2>&1; then
+              echo "npm 已可查 $V（第 ${i} 次，约 $((i*5)) 秒）"
+              exit 0
+            fi
+            echo "等待 npm 传播 $V ... ($i/36)"
+            sleep 5
+          done
+          echo "::error::npm 上 180 秒内未出现 $V"
+          exit 1
+
       - name: Install mcp-publisher
         run: |
           ARCH="$(uname -m)"
@@ -80,6 +99,13 @@ jobs:
       - name: Publish to MCP Registry
         # 不需要 PAT：OIDC token 里带着 repository 归属，
         # Registry 据此确认 io.github.liuyewang 这个命名空间属于本仓库。
+        # 重试三次兜住 npm 传播的尾部延迟。
         run: |
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish
+          for i in 1 2 3; do
+            if ./mcp-publisher publish; then exit 0; fi
+            echo "第 $i 次发布失败，10 秒后重试"
+            sleep 10
+          done
+          echo "::error::Registry 发布三次均失败"
+          exit 1
