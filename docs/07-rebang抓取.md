@@ -218,10 +218,11 @@ CF_TOKEN=... node ~/.hotlens/rebang-fetch.mjs
 
 ### 8.2 程序与调用关系
 
-- 抓取脚本：`~/.hotlens/ego/fetch-wechat.js`（ego-browser 脚本，非普通 node）
-- 产出：`/Users/guan/.hotlens/rebang/wechat-latest.json`
-- 由 `rebang-fetch.mjs` 的第三个 TARGET 通过 `external` 分支调用，**不单独排定时任务**，跟着 rebang 的 07:10 / 13:10 / 19:10 / 23:50 一起跑
-- `fetchExternal()` 会先删旧文件再跑 ego：否则 ego 挂掉时会读到上一轮的陈旧数据，当成今天的写上线
+- 抓取脚本：`ops/ego/fetch-rebang.js`（ego-browser 脚本，非普通 node）。**2026-12-03 起三个榜共用一个抓取器**，原来单独的 `fetch-wechat.js` 已并入并删除
+- 运行副本：`~/.hotlens/ego/fetch-rebang.js`，由 `ops/install.sh` 同步
+- 产出：`~/.hotlens/rebang/rebang-latest.json`（三个榜合一个文件，不再是每榜一个）
+- 由 `rebang-fetch.mjs` 的 TARGET 列表统一调用，**不单独排定时任务**，跟着 rebang 的 07:10 / 13:10 / 19:10 / 23:50 一起跑
+- 抓取器会先删旧文件再跑 ego：否则 ego 挂掉时会读到上一轮的陈旧数据，当成今天的写上线
 
 ### 8.3 字段对齐（与其他榜一致）
 

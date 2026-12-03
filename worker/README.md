@@ -1,11 +1,26 @@
 # hotlens-api
 
-`api.hotlens.ai` — the same API as `api.tophubdata.com`, on a different domain.
+`api.hotlens.ai` — a curated, snapshot-backed view of China's trending boards,
+free to call, no key required.
 
-Nothing is renamed. The paths, query parameters, response fields and error
-codes are the upstream ones, so existing code that follows
-[the upstream documentation](https://www.tophubdata.com/documentation.md) works
-after changing one string:
+## What this is now
+
+It started as a thin proxy onto `api.tophubdata.com`: same paths, same fields,
+you bring your own key and pay per call. Two things changed.
+
+**It stopped being free for us to be generous.** Serving all 3,993 upstream
+boards twice a day cost about ¥1,055/month for data nobody read. The catalogue
+is now the 34 boards we actually watch, and the cost is around ¥42/month.
+
+**It stopped forwarding.** The Worker holds no upstream key, and no caller's
+request ever reaches upstream. Everything served here is read from KV or the
+Cache API, written by jobs running on the owner's machine. There is no code path
+here that can spend money.
+
+What survived is the shape: `/nodes` and `/nodes/:hashid` still answer with
+upstream's field names, so code written against
+[the upstream docs](https://www.tophubdata.com/documentation.md) works after
+changing one string.
 
 ```diff
 - https://api.tophubdata.com/nodes?p=1
@@ -14,94 +29,92 @@ after changing one string:
 
 ## Endpoints
 
-| Path | Cache | Credits |
-|---|---|---|
-| `GET /nodes?p=` | 7 days | free upstream |
-| `GET /nodes/:hashid` | 5 min | 1 per uncached fetch |
-| `GET /nodes/:hashid/historys?date=` | 7 days | 15 |
-| `GET /search?q=&hashid=&p=` | none | 1 |
-| `GET /hot?date=` | 1 hour | 5 |
-| `GET /calendar/events?day\|week\|month=` | 1 day | 20 / 100 / 300 |
+### Curated — start here
 
-`GET /` lists them with a machine-readable description. `GET /health` is a
-liveness probe.
+| Path | Returns |
+|---|---|
+| `GET /v1/categories` | All 34 boards grouped into 9 verticals. Each board carries `primary` and `groups`. The right first call. |
+| `GET /v1/catalogue` | The 34 boards as one flat list. |
+| `GET /v1/snapshot/:category` | One vertical, merged. `?boards=N` to widen. |
+| `GET /v1/boards/:hashid` | One board in this project's format, with `source` (`webhook` / `snapshot`) and `generated_at`. |
 
-## What this layer does not do
+Verticals are **tags, not drawers**: WeChat Official Accounts belongs to `ent`,
+`general`, `news` and `tech` at once, so it appears in four of them and `total`
+counts it once. Adding up the per-vertical counts gives 38, not 34.
 
-- **It holds no key.** Whatever you send in `Authorization` is forwarded
-  unchanged. Credits come out of your balance, not ours.
-- **It does not share cache across callers.** The cache key includes a
-  fingerprint of your key, so one person's fetch never serves another's request.
-  Without that, a valid key would fill the cache and everyone else would read it
-  for free.
-- **It does not cache failures.** A refusal arrives as HTTP 200 with
-  `error: true`; caching that would pin a bad key in place for a week.
+### Upstream-compatible
 
-## Why this exists at all
+| Path | Notes |
+|---|---|
+| `GET /nodes?p=N` | The full upstream catalogue, 100 per page. Free, upstream-shaped. |
+| `GET /nodes/:hashid` | One board, upstream field names. `?lang=en` adds an `en` block. |
 
-The upstream documentation says plainly: do not call the API from a client,
-call it from your own server. A Worker is a server with a stable egress IP,
-which is what that instruction asks for. It also absorbs the pagination cost of
-`/nodes` — 40 requests to enumerate every board — so a client that restarts
-does not pay for the catalogue again.
+`/search`, `/hot`, `/calendar/*` and `/nodes/:hashid/historys` return **501**
+with a list of alternatives — not 404, because the path exists and we chose not
+to serve it. Those are the endpoints upstream bills for.
+
+### English
+
+`GET /brief` and `GET /brief/:date` — the morning reading of up to five boards
+(Weibo, Douyin, Baidu, Zhihu, Bilibili), twenty items each, with `title_en` and
+a one-sentence `gloss`. Written once a day at 09:10 China time by a local job;
+the Worker only reads KV and never calls a model. Translating on demand would
+put an uncappable bill behind a public endpoint.
+
+`/brief` without a date returns the **newest** brief, not today's, and says how
+old it is in `age_days`. Asking for today would 404 for the nine hours when an
+American reader is awake.
+
+A board that failed to fetch that morning is simply absent — five is a maximum,
+not a promise. On 2026-12-03 it returned four.
+
+### Housekeeping
+
+| Path | Purpose |
+|---|---|
+| `GET /` | Human-readable endpoint list. |
+| `GET /health` | Liveness. Points at `/v1/categories` rather than hardcoding a board count. |
+| `GET /wh/stats` | Webhook push counts and spend per day. |
+| `POST /wh/:secret` | Webhook receiver. |
+
+## How data gets here
+
+```
+upstream webhook ──► Cache API ─┐
+                                ├──► Worker reads: webhook wins, snapshot is the floor
+local cron ──► KV (snapshot) ───┘
+rebang scrape ──► KV (same shard)
+```
+
+`source` in every response says which one answered. Cache API is per-colo, so
+two readers asking at the same moment may see different ages. That is acceptable
+for something that is not a tick-by-tick feed, and `generated_at` makes it
+visible rather than hidden.
 
 ## Develop
 
 ```bash
 npx wrangler dev --port 8787 --local
-curl 'http://localhost:8787/nodes?p=1' -H "Authorization: $KEY"
+curl 'http://localhost:8787/v1/categories'
 ```
 
 ## Deploy
 
 ```bash
-CLOUDFLARE_API_TOKEN=... npx wrangler deploy
+cd worker
+npx wrangler deploy
 ```
 
----
+Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment.
+Deployment takes effect in 3–5 seconds; KV has regional read caching, so a fresh
+write may not be visible immediately — wait, do not retry.
 
-## The English layer
+## What this layer deliberately does not do
 
-Everything above is a proxy. It makes the API reachable from a domain you control; it does not make
-it readable. Two additions do that, and nothing else changes.
-
-### `GET /brief` and `GET /brief/:date`
-
-Today's English reading of five boards — Weibo, Douyin, Baidu, Zhihu, Bilibili — twenty items each,
-with `title_en` and a one-sentence `gloss`. **No key.** It is our reading of the day, not a copy of
-the platforms' content, so it ships without the Chinese originals and without the originals' billing.
-
-`/brief` with no date returns the **newest** brief, not today's. Asking for today would 404 for nine
-hours every day — the brief is written at 09:10 China time, and that window is exactly when an
-American reader is awake. When it falls back, the response says so with `age_days`.
-
-Written once a day by `node dist/archive/cli.js`, which pushes to KV as `brief:YYYY-MM-DD`. The
-Worker reads KV and never calls a model: translating on demand would put an uncappable bill behind a
-public endpoint.
-
-### `GET /nodes/:hashid?lang=en`
-
-The upstream response, unchanged, plus an `en` block. A client that never asks for `lang=en` sees a
-byte-identical response.
-
-```json
-{
-  "error": false,
-  "data": [ ...upstream items... ],
-  "en": {
-    "available": true,
-    "platform": "zhihu",
-    "brief_date": "2026-12-02",
-    "generated_at": "2026-12-02T09:19:29.363Z",
-    "source": "morning capture, not the items above",
-    "note": "Translated from that morning's capture of this board, so it will not line up one-for-one with the live items in `data`.",
-    "items": [{ "rank": 1, "title": "...", "title_en": "...", "gloss": "..." }]
-  }
-}
-```
-
-`note` exists because the two halves really are different reads: `data` is live, `en` is from the
-morning. Presenting them as one list would invent an alignment that is not there.
-
-An unknown board, or one outside the five, gets `available: false` with the reason — not a 404, so a
-client that asked for English still receives the data it paid for.
+- **Spend money.** No upstream key, no forwarding, no per-request billing.
+- **Rank by heat.** Boards come back in the platform's original order. Re-sorting
+  would be inventing a judgement the platform did not make.
+- **Translate on request.** Only the morning brief is translated, and it is
+  pre-computed.
+- **Serve fresh data for boards outside the 34.** Those return 404. A stale
+  answer would be worse than none.
