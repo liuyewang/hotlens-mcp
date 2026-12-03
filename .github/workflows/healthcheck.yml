@@ -1,0 +1,64 @@
+name: Healthcheck
+
+# 每周一体检：这个项目最贵的成本不是代码，是"文档和线上悄悄不一致"。
+# 榜数、垂类、版本、索引规模，任何一处改了没同步，外面看到的就是错的。
+#
+# 只读，不改任何东西。红了就在 Actions 页看到，也可以手动触发。
+on:
+  schedule:
+    - cron: "0 1 * * 1" # 每周一 01:00 UTC = 北京 09:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  selfcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "lts/*"
+          registry-url: "https://registry.npmjs.org"
+
+      - run: npm ci
+
+      # 直接调脚本而不是 npm run：npm 会把 "> hotlens-mcp@0.7.6 selfcheck"
+      # 这类前缀也打进 stdout，JSON.parse 直接崩
+      - name: 自检
+        id: check
+        continue-on-error: true
+        run: node scripts/selfcheck.mjs --json > selfcheck.json; cat selfcheck.json
+
+      - name: 摘要
+        if: always()
+        run: |
+          node -e '
+            const r = require("./selfcheck.json");
+            const bad = r.checks.filter(c => c.status === "fail");
+            console.log("### " + (r.ok ? "全部通过" : bad.length + " 项需要处理"));
+            for (const c of r.checks) {
+              const m = c.status === "pass" ? "✅" : c.status === "skip" ? "⏭️" : "❌";
+              console.log(`- ${m} **${c.name}** ${c.detail ?? ""}`);
+            }
+          ' >> $GITHUB_STEP_SUMMARY
+
+      - name: 失败时开 issue（同标题不重复开）
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="每周体检发现文档与线上漂移"
+          EXIST=$(gh issue list --state open --search "$TITLE in:title" --json number --jq 'length')
+          if [ "$EXIST" -gt 0 ]; then
+            echo "已有未关闭的同名 issue，跳过"
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body-file - <<'BODY'
+          `npm run selfcheck` 在某项上没通过，具体项见本次 Actions 运行的 Summary。
+
+          修复顺序建议：先跑 `npm run check:boards:fix` 处理纯数字，再人工看平台名与垂类变化。
+          BODY

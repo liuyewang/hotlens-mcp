@@ -34,10 +34,12 @@
     "test": "node --import tsx --test test/*.test.ts",
     "prepublishOnly": "npm run build",
     "archive": "node dist/archive/cli.js",
-    "archive:install": "bash scripts/install-archive-cron.sh",
+    "archive:install": "bash ops/install-archive-cron.sh",
     "check:boards": "node scripts/check-boards.mjs",
     "check:boards:fix": "node scripts/check-boards.mjs --fix",
-    "gen:boards": "node scripts/gen-boards.mjs"
+    "gen:boards": "node scripts/gen-boards.mjs",
+    "test:e2e": "npm run build && node test/free-tier.mjs && node test/mcp-smoke.mjs",
+    "selfcheck": "node scripts/selfcheck.mjs"
   },
   "keywords": [
     "mcp",
