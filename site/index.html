@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HotLens — China Trending Topics API &amp; Free MCP Server</title>
-<meta name="description" content="Free MCP server for China trending topics: 36 boards from Weibo, Douyin, Xiaohongshu, WeChat and Bilibili, in English with context an AI agent can use. No API key.">
+<meta name="description" content="Free MCP server for China trending boards: 36 sources from Weibo, Douyin, Xiaohongshu, WeChat Official Accounts and more. English context, no API key.">
 <link rel="canonical" href="https://hotlens.ai/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,13 +13,13 @@
 <meta property="og:url" content="https://hotlens.ai/">
 <meta property="og:site_name" content="HotLens">
 <meta property="og:title" content="HotLens — China Trending Topics API &amp; Free MCP Server">
-<meta property="og:description" content="China trending topics in English: Weibo hot search, Douyin, Xiaohongshu, WeChat and 32 more boards, free for any AI agent. No API key, no quota.">
+<meta property="og:description" content="China trending topics in English: Weibo hot search, Douyin, Xiaohongshu, WeChat Official Accounts and 32 more boards, free for any AI agent.">
 <meta property="og:image" content="https://hotlens.ai/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="HotLens — China Trending Topics in English, Free">
-<meta name="twitter:description" content="36 Chinese trending boards — Weibo, Douyin, Xiaohongshu, WeChat — as English context any AI agent can read. Free, no key.">
+<meta name="twitter:description" content="36 Chinese trending boards — Weibo, Douyin, Xiaohongshu, WeChat Official Accounts — as English context any AI agent can read. Free, no key.">
 <meta name="twitter:image" content="https://hotlens.ai/og.png">
 <script type="application/ld+json">
 {
@@ -447,12 +447,19 @@
       <tbody>
         <tr><td>News</td><td>Weibo · Zhihu Daily · MFA</td><td>no</td><td><code>category: "news"</code></td></tr>
         <tr><td>Technology</td><td>36Kr · 虎嗅 · 少数派 · Juejin · CSDN · GitHub · 创业邦 · 站酷 · 小众软件 · 异次元</td><td>no</td><td><code>category: "tech"</code></td></tr>
-        <tr><td>Entertainment</td><td>Bilibili · Douyin · Douban Movies · WeChat Read · Xiaohongshu · ONE</td><td>no</td><td><code>category: "ent"</code></td></tr>
+        <tr><td>Entertainment</td><td>Bilibili · Douyin · Douban Movies · <b>WeChat Official Accounts</b> · WeChat Read · Xiaohongshu · ONE</td><td>no</td><td><code>category: "ent"</code></td></tr>
         <tr><td>Community</td><td>Zhihu · Baidu Tieba</td><td>no</td><td><code>category: "community"</code></td></tr>
         <tr><td>Shopping</td><td>Taobao/Tmall · Pinduoduo · 今日热卖 · Google Alert 服装</td><td>no</td><td><code>category: "shopping"</code></td></tr>
         <tr><td>Finance</td><td>Xueqiu · 第一财经 · 东方财富 · 新浪财经 · 国家统计局</td><td>no</td><td><code>category: "finance"</code></td></tr>
       </tbody>
     </table>
+
+    <p class="note-line">
+      Verticals are tags, not drawers. <b>WeChat Official Accounts</b> is filed under
+      entertainment, but its front page runs about 60% technology, finance and politics —
+      so it also answers to <code>category: "tech"</code> and <code>category: "general"</code>.
+      A board that belongs to several verticals says so in <code>primary</code>.
+    </p>
 
     <div class="note">
       <strong style="color:var(--text)">How it stays free:</strong>
