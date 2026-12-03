@@ -42,7 +42,7 @@ export function registerListBoards(server: McpServer): void {
         .enum(CATEGORIES)
         .optional()
         .describe(
-          "Restrict to one category: news 综合, tech 科技, ent 娱乐, community 社区, shopping 购物, finance 财经, developer 开发者, university 大学, organization 政务, blog 博客, wxmp 微信公众号, epaper 电子报, design 设计, other 其他, widget 小工具, rebang 自建抓取(小红书/拼多多).",
+          "Restrict to one category: news 综合, tech 科技, ent 娱乐, community 社区, shopping 购物, finance 财经, developer 开发者, university 大学, organization 政务, blog 博客, wxmp 微信公众号, epaper 电子报, design 设计, other 其他, widget 小工具, rebang 自建抓取(小红书/拼多多). These are the upstream provider own category names, not the curated verticals. For a vertical such as government or newspaper, call list_hot_topics with that category instead.",
         ),
       query: z
         .string()
@@ -83,7 +83,9 @@ export function registerListBoards(server: McpServer): void {
           total_boards: catalogue.boards.length,
           shown: shown.length,
           note:
-            "Pass a hashid (or its domain) to list_hot_topics as `board`. Each distinct board costs one paid aggregator call; the catalogue itself is free.",
+            category && matches.length === 0
+              ? `No board has category "${category}". Categories here are the upstream provider names (news, tech, ent, epaper, organization, ...). If you meant a vertical such as government or newspaper, call list_hot_topics({category: "${category}"}).`
+              : "Pass a hashid (or its domain) to list_hot_topics as `board`. Each distinct board costs one paid aggregator call; the catalogue itself is free.",
           ...(matches.length > shown.length
             ? { truncation_note: `Showing ${shown.length} of ${matches.length}. Narrow with category or query, or raise limit.` }
             : {}),
