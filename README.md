@@ -7,7 +7,7 @@
 
 **What China is talking about right now — and why it matters.**
 
-36 boards from Weibo, Douyin, Bilibili, Zhihu, Xiaohongshu, WeChat and Pinduoduo, in English, free for any AI agent. No key, no quota.
+36 boards from Weibo, Douyin, Bilibili, Zhihu, Xiaohongshu, WeChat Official Accounts and Pinduoduo, in English, free for any AI agent. No key, no quota.
 
 An MCP server that turns Chinese trending topics into English context an agent can actually use. Raw headlines like `孙颖莎11比0后笑了` mean nothing to a model without Chinese internet knowledge. HotLens returns the English headline, the background, the reason it matters, and a confidence score.
 
@@ -57,16 +57,18 @@ Restart the client. Five tools appear.
 
 ## What you get
 
-Coverage is deliberately narrow. Thirty-five boards, chosen because they are the ones people actually read — not a mirror of a 4,000-board directory where most entries go stale.
+Coverage is deliberately narrow. Thirty-six boards, chosen because they are the ones people actually read — not a mirror of a 4,000-board directory where most entries go stale.
 
 | Vertical | Boards |
 |---|---|
 | News 综合 | Weibo 热搜 · Zhihu Daily 知乎日报 · MFA 外交部 |
 | Technology 科技 | 36Kr ×2 · 虎嗅 · 少数派 · 掘金 · CSDN · GitHub · 创业邦 · 站酷 · 小众软件 · 异次元软件世界 |
-| Entertainment 娱乐 | Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · WeChat Read 微信读书 · MCN机构 · ONE · 小红书 |
+| Entertainment 娱乐 | Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · **WeChat Official Accounts 微信公众号** · WeChat Read 微信读书 · MCN机构 · ONE · 小红书 |
 | Community 社区 | Zhihu 知乎 · Baidu Tieba 百度贴吧 |
 | Shopping 购物 | Taobao 淘宝·天猫 ×2 · Pinduoduo 拼多多 · 今日热卖 · Google Alert 服装趋势 ×2 |
 | Finance 财经 | Xueqiu 雪球 · 第一财经 · 东方财富 · 新浪财经 · 国家统计局 · 美国信用卡指南 |
+
+Verticals are **tags, not drawers**. A mixed board is listed under every vertical it belongs to and carries a `primary` marker: WeChat Official Accounts is tagged `ent`, `general`, `news` and `tech`, because its front page runs roughly 60% technology, finance and politics despite being filed under entertainment. `list_hot_topics({category: "tech"})` returns it; `list_hot_topics({category: "general"})` returns the mixed boards as a group.
 
 Freshness: **webhook pushes in real time, plus a snapshot twice a day** as a floor. Every response carries `source` (`webhook` or `snapshot`) and `generated_at`, so a caller can always tell how old an answer is.
 
@@ -180,7 +182,7 @@ Three paths, in order of freshness:
 
 1. **Webhook.** The upstream aggregator pushes a board to us when it changes. Stored in the edge cache, served immediately.
 2. **Snapshot.** A local job re-fetches all 36 boards twice a day. This is the floor, not the ceiling: if a push is missed, the answer is at most twelve hours old, never months.
-3. **Direct scrape.** Xiaohongshu and Pinduoduo are parsed from `rebang.today`, because the aggregator stopped updating them — its `/nodes` still answers, but with a cache from weeks earlier.
+3. **Direct scrape.** Xiaohongshu, Pinduoduo and WeChat Official Accounts are parsed from `rebang.today`. The first two stopped updating upstream — its `/nodes` still answers, but with a cache weeks old. WeChat Official Accounts never had an upstream board at all, so there is nothing to inherit.
 
 Some boards are also fetched from their own public endpoints at call time (Weibo, Douyin, Baidu, Bilibili, Juejin, Hacker News). Those fail independently: one 403 does not take down the others, and `warnings` names which one broke.
 
