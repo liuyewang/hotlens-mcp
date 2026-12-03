@@ -291,45 +291,42 @@ async function spliceBoardMeta(
 ): Promise<Array<Record<string, unknown>>> {
   const out = base.slice();
   const pos = new Map(out.map((b, i) => [String(b.hashid), i]));
-  const wanted = Object.entries(index.boards).filter(([hashid, where]) => {
-    const cat = where.split(":")[0];
-    if (cat !== "rebang" && cat !== "watch") return false;
-    // Keep our own boards even when tophub lists them: the listing is stale
-    // (that is why we scrape them ourselves) and its category points at the
-    // dead vertical, so a caller filtering by "shopping" would get 拼多多 with
-    // no data behind it while "rebang" got nothing at all.
-    return true;
-  });
+
+  const wanted = Object.entries(index.boards)
+    .filter(([, where]) => {
+      const cat = where.split(":")[0];
+      // Keep our own boards even when tophub lists them: the listing is stale
+      // (that is why we scrape them ourselves) and its category points at the
+      // dead vertical, so a caller filtering by "shopping" would get 拼多多 with
+      // no data behind it while "rebang" got nothing at all.
+      return cat === "rebang" || cat === "watch";
+    })
+    .map(([hashid]) => hashid);
   if (!wanted.length) return out;
 
-  const byShard = new Map<string, string[]>();
-  for (const [hashid, where] of wanted) {
-    const list = byShard.get(where) ?? [];
-    list.push(hashid);
-    byShard.set(where, list);
-  }
-  for (const [where, hashids] of byShard) {
-    const shard = await readShard(env, `snapshot:${where.slice(0, where.lastIndexOf(":"))}:${where.slice(where.lastIndexOf(":") + 1)}`);
-    for (const hashid of hashids) {
-      const board = shard?.boards.find((b) => b.hashid === hashid);
-      const meta = {
-        hashid,
-        name: board?.name ?? hashid,
-        display: board?.display ?? "热榜",
-        domain: board?.domain ?? "",
-        cid: "-1",
-        // A scraper-owned board carries its own vertical in the shard; without
-        // it, category falls back to the storage path ("rebang"), which is not
-        // one of the six public verticals.
-        category: board?.group ?? where.split(":")[0],
-      };
-      const at = pos.get(hashid);
-      if (at === undefined) {
-        pos.set(hashid, out.length);
-        out.push(meta);
-      } else {
-        out[at] = { ...out[at], ...meta };
-      }
+  // Read through the merge rather than each shard by its storage path. A board
+  // can sit in both shards with different tags (Xiaohongshu does), and picking
+  // whichever the index points at made this endpoint disagree with
+  // /v1/categories about the same board's vertical.
+  const byHashid = new Map((await mergedBoards(env)).map((b) => [b.hashid, b]));
+  for (const hashid of wanted) {
+    const board = byHashid.get(hashid);
+    const meta = {
+      hashid,
+      name: board?.name ?? hashid,
+      display: board?.display ?? "热榜",
+      domain: board?.domain ?? "",
+      cid: "-1",
+      // Same rule as /v1/categories: primary vertical comes from the shard's
+      // tags, so the two endpoints cannot drift apart.
+      category: board ? boardGroups(board)[0] : "general",
+    };
+    const at = pos.get(hashid);
+    if (at === undefined) {
+      pos.set(hashid, out.length);
+      out.push(meta);
+    } else {
+      out[at] = { ...out[at], ...meta };
     }
   }
   return out;
@@ -422,7 +419,19 @@ async function mergedBoards(env: Env): Promise<SnapshotBoard[]> {
  */
 function boardGroups(b: SnapshotBoard): string[] {
   const raw = b.groups?.length ? b.groups : [b.group ?? "news"];
-  return [...new Set(raw.map((g) => CATEGORY_ALIASES[g] ?? g))];
+  const resolved = [...new Set(raw.map((g) => CATEGORY_ALIASES[g] ?? g))];
+  // A board tagged `general` is mixed by definition (WeChat accounts, Weibo
+  // hot search, Xiaohongshu). Whichever order the shard happens to store, it
+  // belongs there first — otherwise /v1/catalogue and /v1/categories disagree
+  // about where the same board lives, and a caller filtering by one gets a
+  // different answer than the other. Fixed here rather than in KV because the
+  // webhook writer is not ours to reorder.
+  const at = resolved.indexOf("general");
+  if (at > 0) {
+    resolved.splice(at, 1);
+    resolved.unshift("general");
+  }
+  return resolved;
 }
 
 const NO_SNAPSHOT = {  error: true,
@@ -784,14 +793,14 @@ function landing(): Response {
       { endpoint: "GET /nodes?p=N", note: "Catalogue, 100 boards per page, same shape as upstream. p=1 is the first page." },
       { endpoint: "GET /nodes/:hashid", note: "One board's items. ?limit=N (default 50, max 100)." },
       { endpoint: "GET /v1/boards/:hashid", note: "Same board in this service's native shape, with a `source` field." },
-      { endpoint: "GET /v1/snapshot/:category", note: "One vertical: news, tech, ent, community, shopping, finance, rebang, watch. ?boards=N (default 3, max 50)." },
+      { endpoint: "GET /v1/snapshot/:category", note: "One vertical: news, tech, ent, community, shopping, finance, government, newspaper, general. ?boards=N (default 3, max 50)." },
       { endpoint: "GET /v1/catalogue", note: "Every board, one response." },
       { endpoint: "GET /v1/categories", note: "The curated set, grouped, for a first call." },
       { endpoint: "GET /brief", note: "Today's English reading of the boards." },
     ],
     not_available: {
-      note: "These exist upstream but are not mirrored, because each call bills and this service is free.",
-      list: ["/search", "/hot", "/calendar/*", "/nodes/:hashid/historys"],
+      note: "These exist upstream but are not mirrored here. What we do serve is free and needs no key.",
+      list: ["/search", "/hot", "/calendar/*", "/historys", "/nodes/:hashid/historys"],
     },
     caching: "Responses are served from a snapshot refreshed twice a day. `source` and `generated_at` tell you which copy you got.",
   });
@@ -921,7 +930,13 @@ export default {
       const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 50;
       return serveNodesBoard(env, nodesMatch[1], limit, url.searchParams.get("lang") === "en");
     }
-    if (url.pathname.startsWith("/nodes/") || url.pathname === "/search" || url.pathname === "/hot" || url.pathname.startsWith("/calendar/")) {
+    if (
+      url.pathname.startsWith("/nodes/") ||
+      url.pathname === "/search" ||
+      url.pathname === "/hot" ||
+      url.pathname === "/historys" ||
+      url.pathname.startsWith("/calendar/")
+    ) {
       return json(
         {
           error: true,

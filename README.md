@@ -209,7 +209,7 @@ curl 'https://api.hotlens.ai/v1/snapshot/finance?boards=10'
 curl 'https://api.hotlens.ai/v1/catalogue'
 ```
 
-`/search`, `/hot`, `/calendar/*` and `/historys` return **501** rather than a result. They each bill per call upstream, and this service has no billing path at all — a 501 with an explanation is better than a charge nobody expected.
+`/search`, `/hot`, `/calendar/*`, `/historys` and `/nodes/:hashid/historys` return **501** rather than a result. They each bill per call upstream, and this service has no billing path at all — a 501 with an explanation is better than a charge nobody expected.
 
 ---
 

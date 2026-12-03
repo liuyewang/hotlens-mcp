@@ -28,6 +28,9 @@ export const FREE_CATEGORIES = [
   "community",
   "shopping",
   "finance",
+  "government",
+  "newspaper",
+  "general",
 ] as const;
 
 export type FreeCategory = (typeof FREE_CATEGORIES)[number];
@@ -39,15 +42,15 @@ export const CATEGORY_LABELS: Record<FreeCategory, string> = {
   community: "Forums and communities",
   shopping: "E-commerce and deals",
   finance: "Finance and markets",
+  government: "Government and official data",
+  newspaper: "Newspapers",
+  general: "Everything else",
 };
 
 export const FREE_BOARDS: FreeBoard[] = [
   // The account's watchlist: 35 boards, refreshed twice a day plus webhook
   // pushes. This list used to be a hand-maintained 26-board allowlist; it
   // drifted from the service twice, so it is generated from watchlist.json now.
-  { hashid: "wkvl61yez1", name: "Google Alert - 服装趋势", display: "", domain: "", category: "shopping" },
-  { hashid: "WmoOrPRe4E", name: "Google Alert - 电商服装", display: "", domain: "", category: "shopping" },
-  { hashid: "5PdM1qGdmg", name: "美国信用卡指南", display: "", domain: "", category: "finance" },
   { hashid: "74KvxwokxM", name: "哔哩哔哩", display: "", domain: "", category: "ent" },
   { hashid: "mDOvnyBoEB", name: "豆瓣电影", display: "", domain: "", category: "ent" },
   { hashid: "DpQvNABoNE", name: "抖音", display: "", domain: "", category: "ent" },
@@ -55,7 +58,6 @@ export const FREE_BOARDS: FreeBoard[] = [
   { hashid: "rYqoXQ8vOD", name: "GitHub", display: "", domain: "", category: "tech" },
   { hashid: "0MdKam4ow1", name: "第一财经", display: "", domain: "", category: "finance" },
   { hashid: "QaqeEaVe9R", name: "掘金", display: "", domain: "", category: "tech" },
-  { hashid: "YqoXzVXdOD", name: "MCN机构", display: "", domain: "", category: "ent" },
   { hashid: "3QeLX0Ge7k", name: "创业邦", display: "", domain: "", category: "tech" },
   { hashid: "4KvxEX0dkx", name: "微信读书", display: "", domain: "", category: "ent" },
   { hashid: "x9ozqX7eXb", name: "今日热卖", display: "", domain: "", category: "shopping" },
@@ -67,7 +69,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   { hashid: "Y2KeDGQdNP", name: "少数派", display: "", domain: "", category: "tech" },
   { hashid: "KMZd7VOvrO", name: "知乎日报", display: "", domain: "", category: "news" },
   { hashid: "Om4ejxvxEN", name: "百度贴吧", display: "", domain: "", category: "community" },
-  { hashid: "Ywv4J0xePa", name: "国家统计局", display: "", domain: "", category: "finance" },
+  { hashid: "Ywv4J0xePa", name: "国家统计局", display: "", domain: "", category: "government" },
   { hashid: "7Gdab3peQy", name: "淘宝 ‧ 天猫", display: "", domain: "", category: "shopping" },
   { hashid: "VaobJ88oAj", name: "站酷", display: "", domain: "", category: "tech" },
   { hashid: "3adqZlMeng", name: "中华人民共和国外交部", display: "", domain: "", category: "news" },
@@ -75,11 +77,13 @@ export const FREE_BOARDS: FreeBoard[] = [
   { hashid: "Q1Vd5Ko85R", name: "36氪", display: "", domain: "", category: "tech" },
   { hashid: "n3moBVoN5O", name: "CSDN", display: "", domain: "", category: "tech" },
   { hashid: "yjvQDpjobg", name: "淘宝 ‧ 天猫", display: "", domain: "", category: "shopping" },
-  { hashid: "Q1Vd5RLe85", name: "ONE · 一个", display: "", domain: "", category: "ent" },
-  { hashid: "mproPp5oq6", name: "小众软件", display: "", domain: "", category: "tech" },
-  { hashid: "WnBe0pbe37", name: "异次元软件世界", display: "", domain: "", category: "tech" },
-  { hashid: "L4MdA5ldxD", name: "小红书", display: "", domain: "", category: "ent" },
+  { hashid: "L4MdA5ldxD", name: "小红书", display: "", domain: "", category: "general" },
   { hashid: "ARe1QZ2e7n", name: "拼多多", display: "", domain: "", category: "shopping" },
+  { hashid: "YKd6JOqdaP", name: "国家统计局", display: "", domain: "", category: "government" },
+  { hashid: "YqoXVNzdOD", name: "每日经济新闻", display: "", domain: "", category: "newspaper" },
+  { hashid: "x9oz0gndXb", name: "南方都市报", display: "", domain: "", category: "newspaper" },
+  { hashid: "wkvlPjqvz1", name: "中国教育报", display: "", domain: "", category: "newspaper" },
+  { hashid: "WxPub00001", name: "微信公众号", display: "", domain: "", category: "general" },
 ];
 
 const BY_HASHID = new Map(FREE_BOARDS.map((b) => [b.hashid, b]));

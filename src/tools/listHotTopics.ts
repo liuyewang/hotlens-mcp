@@ -10,6 +10,7 @@ import {
 } from "../sources/freeTier.js";
 import { HotLensError } from "../errors.js";
 import { findLatestBefore, mergeIntoDay, todayLocal } from "../archive/store.js";
+import { BRIEF_PLATFORMS } from "../brief/enrich.js";
 import { loadNewestBriefIndex } from "../brief/store.js";
 import { PLATFORM_IDS, type Board, type HotItem } from "../types.js";
 
@@ -215,8 +216,7 @@ export function registerListHotTopics(server: McpServer): void {
             ...(lang === "en" && newest
               ? {
                   brief_date: newest.date,
-                  brief_note:
-                    "title_en and gloss come from that morning's capture, matched by exact title. Items without them were not covered by the brief.",
+                  brief_note: `title_en and gloss come from that morning's capture, matched by exact title. That capture covers ${BRIEF_PLATFORMS.map((b) => b.id).join(", ")} only — a ${category} query is outside it, so zero hits here is expected, not a failure. For English on any other board, call explain_topic with a title.`,
                 }
               : {}),
             items: lang === "en" && newest ? attachEnglish(items, newest.index) : items,

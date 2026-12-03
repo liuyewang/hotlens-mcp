@@ -85,7 +85,7 @@ export function registerListBoards(server: McpServer): void {
           note:
             category && matches.length === 0
               ? `No board has category "${category}". Categories here are the upstream provider names (news, tech, ent, epaper, organization, ...). If you meant a vertical such as government or newspaper, call list_hot_topics({category: "${category}"}).`
-              : "Pass a hashid (or its domain) to list_hot_topics as `board`. Each distinct board costs one paid aggregator call; the catalogue itself is free.",
+              : "Pass a hashid (or its domain) to list_hot_topics as `board`. Every board here is served from our own snapshot: no key, no quota, nothing billed to you.",
           ...(matches.length > shown.length
             ? { truncation_note: `Showing ${shown.length} of ${matches.length}. Narrow with category or query, or raise limit.` }
             : {}),

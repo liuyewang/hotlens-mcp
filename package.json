@@ -1,6 +1,6 @@
 {
   "name": "hotlens-mcp",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "mcpName": "io.github.liuyewang/hotlens-mcp",
   "description": "Free MCP server for China's trending topics — 34 boards across 9 verticals (Weibo, Douyin, Xiaohongshu, WeChat, Pinduoduo and more), in English, no API key and no quota.",
   "type": "module",
