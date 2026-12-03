@@ -46,3 +46,16 @@ ops/install.sh         # 写入（旧的备份成 .bak）
 ## 一条不能破的规矩
 
 `snapshot-watchlist.mjs` 返回的每个榜**必须带 `group`**。它曾经不带，worker 兜底成 `news`，重跑抓取会把所有榜静默挤进新闻分类——看起来正常，分类全错。现在脚本在 `pool()` 里显式透传 `group` / `groups`，不要删。
+
+## 凭证在哪
+
+**不在这个仓库里，也不该进来。**
+
+| 用途 | 文件 | 说明 |
+| --- | --- | --- |
+| Cloudflare 部署与 KV 读写 | `~/.hotlens/cf.env` | 变量名 `CF_TOKEN`，chmod 600 |
+| 上游 tophub 额度 | 项目根 `.env` | `tophub_data_key`，`.env` 已在 gitignore |
+| npm 发布 | `~/.npmrc` | 账号 `dahua666`（GitHub 是 `liuyewang`，别混） |
+| 上面这些的位置索引 | `~/.hotlens/CREDENTIALS.md` | 只写"在哪"不写值，所以也没入 git |
+
+发布想零凭据就走 `.github/workflows/publish.yml` 的 OIDC 路径（打 tag 即可），不要为了图省事把长期 token 塞进 GitHub Secrets。GitHub PAT 已经撤销过一次，`~/.hotlens/gh.env` 也随之删了。
