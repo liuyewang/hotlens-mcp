@@ -8,7 +8,7 @@ export const PLATFORM_IDS = [
   "hackernews",
 ] as const;
 
-// `toutiao` and `wechat` were here until 0.7.6. Both upstream boards went 404
+// `toutiao` and `wechat` were here until 0.8.0. Both upstream boards went 404
 // (measured 2026-12-03: x9ozB4KoXb and WnBe01o371), so the ids promised data
 // that no longer exists. WeChat readers should use `board: "WxPub00001"` (our
 // own scraper, fresher than the paid board ever was) or `category: "general"`.
