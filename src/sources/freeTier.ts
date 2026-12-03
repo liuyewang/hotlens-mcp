@@ -1,17 +1,24 @@
-/**
- * The free tier's board list, mirrored from `worker/src/index.ts`.
- *
- * Two copies exist because the Worker runs on Cloudflare and this package runs
- * on the user's machine, and neither can import from the other. They must be
- * edited together: `worker/src/index.ts` decides what `/v1/boards/:hashid`
- * actually serves, and this file decides what `category` expands to. A board
- * added here but not there answers 404; the error says so rather than lying.
- *
- * Kept deliberately short. Every board is paid for once per cache window on the
- * service's key, so this list is a budget, not a catalogue.
- */
+// GENERATED FROM registry/boards.json by scripts/sync-registry.mjs.
+// Do not edit by hand. Run npm run sync:registry after changing the registry.
+
+import { readSnapshotCache, writeSnapshotCache } from "./snapshotCache.js";
 
 export const HOTLENS_FREE_BASE = "https://api.hotlens.ai";
+
+export const FREE_CATEGORIES = ["news", "tech", "ent", "community", "shopping", "finance", "government", "newspaper", "general"] as const;
+export type FreeCategory = (typeof FREE_CATEGORIES)[number];
+
+export const CATEGORY_LABELS: Record<FreeCategory, string> = {
+  news: "News & media",
+  tech: "Tech & product",
+  ent: "Video & entertainment",
+  community: "Communities & forums",
+  shopping: "E-commerce bestsellers",
+  finance: "Finance & investing",
+  government: "Government & statistics",
+  newspaper: "Newspaper front pages",
+  general: "Broadly hot across topics",
+};
 
 export interface FreeBoard {
   hashid: string;
@@ -19,110 +26,458 @@ export interface FreeBoard {
   display: string;
   domain: string;
   category: FreeCategory;
+  groups: FreeCategory[];
+  directPlatform?: string;
+  freshAfterMinutes: number;
+  minItems: number;
 }
-
-export const FREE_CATEGORIES = [
-  "news",
-  "tech",
-  "ent",
-  "community",
-  "shopping",
-  "finance",
-  "government",
-  "newspaper",
-  "general",
-] as const;
-
-export type FreeCategory = (typeof FREE_CATEGORIES)[number];
-
-export const CATEGORY_LABELS: Record<FreeCategory, string> = {
-  news: "News and current affairs",
-  tech: "Technology",
-  ent: "Entertainment and video",
-  community: "Forums and communities",
-  shopping: "E-commerce and deals",
-  finance: "Finance and markets",
-  government: "Government and official data",
-  newspaper: "Newspapers",
-  general: "Everything else",
-};
 
 export const FREE_BOARDS: FreeBoard[] = [
-  // The account's watchlist: 35 boards, refreshed twice a day plus webhook
-  // pushes. This list used to be a hand-maintained 26-board allowlist; it
-  // drifted from the service twice, so it is generated from watchlist.json now.
-  { hashid: "74KvxwokxM", name: "哔哩哔哩", display: "", domain: "", category: "ent" },
-  { hashid: "mDOvnyBoEB", name: "豆瓣电影", display: "", domain: "", category: "ent" },
-  { hashid: "DpQvNABoNE", name: "抖音", display: "", domain: "", category: "ent" },
-  { hashid: "X12owXzvNV", name: "雪球", display: "", domain: "", category: "finance" },
-  { hashid: "rYqoXQ8vOD", name: "GitHub", display: "", domain: "", category: "tech" },
-  { hashid: "0MdKam4ow1", name: "第一财经", display: "", domain: "", category: "finance" },
-  { hashid: "QaqeEaVe9R", name: "掘金", display: "", domain: "", category: "tech" },
-  { hashid: "3QeLX0Ge7k", name: "创业邦", display: "", domain: "", category: "tech" },
-  { hashid: "4KvxEX0dkx", name: "微信读书", display: "", domain: "", category: "ent" },
-  { hashid: "x9ozqX7eXb", name: "今日热卖", display: "", domain: "", category: "shopping" },
-  { hashid: "Vaob1JqeAj", name: "东方财富网", display: "", domain: "", category: "finance" },
-  { hashid: "qndgNRZvLl", name: "36氪", display: "", domain: "", category: "tech" },
-  { hashid: "KqndgxeLl9", name: "微博", display: "", domain: "", category: "news" },
-  { hashid: "5VaobgvAj1", name: "虎嗅网", display: "", domain: "", category: "tech" },
-  { hashid: "mproPpoq6O", name: "知乎", display: "", domain: "", category: "community" },
-  { hashid: "Y2KeDGQdNP", name: "少数派", display: "", domain: "", category: "tech" },
-  { hashid: "KMZd7VOvrO", name: "知乎日报", display: "", domain: "", category: "news" },
-  { hashid: "Om4ejxvxEN", name: "百度贴吧", display: "", domain: "", category: "community" },
-  { hashid: "Ywv4J0xePa", name: "国家统计局", display: "", domain: "", category: "government" },
-  { hashid: "7Gdab3peQy", name: "淘宝 ‧ 天猫", display: "", domain: "", category: "shopping" },
-  { hashid: "VaobJ88oAj", name: "站酷", display: "", domain: "", category: "tech" },
-  { hashid: "3adqZlMeng", name: "中华人民共和国外交部", display: "", domain: "", category: "news" },
-  { hashid: "rx9ozj7oXb", name: "新浪财经新闻", display: "", domain: "", category: "finance" },
-  { hashid: "Q1Vd5Ko85R", name: "36氪", display: "", domain: "", category: "tech" },
-  { hashid: "n3moBVoN5O", name: "CSDN", display: "", domain: "", category: "tech" },
-  { hashid: "yjvQDpjobg", name: "淘宝 ‧ 天猫", display: "", domain: "", category: "shopping" },
-  { hashid: "L4MdA5ldxD", name: "小红书", display: "", domain: "", category: "general" },
-  { hashid: "ARe1QZ2e7n", name: "拼多多", display: "", domain: "", category: "shopping" },
-  { hashid: "YKd6JOqdaP", name: "国家统计局", display: "", domain: "", category: "government" },
-  { hashid: "YqoXVNzdOD", name: "每日经济新闻", display: "", domain: "", category: "newspaper" },
-  { hashid: "x9oz0gndXb", name: "南方都市报", display: "", domain: "", category: "newspaper" },
-  { hashid: "wkvlPjqvz1", name: "中国教育报", display: "", domain: "", category: "newspaper" },
-  { hashid: "WxPub00001", name: "微信公众号", display: "", domain: "", category: "general" },
+  {
+    "hashid": "KqndgxeLl9",
+    "name": "微博",
+    "display": "热搜榜",
+    "domain": "s.weibo.com",
+    "category": "news",
+    "groups": [
+      "news"
+    ],
+    "directPlatform": "weibo",
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "Jb0vmloB1G",
+    "name": "百度",
+    "display": "实时热点",
+    "domain": "baidu.com",
+    "category": "news",
+    "groups": [
+      "news"
+    ],
+    "directPlatform": "baidu",
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "mproPpoq6O",
+    "name": "知乎",
+    "display": "热榜",
+    "domain": "zhihu.com",
+    "category": "news",
+    "groups": [
+      "news"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "Q1Vd5Ko85R",
+    "name": "36氪",
+    "display": "24小时热榜",
+    "domain": "36kr.com",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "KMZd7VOvrO",
+    "name": "知乎日报",
+    "display": "Today",
+    "domain": "daily.zhihu.com",
+    "category": "news",
+    "groups": [
+      "news"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "DpQvNABoNE",
+    "name": "抖音",
+    "display": "总榜",
+    "domain": "douyin.com",
+    "category": "ent",
+    "groups": [
+      "ent"
+    ],
+    "directPlatform": "douyin",
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "Y2KeDGQdNP",
+    "name": "少数派",
+    "display": "热门文章",
+    "domain": "sspai.com",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "mDOvnyBoEB",
+    "name": "豆瓣电影",
+    "display": "豆瓣新片榜",
+    "domain": "movie.douban.com",
+    "category": "ent",
+    "groups": [
+      "ent"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "5VaobgvAj1",
+    "name": "虎嗅网",
+    "display": "热文",
+    "domain": "huxiu.com",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "Om4ejxvxEN",
+    "name": "百度贴吧",
+    "display": "热议榜",
+    "domain": "tieba.baidu.com",
+    "category": "community",
+    "groups": [
+      "community"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "4KvxEX0dkx",
+    "name": "微信读书",
+    "display": "总榜",
+    "domain": "weread.qq.com",
+    "category": "ent",
+    "groups": [
+      "ent"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "yjvQDpjobg",
+    "name": "淘宝 ‧ 天猫",
+    "display": "热销总榜",
+    "domain": "taobao.com",
+    "category": "shopping",
+    "groups": [
+      "shopping"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "7Gdab3peQy",
+    "name": "淘宝 ‧ 天猫",
+    "display": "每日爆款清单",
+    "domain": "taobao.com",
+    "category": "shopping",
+    "groups": [
+      "shopping"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "L4MdA5ldxD",
+    "name": "小红书",
+    "display": "热榜",
+    "domain": "xiaohongshu.com",
+    "category": "general",
+    "groups": [
+      "general",
+      "ent"
+    ],
+    "freshAfterMinutes": 540,
+    "minItems": 5
+  },
+  {
+    "hashid": "ARe1QZ2e7n",
+    "name": "拼多多",
+    "display": "实时热销",
+    "domain": "yangkeduo.com",
+    "category": "shopping",
+    "groups": [
+      "shopping"
+    ],
+    "freshAfterMinutes": 540,
+    "minItems": 5
+  },
+  {
+    "hashid": "x9ozqX7eXb",
+    "name": "今日热卖",
+    "display": "全网线报聚合",
+    "domain": "remai.today",
+    "category": "shopping",
+    "groups": [
+      "shopping"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "0MdKam4ow1",
+    "name": "第一财经",
+    "display": "新闻排行周榜",
+    "domain": "yicai.com",
+    "category": "finance",
+    "groups": [
+      "finance"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "X12owXzvNV",
+    "name": "雪球",
+    "display": "今日话题",
+    "domain": "xueqiu.com",
+    "category": "finance",
+    "groups": [
+      "finance"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "YKd6JOqdaP",
+    "name": "国家统计局",
+    "display": "最新数据发布",
+    "domain": "stats.gov.cn",
+    "category": "government",
+    "groups": [
+      "government"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "rYqoXQ8vOD",
+    "name": "GitHub",
+    "display": "Trending Today",
+    "domain": "github.com",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "rx9ozj7oXb",
+    "name": "新浪财经新闻",
+    "display": "点击量排行",
+    "domain": "sina.com.cn",
+    "category": "finance",
+    "groups": [
+      "finance"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "n3moBVoN5O",
+    "name": "CSDN",
+    "display": "今日头条热点",
+    "domain": "csdn.net",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "Ywv4J0xePa",
+    "name": "国家统计局",
+    "display": "数据解读",
+    "domain": "stats.gov.cn",
+    "category": "government",
+    "groups": [
+      "government"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "QaqeEaVe9R",
+    "name": "掘金",
+    "display": "全站本周最热",
+    "domain": "juejin.cn",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "directPlatform": "juejin",
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "3adqZlMeng",
+    "name": "中华人民共和国外交部",
+    "display": "发言人表态",
+    "domain": "fmprc.gov.cn",
+    "category": "news",
+    "groups": [
+      "news"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "VaobJ88oAj",
+    "name": "站酷",
+    "display": "作品总榜",
+    "domain": "zcool.com.cn",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "3QeLX0Ge7k",
+    "name": "创业邦",
+    "display": "72小时热文榜",
+    "domain": "cyzone.cn",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "qndgNRZvLl",
+    "name": "36氪",
+    "display": "收藏榜",
+    "domain": "36kr.com",
+    "category": "tech",
+    "groups": [
+      "tech"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "YqoXVNzdOD",
+    "name": "每日经济新闻",
+    "display": "电子报",
+    "domain": "nbd.com.cn",
+    "category": "newspaper",
+    "groups": [
+      "newspaper"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "x9oz0gndXb",
+    "name": "南方都市报",
+    "display": "电子报",
+    "domain": "epaper.oeeee.com",
+    "category": "newspaper",
+    "groups": [
+      "newspaper"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "wkvlPjqvz1",
+    "name": "中国教育报",
+    "display": "电子报",
+    "domain": "paper.jyb.cn",
+    "category": "newspaper",
+    "groups": [
+      "newspaper"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "Vaob1JqeAj",
+    "name": "东方财富网",
+    "display": "策略报告",
+    "domain": "data.eastmoney.com",
+    "category": "finance",
+    "groups": [
+      "finance"
+    ],
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "74KvxwokxM",
+    "name": "哔哩哔哩",
+    "display": "全站日榜",
+    "domain": "bilibili.com",
+    "category": "ent",
+    "groups": [
+      "ent"
+    ],
+    "directPlatform": "bilibili",
+    "freshAfterMinutes": 1560,
+    "minItems": 1
+  },
+  {
+    "hashid": "WxPub00001",
+    "name": "微信公众号",
+    "display": "最新",
+    "domain": "mp.weixin.qq.com",
+    "category": "general",
+    "groups": [
+      "general",
+      "ent",
+      "news",
+      "tech"
+    ],
+    "freshAfterMinutes": 540,
+    "minItems": 5
+  }
 ];
 
-const BY_HASHID = new Map(FREE_BOARDS.map((b) => [b.hashid, b]));
-
-export function freeBoardByHashid(hashid: string): FreeBoard | undefined {
-  return BY_HASHID.get(hashid);
+export function boardsInCategory(category: FreeCategory, limit = 3): FreeBoard[] {
+  return FREE_BOARDS.filter((board) => board.groups.includes(category)).slice(0, limit);
 }
 
-/**
- * Boards to read when a caller names a vertical rather than a board.
- *
- * Capped at three per category. Asking for all of a category's boards at once
- * multiplies the payload without adding a different story: 36kr, IT之家 and
- * 少数派 overlap heavily on any given day.
- */
-export function boardsInCategory(category: FreeCategory, max = 3): FreeBoard[] {
-  return FREE_BOARDS.filter((b) => b.category === category).slice(0, max);
+export function populatedCategories(): string[] {
+  return FREE_CATEGORIES.filter((category) => FREE_BOARDS.some((board) => board.groups.includes(category)));
 }
 
-/** Categories that actually have boards, for building the enum. */
-export function populatedCategories(): FreeCategory[] {
-  return FREE_CATEGORIES.filter((c) => FREE_BOARDS.some((b) => b.category === c));
+export interface SnapshotItem {
+  rank: number;
+  title: string;
+  url: string;
+  extra?: string;
+  description?: string;
+  thumbnail?: string;
 }
 
-/** One board as it appears inside a published snapshot. */
-export interface SnapshotBoard {
-  hashid: string;
-  name: string;
-  display: string;
-  domain: string;
-  items: Array<{
-    rank: number;
-    title: string;
-    url: string;
-    extra?: string;
-    description?: string;
-    thumbnail?: string;
-  }>;
+export interface SnapshotBoard extends FreeBoard {
+  items: SnapshotItem[];
   error?: string;
+  source_fetched_at?: string | null;
+  last_success_at?: string;
+  last_attempt_at?: string;
+  degraded?: boolean;
+  stale?: boolean;
+  last_error?: string;
 }
 
 export interface CategorySnapshot {
@@ -130,29 +485,35 @@ export interface CategorySnapshot {
   generated_at: string;
   attempted: number;
   ok: number;
+  stale?: boolean;
+  degraded?: boolean;
+  source?: "network" | "disk";
+  warning?: string;
   boards: SnapshotBoard[];
 }
 
-/**
- * The whole vertical, in one request.
- *
- * The service publishes a snapshot twice a day; this reads it. One request
- * beats three concurrent board reads both in latency and in the number of
- * boards we can offer -- a caller asking for `news` used to be capped at the
- * three curated boards because each one was a separate upstream call, and now
- * every board in the vertical is already in the same payload.
- */
-export async function fetchCategorySnapshot(category: FreeCategory): Promise<CategorySnapshot> {
-  const res = await fetch(`${HOTLENS_FREE_BASE}/v1/snapshot/${category}`, {
-    signal: AbortSignal.timeout(25_000),
-  });
-  const body = (await res.json()) as
-    | { data: CategorySnapshot }
-    | { error?: boolean; status?: number; msg?: string };
-
-  if (!res.ok || "error" in body) {
-    const msg = "error" in body ? (body.msg ?? `HTTP ${res.status}`) : `HTTP ${res.status}`;
-    throw new Error(`snapshot for ${category} unavailable: ${msg}`);
+export async function fetchCategorySnapshot(category: string, timeoutMs = 12000): Promise<CategorySnapshot> {
+  try {
+    const res = await fetch(`${HOTLENS_FREE_BASE}/v1/snapshot/${category}`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) throw new Error(`free snapshot returned HTTP ${res.status}`);
+    const body = (await res.json()) as { data?: CategorySnapshot };
+    if (!body.data?.boards || body.data.category !== category) throw new Error("free snapshot returned an unexpected shape");
+    writeSnapshotCache(category, body.data);
+    return { ...body.data, source: "network" };
+  } catch (error) {
+    const cached = readSnapshotCache<CategorySnapshot>(category);
+    if (cached) {
+      const detail = error instanceof Error ? error.message : String(error);
+      return {
+        ...cached,
+        source: "disk",
+        stale: true,
+        warning: `Live snapshot failed (${detail}); serving the last successful local copy from ${cached.generated_at}.`,
+      };
+    }
+    throw error;
   }
-  return (body as { data: CategorySnapshot }).data;
 }

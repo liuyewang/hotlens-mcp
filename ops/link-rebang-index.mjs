@@ -3,6 +3,10 @@
 // 也可以手动跑：CF_TOKEN=... node ~/.hotlens/link-rebang-index.mjs
 const NS = "21ecc4bba8ce4154af601fa04a694239";
 const ACCT = "a334f876508f607b0fd8e3c5ae66d5ac";
+if (process.env.HOTLENS_ALLOW_LEGACY_KV !== "1") {
+  console.error("link-rebang-index 仅用于旧 KV 迁移；正常发布请走 R2 ingest。确认迁移时显式设置 HOTLENS_ALLOW_LEGACY_KV=1。");
+  process.exit(2);
+}
 const TOKEN = process.env.CF_TOKEN;
 const base = `https://api.cloudflare.com/client/v4/accounts/${ACCT}/storage/kv/namespaces/${NS}/values`;
 const H = { Authorization: `Bearer ${TOKEN}` };

@@ -1,238 +1,346 @@
 {
-  "updated_at": "2026-12-03T02:55:58Z",
-  "note": "用户精选 33 榜（webhook 订阅 + rebang 自建）。抓取只抓这里；index 只映射这里；group 是垂类标签，供 /v1/snapshot/:category 使用。",
-  "count": 33,
+  "_comment": "GENERATED FROM registry/boards.json. Tophub-owned boards only; rebang boards are collected separately.",
   "boards": [
-    {
-      "hashid": "74KvxwokxM",
-      "name": "哔哩哔哩",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "ent"
-    },
-    {
-      "hashid": "mDOvnyBoEB",
-      "name": "豆瓣电影",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "ent"
-    },
-    {
-      "hashid": "DpQvNABoNE",
-      "name": "抖音",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "ent"
-    },
-    {
-      "hashid": "X12owXzvNV",
-      "name": "雪球",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "finance"
-    },
-    {
-      "hashid": "rYqoXQ8vOD",
-      "name": "GitHub",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "tech"
-    },
-    {
-      "hashid": "0MdKam4ow1",
-      "name": "第一财经",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "finance"
-    },
-    {
-      "hashid": "QaqeEaVe9R",
-      "name": "掘金",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "tech"
-    },
-    {
-      "hashid": "3QeLX0Ge7k",
-      "name": "创业邦",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "tech"
-    },
-    {
-      "hashid": "4KvxEX0dkx",
-      "name": "微信读书",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "ent"
-    },
-    {
-      "hashid": "x9ozqX7eXb",
-      "name": "今日热卖",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "shopping"
-    },
-    {
-      "hashid": "Vaob1JqeAj",
-      "name": "东方财富网",
-      "origin": "webhook",
-      "hits_today": 4,
-      "group": "finance"
-    },
-    {
-      "hashid": "qndgNRZvLl",
-      "name": "36氪",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "tech"
-    },
     {
       "hashid": "KqndgxeLl9",
       "name": "微博",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "news"
-    },
-    {
-      "hashid": "5VaobgvAj1",
-      "name": "虎嗅网",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "tech"
-    },
-    {
-      "hashid": "mproPpoq6O",
-      "name": "知乎",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "community"
-    },
-    {
-      "hashid": "Y2KeDGQdNP",
-      "name": "少数派",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "tech"
-    },
-    {
-      "hashid": "KMZd7VOvrO",
-      "name": "知乎日报",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "news"
-    },
-    {
-      "hashid": "Om4ejxvxEN",
-      "name": "百度贴吧",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "community"
-    },
-    {
-      "hashid": "Ywv4J0xePa",
-      "name": "国家统计局",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "government"
-    },
-    {
-      "hashid": "7Gdab3peQy",
-      "name": "淘宝 ‧ 天猫",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "shopping"
-    },
-    {
-      "hashid": "VaobJ88oAj",
-      "name": "站酷",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "tech"
-    },
-    {
-      "hashid": "3adqZlMeng",
-      "name": "中华人民共和国外交部",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "news"
-    },
-    {
-      "hashid": "rx9ozj7oXb",
-      "name": "新浪财经新闻",
-      "origin": "webhook",
-      "hits_today": 3,
-      "group": "finance"
-    },
-    {
-      "hashid": "Q1Vd5Ko85R",
-      "name": "36氪",
-      "origin": "webhook",
-      "hits_today": 2,
-      "group": "tech"
-    },
-    {
-      "hashid": "n3moBVoN5O",
-      "name": "CSDN",
-      "origin": "webhook",
-      "hits_today": 2,
-      "group": "tech"
-    },
-    {
-      "hashid": "yjvQDpjobg",
-      "name": "淘宝 ‧ 天猫",
-      "origin": "webhook",
-      "hits_today": 1,
-      "group": "shopping"
-    },
-    {
-      "hashid": "L4MdA5ldxD",
-      "name": "小红书",
-      "origin": "rebang",
-      "hits_today": 0,
-      "group": "ent"
-    },
-    {
-      "hashid": "ARe1QZ2e7n",
-      "name": "拼多多",
-      "origin": "rebang",
-      "hits_today": 0,
-      "group": "shopping"
+      "display": "热搜榜",
+      "domain": "s.weibo.com",
+      "group": "news",
+      "groups": [
+        "news"
+      ],
+      "origin": "tophub"
     },
     {
       "hashid": "Jb0vmloB1G",
       "name": "百度",
-      "origin": "webhook",
-      "hits_today": 0,
-      "group": "news"
+      "display": "实时热点",
+      "domain": "baidu.com",
+      "group": "news",
+      "groups": [
+        "news"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "mproPpoq6O",
+      "name": "知乎",
+      "display": "热榜",
+      "domain": "zhihu.com",
+      "group": "news",
+      "groups": [
+        "news"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "Q1Vd5Ko85R",
+      "name": "36氪",
+      "display": "24小时热榜",
+      "domain": "36kr.com",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "KMZd7VOvrO",
+      "name": "知乎日报",
+      "display": "Today",
+      "domain": "daily.zhihu.com",
+      "group": "news",
+      "groups": [
+        "news"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "DpQvNABoNE",
+      "name": "抖音",
+      "display": "总榜",
+      "domain": "douyin.com",
+      "group": "ent",
+      "groups": [
+        "ent"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "Y2KeDGQdNP",
+      "name": "少数派",
+      "display": "热门文章",
+      "domain": "sspai.com",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "mDOvnyBoEB",
+      "name": "豆瓣电影",
+      "display": "豆瓣新片榜",
+      "domain": "movie.douban.com",
+      "group": "ent",
+      "groups": [
+        "ent"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "5VaobgvAj1",
+      "name": "虎嗅网",
+      "display": "热文",
+      "domain": "huxiu.com",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "Om4ejxvxEN",
+      "name": "百度贴吧",
+      "display": "热议榜",
+      "domain": "tieba.baidu.com",
+      "group": "community",
+      "groups": [
+        "community"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "4KvxEX0dkx",
+      "name": "微信读书",
+      "display": "总榜",
+      "domain": "weread.qq.com",
+      "group": "ent",
+      "groups": [
+        "ent"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "yjvQDpjobg",
+      "name": "淘宝 ‧ 天猫",
+      "display": "热销总榜",
+      "domain": "taobao.com",
+      "group": "shopping",
+      "groups": [
+        "shopping"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "7Gdab3peQy",
+      "name": "淘宝 ‧ 天猫",
+      "display": "每日爆款清单",
+      "domain": "taobao.com",
+      "group": "shopping",
+      "groups": [
+        "shopping"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "x9ozqX7eXb",
+      "name": "今日热卖",
+      "display": "全网线报聚合",
+      "domain": "remai.today",
+      "group": "shopping",
+      "groups": [
+        "shopping"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "0MdKam4ow1",
+      "name": "第一财经",
+      "display": "新闻排行周榜",
+      "domain": "yicai.com",
+      "group": "finance",
+      "groups": [
+        "finance"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "X12owXzvNV",
+      "name": "雪球",
+      "display": "今日话题",
+      "domain": "xueqiu.com",
+      "group": "finance",
+      "groups": [
+        "finance"
+      ],
+      "origin": "tophub"
     },
     {
       "hashid": "YKd6JOqdaP",
       "name": "国家统计局",
-      "origin": "webhook",
-      "hits_today": 0,
-      "group": "government"
+      "display": "最新数据发布",
+      "domain": "stats.gov.cn",
+      "group": "government",
+      "groups": [
+        "government"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "rYqoXQ8vOD",
+      "name": "GitHub",
+      "display": "Trending Today",
+      "domain": "github.com",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "rx9ozj7oXb",
+      "name": "新浪财经新闻",
+      "display": "点击量排行",
+      "domain": "sina.com.cn",
+      "group": "finance",
+      "groups": [
+        "finance"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "n3moBVoN5O",
+      "name": "CSDN",
+      "display": "今日头条热点",
+      "domain": "csdn.net",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "Ywv4J0xePa",
+      "name": "国家统计局",
+      "display": "数据解读",
+      "domain": "stats.gov.cn",
+      "group": "government",
+      "groups": [
+        "government"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "QaqeEaVe9R",
+      "name": "掘金",
+      "display": "全站本周最热",
+      "domain": "juejin.cn",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "3adqZlMeng",
+      "name": "中华人民共和国外交部",
+      "display": "发言人表态",
+      "domain": "fmprc.gov.cn",
+      "group": "news",
+      "groups": [
+        "news"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "VaobJ88oAj",
+      "name": "站酷",
+      "display": "作品总榜",
+      "domain": "zcool.com.cn",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "3QeLX0Ge7k",
+      "name": "创业邦",
+      "display": "72小时热文榜",
+      "domain": "cyzone.cn",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "qndgNRZvLl",
+      "name": "36氪",
+      "display": "收藏榜",
+      "domain": "36kr.com",
+      "group": "tech",
+      "groups": [
+        "tech"
+      ],
+      "origin": "tophub"
     },
     {
       "hashid": "YqoXVNzdOD",
       "name": "每日经济新闻",
-      "origin": "webhook",
-      "hits_today": 0,
-      "group": "newspaper"
+      "display": "电子报",
+      "domain": "nbd.com.cn",
+      "group": "newspaper",
+      "groups": [
+        "newspaper"
+      ],
+      "origin": "tophub"
     },
     {
       "hashid": "x9oz0gndXb",
       "name": "南方都市报",
-      "origin": "webhook",
-      "hits_today": 0,
-      "group": "newspaper"
+      "display": "电子报",
+      "domain": "epaper.oeeee.com",
+      "group": "newspaper",
+      "groups": [
+        "newspaper"
+      ],
+      "origin": "tophub"
     },
     {
       "hashid": "wkvlPjqvz1",
       "name": "中国教育报",
-      "origin": "webhook",
-      "hits_today": 0,
-      "group": "newspaper"
+      "display": "电子报",
+      "domain": "paper.jyb.cn",
+      "group": "newspaper",
+      "groups": [
+        "newspaper"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "Vaob1JqeAj",
+      "name": "东方财富网",
+      "display": "策略报告",
+      "domain": "data.eastmoney.com",
+      "group": "finance",
+      "groups": [
+        "finance"
+      ],
+      "origin": "tophub"
+    },
+    {
+      "hashid": "74KvxwokxM",
+      "name": "哔哩哔哩",
+      "display": "全站日榜",
+      "domain": "bilibili.com",
+      "group": "ent",
+      "groups": [
+        "ent"
+      ],
+      "origin": "tophub"
     }
   ]
 }

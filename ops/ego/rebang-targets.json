@@ -1,0 +1,54 @@
+[
+  {
+    "key": "xiaohongshu",
+    "hashid": "L4MdA5ldxD",
+    "name": "小红书",
+    "display": "热榜",
+    "domain": "xiaohongshu.com",
+    "group": "general",
+    "groups": [
+      "general",
+      "ent"
+    ],
+    "url": "https://rebang.today/ent?tab=xiaohongshu",
+    "waitFor": "article, table tr",
+    "heading": "小红书 阅读榜",
+    "kind": "hot",
+    "minItems": 5
+  },
+  {
+    "key": "pdd",
+    "hashid": "ARe1QZ2e7n",
+    "name": "拼多多",
+    "display": "实时热销",
+    "domain": "yangkeduo.com",
+    "group": "shopping",
+    "groups": [
+      "shopping"
+    ],
+    "url": "https://rebang.today/shopping?tab=pdd",
+    "waitFor": "article, table tr",
+    "heading": "拼多多 实时热销",
+    "kind": "price",
+    "minItems": 5
+  },
+  {
+    "key": "wechat",
+    "hashid": "WxPub00001",
+    "name": "微信公众号",
+    "display": "最新",
+    "domain": "mp.weixin.qq.com",
+    "group": "general",
+    "groups": [
+      "general",
+      "ent",
+      "news",
+      "tech"
+    ],
+    "url": "https://rebang.today/?tab=wechat",
+    "waitFor": "article, table tr",
+    "heading": "公众号 热门",
+    "kind": "wechat",
+    "minItems": 5
+  }
+]

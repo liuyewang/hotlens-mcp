@@ -15,7 +15,7 @@ RUNTIME="${HOTLENS_HOME:-$HOME/.hotlens}"
 DRY=0
 [ "${1:-}" = "--dry" ] && DRY=1
 
-mkdir -p "$RUNTIME/ego"
+mkdir -p "$RUNTIME/ego" "$RUNTIME/lib"
 echo "源:  $OPS_DIR"
 echo "目标: $RUNTIME"
 echo ""
@@ -51,6 +51,9 @@ for f in rebang-daily.sh watchlist-daily.sh webhook-daily.sh; do
   [ "$DRY" -eq 0 ] && chmod +x "$RUNTIME/$f"
 done
 sync_one "ego/fetch-rebang.js"
+sync_one "ego/rebang-targets.json"
+sync_one "lib/snapshot-contract.mjs"
+sync_one "lib/publish-snapshot.mjs"
 
 echo ""
 if [ "$DRY" -eq 0 ]; then

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { loadDotEnv } from "../env.js";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
-import { makeItem } from "../sources/types.js";
 import { archiveStats, saveDay, todayLocal } from "./store.js";
+import { parseServiceBoard, type ServiceBoardResponse } from "./fromService.js";
 import { BRIEF_PLATFORMS, briefBoard } from "../brief/enrich.js";
 import { loadBriefs, saveBriefs } from "../brief/store.js";
 import { loadConfig } from "../config.js";
@@ -39,31 +39,10 @@ async function fetchFromService(limit: number): Promise<{ items: HotItem[]; fail
       const res = await fetch(`${base}/v1/boards/${hashid}?limit=${limit}`, {
         signal: AbortSignal.timeout(20_000),
       });
-      const payload = (await res.json()) as {
-        error?: boolean;
-        data?: { items?: Array<Record<string, unknown>> };
-        msg?: string;
-      };
-      const raw = payload.data?.items;
-      if (payload.error || !raw?.length) {
-        failed.push(id);
-        console.error(`[hotlens archive] ${id}: ${payload.msg ?? "no items"}`);
-        continue;
-      }
-      for (const it of raw) {
-        items.push(
-          makeItem(
-            id,
-            Number(it.rank) || items.length + 1,
-            String(it.title ?? ""),
-            String(it.url ?? ""),
-            typeof it.extra === "string" ? it.extra : undefined,
-            typeof it.description === "string" ? it.description : undefined,
-            typeof it.thumbnail === "string" ? it.thumbnail : undefined,
-          ),
-        );
-      }
-      console.log(`[hotlens archive] ${id}: ${raw.length} items from the service`);
+      const payload = (await res.json()) as ServiceBoardResponse;
+      const boardItems = parseServiceBoard(id, payload);
+      items.push(...boardItems);
+      console.log(`[hotlens archive] ${id}: ${boardItems.length} items from the service`);
     } catch (err) {
       failed.push(id);
       console.error(`[hotlens archive] ${id}: ${err instanceof Error ? err.message : String(err)}`);

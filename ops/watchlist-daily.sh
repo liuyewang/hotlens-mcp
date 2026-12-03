@@ -23,12 +23,18 @@ fi
 # "Operation not permitted"，token 静默变空串，下游就是 401。所以定时任务
 # 优先读 ~/.hotlens/cf.env（chmod 600 的副本）；那份不存在时才回退到项目 .env。
 if [ -r "$HOME/.hotlens/cf.env" ]; then
+  set -a
   . "$HOME/.hotlens/cf.env"
+  set +a
 else
   export CF_TOKEN=$(sed -n 's/^CLOUDFLARE_API_TOKEN=//p' "$ENVF" | head -1 | tr -d '"' | tr -d '\r\n')
 fi
-export TOPHUB_KEY=$(grep -m1 'tophub_data_key' "$ENVF" | sed 's/.*=//' | tr -d '"' | xargs)
+if [ -z "${TOPHUB_KEY:-}" ]; then
+  export TOPHUB_KEY=$(grep -m1 'tophub_data_key' "$ENVF" | sed 's/.*=//' | tr -d '"' | xargs)
+fi
 
 echo "=== $(date '+%F %T') 纽约 09:00 快照开始 ===" >> "$LOG"
 node ~/.hotlens/snapshot-watchlist.mjs >> "$LOG" 2>&1
-echo "exit=$?" >> "$LOG"
+code=$?
+echo "exit=$code" >> "$LOG"
+exit "$code"

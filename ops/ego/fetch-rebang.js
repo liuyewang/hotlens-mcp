@@ -1,10 +1,9 @@
 // rebang.today 三个自建榜统一抓取器（ego-browser 版）
 //
-// 为什么全走浏览器：三个榜的技术栈不一样，但浏览器对它们都成立——
-//   小红书、拼多多 是 SSR，curl 本来能解析；微信公众号 是纯客户端渲染，
-//   curl 只能拿到骨架屏（data-testid="latest-list-loading-row"）。
-//   既然公众号必须开浏览器，就把另外两个也并进来：一套提取逻辑、
-//   一处改版跟着改，比维护「curl 抓两个 + 浏览器抓一个」两套路径省事。
+// 为什么全走浏览器：rebang.today 会在卡片榜和“信息汇总表.xlsx”看板之间切换。
+// 同一 URL 不能假定只有一种 DOM：优先按完整表头读取表格目标列；没有目标
+// 表格时回退到 article 卡片。拼多多必须匹配“实时热销”全名，避免误读
+// “今日热销”。表格未提供的热度、价格、账号信息留空，卡片有则保留。
 //
 // 一次 task space 里 goto 三次，只付一次浏览器启动成本（约 3 秒），
 // 三个页面合计约 25-35 秒。
@@ -15,46 +14,9 @@
 const HOME = process.env.HOTLENS_HOME ?? `${(await import("node:os")).homedir()}/.hotlens`;
 const OUT = `${HOME}/rebang/rebang-latest.json`;
 
-const TARGETS = [
-  {
-    key: "xiaohongshu",
-    hashid: "L4MdA5ldxD",
-    name: "小红书",
-    display: "热榜",
-    domain: "xiaohongshu.com",
-    group: "ent",
-    groups: ["ent", "general"],
-    url: "https://rebang.today/ent?tab=xiaohongshu",
-    waitFor: 'article a[data-item-primary-link]',
-    kind: "hot",
-  },
-  {
-    key: "pdd",
-    hashid: "ARe1QZ2e7n",
-    name: "拼多多",
-    display: "实时热销",
-    domain: "yangkeduo.com",
-    group: "shopping",
-    groups: ["shopping"],
-    url: "https://rebang.today/shopping?tab=pdd",
-    waitFor: 'article a[data-item-primary-link]',
-    kind: "price",
-  },
-  {
-    key: "wechat",
-    hashid: "WxPub00001",
-    name: "微信公众号",
-    display: "最新",
-    domain: "mp.weixin.qq.com",
-    group: "ent",
-    // 主分类 ent（用户口径），但实测前 20 条里科技/财经/时评占六成，
-    // 所以把 general/news/tech 一并标上：查 category=tech 时不该漏掉它。
-    groups: ["ent", "general", "news", "tech"],
-    url: "https://rebang.today/?tab=wechat",
-    waitFor: 'article a[href*="mp.weixin.qq.com"]',
-    kind: "wechat",
-  },
-];
+const { readFileSync } = await import("node:fs");
+const TARGETS = JSON.parse(readFileSync(`${HOME}/ego/rebang-targets.json`, "utf8"));
+const attemptedAt = new Date().toISOString();
 
 /** 小红书：卡片文本形如 "1 00:29 标题 11-28 1405万 19.6万 1115 2.3万"。 */
 function hotExtra(text) {
@@ -78,10 +40,42 @@ for (const t of TARGETS) {
   try {
     await page.goto(t.url, { timeout: 45000 });
     await page.waitForSelector(t.waitFor, { timeout: 40000 });
+    await page.waitForFunction((target) => {
+      const cardSelector = target.kind === "wechat"
+        ? 'article a[href*="mp.weixin.qq.com"]'
+        : "article a[data-item-primary-link]";
+      if (document.querySelectorAll(cardSelector).length >= 5) return true;
+      const norm = (value) => (value || "").replace(/\s+/g, " ").trim();
+      const rows = [...document.querySelectorAll("table tr")];
+      if (rows.length < 3) return false;
+      const headers = [...rows[1].querySelectorAll("td,th")];
+      const index = headers.findIndex((cell) => norm(cell.innerText) === target.heading);
+      if (index < 0) return false;
+      return rows.slice(2).filter((row) => row.querySelectorAll("td,th")[index]?.querySelector('a[data-item-hover-link][href]')).length >= 5;
+    }, { heading: t.heading, kind: t.kind }, { timeout: 40000 });
 
-    const raw = await page.evaluate((kind) => {
+    const raw = await page.evaluate((target) => {
+      const norm = (value) => (value || "").replace(/\s+/g, " ").trim();
+      const rows = [...document.querySelectorAll("table tr")];
+      const headers = [...(rows[1]?.querySelectorAll("td,th") || [])];
+      const index = headers.findIndex((cell) => norm(cell.innerText) === target.heading);
+      const tableItems = index < 0 ? [] : rows.slice(2).flatMap((row) => {
+        const cell = row.querySelectorAll("td,th")[index];
+        const link = cell?.querySelector('a[data-item-hover-link][href]');
+        if (!link) return [];
+        return [{
+          title: norm(link.getAttribute("title") || link.textContent),
+          url: link.href,
+          account: "",
+          time: "",
+          desc: "",
+          text: norm(cell.innerText),
+        }];
+      });
+      if (tableItems.length >= 5) return tableItems;
+
       const arts = [...document.querySelectorAll("article")];
-      if (kind === "wechat") {
+      if (target.kind === "wechat") {
         return arts
           .filter((a) => a.querySelector('a[href*="mp.weixin.qq.com"]'))
           .map((a) => {
@@ -91,7 +85,7 @@ for (const t of TARGETS) {
             const accEl = a.querySelector("span.min-w-0.truncate");
             const timeEl = a.querySelector("span.shrink-0.font-medium");
             return {
-              title: titleEl ? titleEl.textContent.trim() : link.textContent.trim(),
+              title: norm(titleEl ? (titleEl.getAttribute("title") || titleEl.textContent) : link.textContent),
               url: link.href,
               account: accEl ? accEl.textContent.trim() : "",
               time: timeEl ? timeEl.textContent.trim() : "",
@@ -114,12 +108,10 @@ for (const t of TARGETS) {
             account: "",
             time: "",
             desc: "",
-            // innerText 而不是 textContent：后者会把「11-28」和「1405万」粘成
-            // 「11-281405万」，日期与热度之间的空格丢了，正则就断了。
             text: a.innerText.replace(/\s+/g, " ").trim(),
           };
         });
-    }, t.kind);
+    }, { heading: t.heading, kind: t.kind });
 
     const items = raw
       .filter((r) => r.url && r.url.startsWith("http"))
@@ -137,8 +129,8 @@ for (const t of TARGETS) {
         return { rank: i + 1, title: r.title, url: r.url, extra, description };
       });
 
-    if (items.length < 5) throw new Error(`只解析到 ${items.length} 条，疑似页面结构变化`);
-    boards.push({ hashid: t.hashid, name: t.name, display: t.display, domain: t.domain, group: t.group, groups: t.groups ?? [t.group], items });
+    if (items.length < (t.minItems ?? 5)) throw new Error(`只解析到 ${items.length} 条，疑似页面结构变化`);
+    boards.push({ hashid: t.hashid, name: t.name, display: t.display, domain: t.domain, group: t.group, groups: t.groups ?? [t.group], source_fetched_at: new Date().toISOString(), items });
     console.log(`[rebang] ${t.name}: ${items.length} 条 · 首条「${items[0].title.slice(0, 24)}」· ${items[0].extra || "无标签"}`);
   } catch (e) {
     boards.push({
@@ -157,7 +149,7 @@ for (const t of TARGETS) {
 
 const fs = await import("node:fs/promises");
 await fs.mkdir(`${HOME}/rebang`, { recursive: true });
-await fs.writeFile(OUT, JSON.stringify({ fetched_at: new Date().toISOString(), boards }, null, 1));
+await fs.writeFile(OUT, JSON.stringify({ attempted_at: attemptedAt, fetched_at: new Date().toISOString(), boards }, null, 1));
 console.log(`[rebang] 已写 ${OUT}`);
 
 await task.finish({ keep: [] });

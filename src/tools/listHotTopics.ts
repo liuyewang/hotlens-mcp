@@ -5,14 +5,13 @@ import { availablePlatforms, fetchBoard, fetchFromPlatforms } from "../sources/r
 import {
   FREE_CATEGORIES,
   CATEGORY_LABELS,
-  boardsInCategory,
   fetchCategorySnapshot,
 } from "../sources/freeTier.js";
 import { HotLensError } from "../errors.js";
 import { findLatestBefore, mergeIntoDay, todayLocal } from "../archive/store.js";
 import { BRIEF_PLATFORMS } from "../brief/enrich.js";
 import { loadNewestBriefIndex } from "../brief/store.js";
-import { PLATFORM_IDS, type Board, type HotItem } from "../types.js";
+import { PLATFORM_IDS, type HotItem } from "../types.js";
 
 type EnIndex = Map<string, Map<string, { title_en: string; gloss: string }>>;
 
@@ -42,15 +41,6 @@ const errorContent = (message: string) => ({
 const jsonContent = (payload: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
 });
-
-/**
- * Free boards need a full `Board` to reuse the shared cache key, but only four
- * fields are actually read. `cid` is carried as an empty string rather than
- * guessed, so nothing downstream mistakes it for a real category id.
- */
-function asBoard(free: { hashid: string; name: string; display: string; domain: string; category: string }): Board {
-  return { hashid: free.hashid, name: free.name, display: free.display, domain: free.domain, category: free.category, cid: "" };
-}
 
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
@@ -121,8 +111,12 @@ export function registerListHotTopics(server: McpServer): void {
             snap = await fetchCategorySnapshot(category);
           } catch (err) {
             warnings.push(
-              `snapshot unavailable (${err instanceof Error ? err.message : String(err)}); fell back to the curated boards`,
+              `snapshot unavailable (${err instanceof Error ? err.message : String(err)}); no successful local snapshot cache is available`,
             );
+          }
+          if (snap?.warning) warnings.push(snap.warning);
+          if (!snap) {
+            return errorContent(`No current or cached snapshot is available for "${category}". ${warnings.join("; ")}`);
           }
 
           const items: HotItem[] = [];
@@ -161,32 +155,12 @@ export function registerListHotTopics(server: McpServer): void {
                   ...(item.description ? { summary: item.description } : {}),
                   ...(item.thumbnail ? { thumbnail: item.thumbnail } : {}),
                   platform: board.domain,
-                  fetched_at: snap.generated_at,
+                  fetched_at: board.source_fetched_at && Number.isFinite(Date.parse(board.source_fetched_at))
+                    ? board.source_fetched_at
+                    : snap.generated_at,
                 });
               }
             }
-          }
-
-          // The curated fallback still exists for the window before a snapshot
-          // is published, or when its payload is unreadable.
-          if (!snap) {
-            const boards = boardsInCategory(category, wantBoards);
-            if (boards.length === 0) {
-              return errorContent(
-                `No boards in "${category}". Available verticals: ${FREE_CATEGORIES.join(", ")}.`,
-              );
-            }
-            const settled = await Promise.allSettled(boards.map((b) => fetchBoard(asBoard(b), limit)));
-            settled.forEach((result, i) => {
-              if (result.status === "fulfilled") {
-                items.push(...result.value.items);
-                boardsRead.push({ hashid: boards[i].hashid, name: boards[i].name, display: boards[i].display });
-              } else {
-                const why = result.reason instanceof Error ? result.reason.message : String(result.reason);
-                warnings.push(`${boards[i].name} ${boards[i].display}: ${why}`);
-                failed.push(boards[i].hashid);
-              }
-            });
           }
 
           if (items.length === 0) {
@@ -197,10 +171,12 @@ export function registerListHotTopics(server: McpServer): void {
 
           const grouped: Record<string, HotItem[]> = {};
           for (const item of items) (grouped[String(item.platform)] ??= []).push(item);
-          try {
-            mergeIntoDay(todayLocal(), grouped, { producedBy: "list_hot_topics", failed });
-          } catch {
-            /* archiving must never break the read */
+          if (snap.source !== "disk" && !snap.stale) {
+            try {
+              mergeIntoDay(todayLocal(), grouped, { producedBy: "list_hot_topics", failed });
+            } catch {
+              /* archiving must never break the read */
+            }
           }
 
           const newest = lang === "en" ? loadNewestBriefIndex() : null;
@@ -209,8 +185,11 @@ export function registerListHotTopics(server: McpServer): void {
             category_label: CATEGORY_LABELS[category],
             boards_read: boardsRead,
             boards_in_vertical: snap ? { attempted: snap.attempted, ok: snap.ok } : undefined,
-            snapshot_generated_at: snap?.generated_at,
-            fetched_at: new Date().toISOString(),
+            snapshot_generated_at: snap.generated_at,
+            snapshot_source: snap.source,
+            stale: snap.stale === true,
+            fetched_at: snap.generated_at,
+            responded_at: new Date().toISOString(),
             count: items.length,
             warnings,
             ...(lang === "en" && newest

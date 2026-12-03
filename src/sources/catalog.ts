@@ -93,7 +93,10 @@ function readDisk(): CatalogueFile | null {
       fetchedAt: parsed.fetchedAt,
       boards: parsed.boards.map((board) => ({
         ...board,
-        category: CID_CATEGORY[String(board.cid)] ?? "other",
+        // HotLens owns verticals such as general that do not exist in the
+        // provider's cid table. Keep that explicit value; only legacy entries
+        // without one should be derived from cid.
+        category: board.category?.trim() || CID_CATEGORY[String(board.cid)] || "other",
       })),
     };
   } catch {

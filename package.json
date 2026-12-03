@@ -38,6 +38,10 @@
     "check:boards": "node scripts/check-boards.mjs",
     "check:boards:fix": "node scripts/check-boards.mjs --fix",
     "gen:boards": "node scripts/gen-boards.mjs",
+    "sync:registry": "node scripts/sync-registry.mjs",
+    "check:registry": "node scripts/sync-registry.mjs --check",
+    "typecheck:worker": "tsc --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2022,WebWorker --types node --skipLibCheck worker/src/index.ts",
+    "check:p0": "npm test && npm run build && npm run typecheck:worker && npm run check:registry",
     "test:e2e": "npm run build && node test/free-tier.mjs && node test/mcp-smoke.mjs",
     "selfcheck": "node scripts/selfcheck.mjs"
   },
@@ -79,6 +83,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "wrangler": "4.170.0"
   }
 }

@@ -1,0 +1,455 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createHmac } from "node:crypto";
+
+const board = {
+  hashid: "KqndgxeLl9",
+  name: "微博",
+  display: "热搜榜",
+  domain: "s.weibo.com",
+  group: "news",
+  groups: ["news"],
+  source_fetched_at: "2026-12-03T01:00:00.000Z",
+  last_success_at: "2026-12-03T01:00:00.000Z",
+  last_attempt_at: "2026-12-03T01:00:00.000Z",
+  degraded: false,
+  stale: false,
+  items: [{ rank: 1, title: "Known good", url: "https://example.com/1" }],
+};
+
+function r2(fixtures: Record<string, unknown>, writes: Array<{ key: string; value: unknown }> = []) {
+  return {
+    async get(key: string) {
+      if (!(key in fixtures)) return null;
+      return { json: async () => structuredClone(fixtures[key]) };
+    },
+    async put(key: string, value: string) {
+      const parsed = JSON.parse(value);
+      fixtures[key] = parsed;
+      writes.push({ key, value: parsed });
+    },
+  };
+}
+
+function blockedKv() {
+  return {
+    async get(): Promise<never> { throw new Error("KV temporarily blocked"); },
+    async put(): Promise<never> { throw new Error("KV temporarily blocked"); },
+  };
+}
+
+let workerInstance = 0;
+async function loadWorker(): Promise<any> {
+  workerInstance += 1;
+  return (await import(`../worker/src/index.ts?test=${workerInstance}`)).default;
+}
+
+function signedWebhookRequest(raw = JSON.stringify(board), deliveryId = "delivery-1"): Request {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac("sha256", "webhook-secret").update(`${timestamp}.${deliveryId}.${raw}`).digest("hex");
+  return new Request("https://api.hotlens.ai/webhook/tophub", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-hotlens-timestamp": timestamp,
+      "x-hotlens-delivery-id": deliveryId,
+      "x-hotlens-signature": signature,
+    },
+    body: raw,
+  });
+}
+
+test("category reads survive a total KV outage when R2 has current shards", async () => {
+  const worker = await loadWorker();
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": {
+        schema_version: "2.0",
+        category: "watch",
+        shard: 0,
+        generated_at: "2026-12-03T01:00:05.000Z",
+        boards: [board],
+      },
+      "v2/sources/rebang/current.json": {
+        schema_version: "2.0",
+        category: "rebang",
+        shard: 0,
+        generated_at: "2026-12-03T01:00:06.000Z",
+        boards: [],
+      },
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/v1/snapshot/news"),
+    env,
+    { waitUntil() {} },
+  ).catch(() => null);
+
+  assert.ok(response, "Worker must not reject when KV is blocked and R2 is healthy");
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.boards[0].source_fetched_at, "2026-12-03T01:00:00.000Z");
+  assert.equal(body.data.boards[0].items[0].title, "Known good");
+});
+
+test("category snapshots derive time from data instead of inventing the current time", async () => {
+  const worker = await loadWorker();
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": {
+        category: "watch", shard: 0, generated_at: "not-a-date", boards: [board],
+      },
+      "v2/sources/rebang/current.json": {
+        category: "rebang", shard: 0, generated_at: "", boards: [],
+      },
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/v1/snapshot/news"),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.generated_at, "2026-12-03T01:00:00.000Z");
+});
+
+test("readiness checks actual snapshot storage rather than Worker liveness", async () => {
+  const worker = await loadWorker();
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": {
+        category: "watch", shard: 0, generated_at: "2026-12-03T01:00:05.000Z", boards: [board],
+      },
+      "v2/sources/rebang/current.json": {
+        category: "rebang", shard: 0, generated_at: "2026-12-03T01:00:06.000Z", boards: [],
+      },
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/health/ready"),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.status, "ok");
+  assert.equal(body.data.sources.watch.boards, 1);
+});
+
+test("authenticated ingest writes the immutable snapshot before current", async () => {
+  const worker = await loadWorker();
+  const writes: Array<{ key: string; value: unknown }> = [];
+  const fixtures: Record<string, unknown> = {};
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2(fixtures, writes),
+    HOTLENS_INGEST_SECRET: "ingest-secret",
+  };
+  const payload = {
+    schema_version: "2.0",
+    category: "watch",
+    shard: 0,
+    run_id: "run-1",
+    attempted_at: "2026-12-03T01:00:00.000Z",
+    generated_at: "2026-12-03T01:00:05.000Z",
+    counts: { attempted: 1, succeeded: 1, served: 1, degraded: 0 },
+    boards: [board],
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/admin/snapshot/watch", {
+      method: "POST",
+      headers: { authorization: "Bearer ingest-secret", "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.stored, true);
+  assert.deepEqual(writes.map((write) => write.key), [
+    "v2/snapshots/watch/run-1.json",
+    "v2/sources/watch/current.json",
+  ]);
+});
+
+test("all directory endpoints expose the same registry even during storage failure", async () => {
+  const worker = await loadWorker();
+  const env = { BRIEFS: blockedKv() };
+  const context = { waitUntil() {} };
+
+  const categoriesResponse = await worker.fetch(new Request("https://api.hotlens.ai/v1/categories"), env, context).catch(() => null);
+  assert.ok(categoriesResponse, "categories must not depend on snapshot storage");
+  assert.equal(categoriesResponse.status, 200);
+  const categories = await categoriesResponse.json();
+  assert.equal(categories.total, 34);
+
+  const catalogueResponse = await worker.fetch(new Request("https://api.hotlens.ai/v1/catalogue"), env, context);
+  assert.equal(catalogueResponse.status, 200);
+  const catalogue = await catalogueResponse.json();
+  assert.equal(catalogue.data.length, 34);
+  assert.ok(catalogue.data.some((entry: any) => entry.hashid === "Jb0vmloB1G"));
+
+  const nodesResponse = await worker.fetch(new Request("https://api.hotlens.ai/nodes?p=1"), env, context);
+  const nodes = await nodesResponse.json();
+  assert.equal(nodes.error, false);
+  assert.equal(nodes.total, 34);
+  assert.equal(nodes.data.length, 34);
+  assert.equal(nodes.pages, 1);
+});
+
+test("single-board reads use registry and R2 without the legacy KV index", async () => {
+  const worker = await loadWorker();
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": { category: "watch", shard: 0, generated_at: "2026-12-03T01:00:05.000Z", boards: [board] },
+      "v2/sources/rebang/current.json": { category: "rebang", shard: 0, generated_at: "2026-12-03T01:00:06.000Z", boards: [] },
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/v1/boards/KqndgxeLl9"),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.hashid, "KqndgxeLl9");
+  assert.equal(body.data.source_fetched_at, "2026-12-03T01:00:00.000Z");
+  assert.equal(body.data.items[0].title, "Known good");
+});
+
+test("category snapshots retain registered unavailable boards in counts and errors", async () => {
+  const worker = await loadWorker();
+  const failedBaidu = {
+    hashid: "Jb0vmloB1G", name: "百度", display: "实时热点", domain: "baidu.com",
+    group: "news", groups: ["news"], items: [], error: "upstream 503", degraded: true,
+  };
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": { category: "watch", shard: 0, generated_at: "2026-12-03T01:00:05.000Z", boards: [board, failedBaidu] },
+      "v2/sources/rebang/current.json": { category: "rebang", shard: 0, generated_at: "2026-12-03T01:00:06.000Z", boards: [] },
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/v1/snapshot/news?boards=10"),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.attempted, 6);
+  assert.equal(body.data.served, 1);
+  assert.equal(body.data.unavailable, 5);
+  const baidu = body.data.boards.find((entry: any) => entry.hashid === "Jb0vmloB1G");
+  assert.equal(baidu.availability.status, "unavailable");
+  assert.equal(baidu.error, "upstream 503");
+});
+
+test("webhook rejects unsigned writes before touching storage", async () => {
+  const worker = await loadWorker();
+  const writes: Array<{ key: string; value: unknown }> = [];
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({}, writes),
+    HOTLENS_WEBHOOK_SECRET: "webhook-secret",
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/webhook/tophub", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(board),
+    }),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 401);
+  assert.equal(writes.length, 0);
+});
+
+test("upstream-compatible URL secret authenticates durable writes without HMAC headers", async () => {
+  const worker = await loadWorker();
+  const writes: Array<{ key: string; value: unknown }> = [];
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({}, writes),
+    HOTLENS_WEBHOOK_URL_SECRET: "high-entropy-url-secret",
+  };
+  const authorized = await worker.fetch(
+    new Request("https://api.hotlens.ai/webhook/tophub?key=high-entropy-url-secret", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(board),
+    }),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(authorized.status, 200);
+  assert.equal((await authorized.json()).stored, true);
+  assert.match(writes[0]?.key ?? "", /^v2\/webhook\/deliveries\/content-[a-f0-9]{64}\.json$/);
+  assert.equal(writes[1]?.key, "v2/webhook/boards/KqndgxeLl9/current.json");
+
+  const denied = await worker.fetch(
+    new Request("https://api.hotlens.ai/webhook/tophub?key=wrong", { method: "POST", body: JSON.stringify(board) }),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(denied.status, 401);
+  assert.equal(writes.length, 2);
+});
+
+test("unregistered upstream boards are acknowledged without storage or paid retries", async () => {
+  const worker = await loadWorker();
+  const writes: Array<{ key: string; value: unknown }> = [];
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/webhook/tophub?key=high-entropy-url-secret", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...board, hashid: "YKd6zrqdaP" }),
+    }),
+    {
+      BRIEFS: blockedKv(),
+      SNAPSHOTS: r2({}, writes),
+      HOTLENS_WEBHOOK_URL_SECRET: "high-entropy-url-secret",
+    },
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.stored, false);
+  assert.equal(body.ignored, true);
+  assert.equal(body.reason, "unregistered");
+  assert.equal(writes.length, 0);
+});
+
+test("signed webhook persists delivery and current board before confirming storage", async () => {
+  const worker = await loadWorker();
+  const writes: Array<{ key: string; value: unknown }> = [];
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({}, writes),
+    HOTLENS_WEBHOOK_SECRET: "webhook-secret",
+  };
+  const response = await worker.fetch(
+    signedWebhookRequest(),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.stored, true);
+  assert.deepEqual(writes.map((write) => write.key), [
+    "v2/webhook/deliveries/delivery-1.json",
+    "v2/webhook/boards/KqndgxeLl9/current.json",
+  ]);
+});
+
+test("storage exceptions become an explicit 503 instead of an unhandled Worker error", async () => {
+  const worker = await loadWorker();
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/v1/snapshot/news"),
+    { BRIEFS: blockedKv() },
+    { waitUntil() {} },
+  ).catch(() => null);
+  assert.ok(response, "the Worker must return a response");
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.error, true);
+  assert.equal(body.code, "STORAGE_UNAVAILABLE");
+});
+
+test("compatible node responses never replace invalid data time with now", async () => {
+  const worker = await loadWorker();
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": { category: "watch", shard: 0, generated_at: "invalid", boards: [board] },
+      "v2/sources/rebang/current.json": { category: "rebang", shard: 0, generated_at: "invalid", boards: [] },
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/nodes/KqndgxeLl9"),
+    env,
+    { waitUntil() {} },
+  );
+  const body = await response.json();
+  assert.equal(body.error, false, JSON.stringify(body));
+  assert.equal(body.generated_at, "2026-12-03T01:00:00.000Z");
+  assert.equal(body.data.latest_update_timestamp, Date.parse(board.source_fetched_at) / 1000);
+});
+
+test("webhook delivery ids are idempotent and do not rewrite current", async () => {
+  const worker = await loadWorker();
+  const writes: Array<{ key: string; value: unknown }> = [];
+  const response = await worker.fetch(
+    signedWebhookRequest(),
+    {
+      BRIEFS: blockedKv(),
+      SNAPSHOTS: r2({ "v2/webhook/deliveries/delivery-1.json": { stored: true } }, writes),
+      HOTLENS_WEBHOOK_SECRET: "webhook-secret",
+    },
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.stored, true);
+  assert.equal(body.duplicate, true);
+  assert.equal(writes.length, 0);
+});
+
+test("webhook reports stored false when durable R2 writes fail", async () => {
+  const worker = await loadWorker();
+  const response = await worker.fetch(
+    signedWebhookRequest(),
+    {
+      BRIEFS: blockedKv(),
+      SNAPSHOTS: {
+        async get() { return null; },
+        async put() { throw new Error("R2 temporarily blocked"); },
+      },
+      HOTLENS_WEBHOOK_SECRET: "webhook-secret",
+    },
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.stored, false);
+  assert.match(body.msg, /R2 temporarily blocked/);
+});
+
+test("operator purge uses its own secret and deletes durable webhook current", async () => {
+  const worker = await loadWorker();
+  const deleted: string[] = [];
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: {
+      async get() { return null; },
+      async put() { throw new Error("unexpected put"); },
+      async delete(key: string) { deleted.push(key); },
+    },
+    HOTLENS_PURGE_SECRET: "purge-secret",
+  };
+  const unauthorized = await worker.fetch(
+    new Request("https://api.hotlens.ai/webhook/tophub?purge=KqndgxeLl9", { method: "POST" }),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(unauthorized.status, 401);
+  assert.equal(deleted.length, 0);
+
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/webhook/tophub?purge=KqndgxeLl9", {
+      method: "POST",
+      headers: { "x-purge-key": "purge-secret" },
+    }),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(deleted, ["v2/webhook/boards/KqndgxeLl9/current.json"]);
+});

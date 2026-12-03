@@ -6,12 +6,16 @@ ENVF="${HOTLENS_PROJECT:-$HOME/Documents/ChatGPT/热榜2英文MCP}/.env"
 # "Operation not permitted"，token 静默变空串，下游就是 401。所以定时任务
 # 优先读 ~/.hotlens/cf.env（chmod 600 的副本）；那份不存在时才回退到项目 .env。
 if [ -r "$HOME/.hotlens/cf.env" ]; then
+  set -a
   . "$HOME/.hotlens/cf.env"
+  set +a
 else
   export CF_TOKEN=$(sed -n 's/^CLOUDFLARE_API_TOKEN=//p' "$ENVF" | head -1 | tr -d '"' | tr -d '\r\n')
 fi
 LOG=~/.hotlens/rebang/cron.log
 mkdir -p ~/.hotlens/rebang
 echo "=== $(date '+%F %T') ===" >> "$LOG"
-node ~/.hotlens/rebang-fetch.mjs >> "$LOG" 2>&1
-echo "exit=$?" >> "$LOG"
+node ~/.hotlens/rebang-fetch.mjs "$@" >> "$LOG" 2>&1
+code=$?
+echo "exit=$code" >> "$LOG"
+exit "$code"

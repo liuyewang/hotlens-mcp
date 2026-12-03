@@ -20,6 +20,12 @@ export interface UploadConfig {
 }
 
 export function uploadConfigFromEnv(): UploadConfig {
+  if (process.env.HOTLENS_ALLOW_LEGACY_KV !== "1") {
+    throw new Error(
+      "The bulk category-shard uploader is legacy and can overwrite snapshot:index. " +
+      "Use the R2 ingest pipeline; set HOTLENS_ALLOW_LEGACY_KV=1 only during an explicit KV migration.",
+    );
+  }
   const token = process.env.CLOUDFLARE_API_TOKEN;
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const namespaceId = process.env.CLOUDFLARE_KV_NAMESPACE_ID ?? "21ecc4bba8ce4154af601fa04a694239";

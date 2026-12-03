@@ -9,11 +9,16 @@
 // 改版时只需维护一套选择器，不用同时怀疑「是页面变了还是解析器坏了」。
 //
 // 用法：
-//   CF_TOKEN=... node ~/.hotlens/rebang-fetch.mjs [--dry]
+//   HOTLENS_INGEST_URL=... HOTLENS_INGEST_SECRET=... \
+//     node ~/.hotlens/rebang-fetch.mjs [--dry]
+// 旧 KV 仅在没有配置 R2 ingest 时作为显式回退。
 
 import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { buildSourceShard, canPublishShard } from "./lib/snapshot-contract.mjs";
+import { publishSnapshot, readPreviousSnapshot, usingR2 } from "./lib/publish-snapshot.mjs";
 
 const NS = "21ecc4bba8ce4154af601fa04a694239";
 const ACCT = "a334f876508f607b0fd8e3c5ae66d5ac";
@@ -64,58 +69,49 @@ function fetchViaEgo() {
 }
 
 const started = Date.now();
+const runId = `rebang-${randomUUID()}`;
 const fetched = fetchViaEgo();
 
-// 上一轮的榜，用来给这一轮失败的榜兜底：宁可给 12 小时前的数据，
-// 也不要给空数组——空数组在客户端看来就是「这个榜没了」。
-const prevRaw = await kvGet(SHARD_KEY);
-const prevByHash = new Map((prevRaw ? JSON.parse(prevRaw).boards ?? [] : []).map((b) => [b.hashid, b]));
-
-const boards = fetched.boards.map((b) => {
-  const ok = !b.error && b.items.length >= 5;
-  if (ok) {
-    console.log(`[rebang] ${b.name}: ${b.items.length} 条 · 首条「${b.items[0].title.slice(0, 24)}」`);
-    return b;
-  }
-  const old = prevByHash.get(b.hashid);
-  const why = b.error ?? `只解析到 ${b.items.length} 条`;
-  if (old && old.items?.length >= 5) {
-    console.log(`[rebang] ${b.name}: 失败（${why}），沿用上一轮 ${old.items.length} 条`);
-    return { ...b, items: old.items, error: undefined, stale: true };
-  }
-  console.log(`[rebang] ${b.name}: 失败（${why}），且无历史数据可退`);
-  return b;
-});
-
-const lives = boards.filter((b) => !b.error && b.items.length > 0);
-if (!lives.length) {
-  console.error("[rebang] 三个榜全失败，保持线上数据不变");
-  process.exit(1);
-}
-
-const payload = {
+const previous = DRY ? null : await readPreviousSnapshot({ source: "rebang", legacyGet: kvGet });
+const attemptedAt = fetched.attempted_at ?? new Date(started).toISOString();
+const payload = buildSourceShard({
   category: "rebang",
   shard: 0,
-  generated_at: new Date().toISOString(),
-  boards,
-};
-
-const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-mkdirSync(`${homedir()}/.hotlens/rebang`, { recursive: true });
-writeFileSync(`${homedir()}/.hotlens/rebang/${stamp}.json`, JSON.stringify(payload, null, 2));
-console.log(`[rebang] 本地副本 ${homedir()}/.hotlens/rebang/${stamp}.json`);
-
-if (DRY) {
-  console.log("[rebang] --dry，不上传");
-  process.exit(0);
+  runId,
+  attemptedAt,
+  publishedAt: new Date().toISOString(),
+  candidates: fetched.boards,
+  previous,
+});
+const publishable = canPublishShard(payload, 0.7);
+const lives = payload.boards.filter((board) => Array.isArray(board.items) && board.items.length > 0);
+for (const board of payload.boards) {
+  if (board.degraded) console.log(`[rebang] ${board.name}: 本轮失败，${board.items.length ? `沿用 ${board.items.length} 条 last-good，采集时间仍为 ${board.source_fetched_at}` : "无历史数据可退"}`);
+  else console.log(`[rebang] ${board.name}: ${board.items.length} 条 · ${board.source_fetched_at}`);
 }
 
-await kvPut(SHARD_KEY, JSON.stringify(payload));
-console.log(`[rebang] 分片已写入 ${SHARD_KEY}`);
+const stamp = runId;
+mkdirSync(`${homedir()}/.hotlens/rebang`, { recursive: true });
+writeFileSync(`${homedir()}/.hotlens/rebang/${stamp}.json`, JSON.stringify({ ...payload, publishable, dry: DRY }, null, 2));
+console.log(`[rebang] 本地运行报告 ${homedir()}/.hotlens/rebang/${stamp}.json`);
 
-const rawIndex = await kvGet("snapshot:index");
-const index = rawIndex ? JSON.parse(rawIndex) : { generated_at: new Date().toISOString(), boards: {} };
-index.boards = index.boards ?? {};
-for (const b of lives) index.boards[b.hashid] = "rebang:0";
-await kvPut("snapshot:index", JSON.stringify(index));
-console.log(`[rebang] index 已映射 ${lives.length} 个榜 → rebang:0，耗时 ${((Date.now() - started) / 1000).toFixed(1)}s`);
+if (!publishable) {
+  console.error(`[rebang] 本轮成功 ${payload.counts.succeeded}/${payload.counts.attempted}，不覆盖线上 last-good`);
+  process.exitCode = 1;
+} else if (DRY) {
+  console.log(`[rebang] --dry，不上传；本轮成功 ${payload.counts.succeeded}，可服务 ${payload.counts.served}，降级 ${payload.counts.degraded}`);
+} else {
+  const published = await publishSnapshot({ source: "rebang", payload, legacyPut: kvPut });
+  console.log(`[rebang] 分片已持久化（${published.mode}）`);
+
+  if (!usingR2()) {
+    const rawIndex = await kvGet("snapshot:index");
+    const index = rawIndex ? JSON.parse(rawIndex) : { generated_at: new Date().toISOString(), boards: {} };
+    index.boards = index.boards ?? {};
+    for (const b of lives) index.boards[b.hashid] = "rebang:0";
+    index.rebuilt_at = new Date().toISOString();
+    await kvPut("snapshot:index", JSON.stringify(index));
+    console.log(`[rebang] index 已映射 ${lives.length} 个榜 → rebang:0`);
+  }
+  console.log(`[rebang] 发布完成，耗时 ${((Date.now() - started) / 1000).toFixed(1)}s`);
+}

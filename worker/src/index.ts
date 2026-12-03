@@ -1,45 +1,22 @@
 /**
  * api.hotlens.ai
  *
- * Three things live here, in increasing order of how much they cost us:
- *
- * 1. A transparent proxy. Paths, parameters, fields and error codes are the
- *    upstream ones, so existing code changes one string. The caller's key is
- *    forwarded untouched; this Worker holds no credential on this path.
- *
- * 2. A free tier, `/v1/*`. These endpoints answer without a caller key because
- *    the Worker holds one in `TOPHUB_KEY`. That is the whole point: an MCP user
- *    installs the package and reads the boards without signing up for anything.
- *    The cost is capped by serving only a fixed allowlist of boards, cached for
- *    half an hour. A board outside the allowlist still needs the caller's key,
- *    so nobody can sweep 3,992 boards on our balance.
- *
- * 3. An English reading of the day. Built offline (one batch per board, once a
- *    day) and stored in KV, because translating on demand would put a model
- *    bill behind a public endpoint with no way to cap it.
+ * 1. Public reads are served from the 34-board registry and R2 current
+ *    snapshots. Legacy KV shards are a migration fallback, not a second writer.
+ * 2. Snapshot ingest and webhook writes are independently authenticated and
+ *    persisted to R2 before success is acknowledged. No route proxies caller
+ *    traffic to the paid upstream API.
+ * 3. The English daily brief remains in its existing KV key until its own
+ *    migration; it is derived data and never supplies collection timestamps.
  */
 
-const UPSTREAM = "https://api.tophubdata.com";
-const WEB = "https://tophub.today";
+import { BOARD_REGISTRY, REGISTRY_BY_ID } from "./registry";
 
-/** Board hashids whose translated version is published at /brief. */
-
-
-/**
- * The full 3,992-board catalogue, parsed once per isolate and reused.
- *
- * Only cold-cache requests for non-curated boards pay this, and they pay it
- * once: without the memo every such request would re-read and re-parse 101 KB
- * of KV just to find a display name.
- */
-let catalogueMemo: { at: number; map: Map<string, BoardMeta> } | null = null;
-async function loadCatalogue(env: Env): Promise<Map<string, BoardMeta>> {
-  if (catalogueMemo && Date.now() - catalogueMemo.at < 600_000) return catalogueMemo.map;
-  const stored = (await env.BRIEFS.get("catalogue:v1", "json")) as { data?: BoardMeta[] } | null;
-  const map = new Map<string, BoardMeta>();
-  for (const b of stored?.data ?? []) if (b?.hashid) map.set(b.hashid, b);
-  catalogueMemo = { at: Date.now(), map };
-  return map;
+declare global {
+  interface CacheStorage {
+    /** Cloudflare's per-datacenter cache, absent from the standard WebWorker type. */
+    default: Cache;
+  }
 }
 
 /**
@@ -77,14 +54,29 @@ const CATEGORY_LABELS: Record<string, { en: string; zh: string }> = {
   newspaper: { en: "Newspapers", zh: "报纸" },
 };
 
+interface R2ObjectLike {
+  json(): Promise<unknown>;
+}
+
+interface R2BucketLike {
+  get(key: string): Promise<R2ObjectLike | null>;
+  put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  delete(key: string): Promise<unknown>;
+}
+
 interface Env {
   BRIEFS?: {
     get(key: string, type: "json"): Promise<unknown>;
     get(key: string, type: "text"): Promise<string | null>;
     put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
   };
-  /** Our own aggregator key. Set with `wrangler secret put TOPHUB_KEY`. */
-  TOPHUB_KEY?: string;
+  SNAPSHOTS?: R2BucketLike;
+  /** Independent operator credential; never reuse the upstream provider key. */
+  HOTLENS_PURGE_SECRET?: string;
+  HOTLENS_WEBHOOK_SECRET?: string;
+  /** High-entropy callback URL key for providers that cannot send HMAC headers. */
+  HOTLENS_WEBHOOK_URL_SECRET?: string;
+  HOTLENS_INGEST_SECRET?: string;
   /**
    * One datapoint per webhook delivery. Billed 1u upstream, so this doubling
    * as a spend ledger is the point — the number of rows *is* the bill.
@@ -212,31 +204,11 @@ function decodeEntities(s: string): string {
 /**
  * The free tier reads a snapshot. It never reaches upstream.
  *
- * Twice a day a machine that owns the aggregator key pulls every promised board
- * into KV (see src/snapshot). The Worker's only job here is a lookup. That
- * inversion is what makes "no key required" affordable across a whole
- * catalogue, and it is also what makes the tier impossible to abuse: no request
- * shape in this file calls the upstream API, so `?fresh=1` cannot buy a refresh
- * however many times it is sent. The parameter is gone rather than throttled.
- *
- * The previous design fetched live behind a 30-minute edge cache, which meant a
- * caller who could vary the cache key could spend our quota at will. Deleting
- * the fetch path removes the class of bug instead of guarding against it.
+ * Scheduled collectors publish versioned R2 snapshots and atomically replace
+ * current only after a run passes its quality threshold. Public requests never
+ * call the paid upstream API, so no request parameter can buy a refresh.
  */
-let indexMemo: { at: number; payload: SnapshotIndex } | null = null;
 const SNAPSHOT_MEMO_MS = 300_000;
-
-interface SnapshotIndex {
-  generated_at: string;
-  /**
-   * Per-vertical counts. Optional because `rebuild-index.mjs` recomputes the
-   * index from the shards alone and never sees the fetch-time tallies; when it
-   * is missing we derive the same numbers from `boards`.
-   */
-  categories?: Record<string, { count: number; ok: number; shards: number }>;
-  /** hashid -> "category:shard". */
-  boards: Record<string, string>;
-}
 
 /**
  * Aliases so both the shard names and the short URL names work:
@@ -260,78 +232,6 @@ const CATEGORY_ALIASES: Record<string, string> = {
   rebang: "rebang",
 };
 
-/** Recount a vertical straight from the hashid -> "cat:shard" map. */
-function deriveCategoryMeta(index: SnapshotIndex, category: string): { count: number; ok: number; shards: number } | undefined {
-  let count = 0;
-  let shards = 0;
-  for (const where of Object.values(index.boards)) {
-    const [cat, shard] = where.split(":");
-    if (cat !== category) continue;
-    count += 1;
-    const n = Number.parseInt(shard ?? "0", 10);
-    if (Number.isFinite(n)) shards = Math.max(shards, n + 1);
-  }
-  // `ok` is unknown after a rebuild; report every counted board as ok so the
-  // response never claims fewer live boards than it actually serves.
-  return count === 0 ? undefined : { count, ok: count, shards };
-}
-
-/**
- * Add the boards we own to a tophub catalogue.
- *
- * The published catalogue only knows about tophub's own boards, so anything we
- * scrape ourselves (rebang) or watch via webhook is reachable but unlisted —
- * invisible to anyone browsing. Names are read from the shard rather than
- * hardcoded so a rename in the scraper does not leave a stale label here.
- */
-async function spliceBoardMeta(
-  env: Env,
-  base: Array<Record<string, unknown>>,
-  index: SnapshotIndex,
-): Promise<Array<Record<string, unknown>>> {
-  const out = base.slice();
-  const pos = new Map(out.map((b, i) => [String(b.hashid), i]));
-
-  const wanted = Object.entries(index.boards)
-    .filter(([, where]) => {
-      const cat = where.split(":")[0];
-      // Keep our own boards even when tophub lists them: the listing is stale
-      // (that is why we scrape them ourselves) and its category points at the
-      // dead vertical, so a caller filtering by "shopping" would get 拼多多 with
-      // no data behind it while "rebang" got nothing at all.
-      return cat === "rebang" || cat === "watch";
-    })
-    .map(([hashid]) => hashid);
-  if (!wanted.length) return out;
-
-  // Read through the merge rather than each shard by its storage path. A board
-  // can sit in both shards with different tags (Xiaohongshu does), and picking
-  // whichever the index points at made this endpoint disagree with
-  // /v1/categories about the same board's vertical.
-  const byHashid = new Map((await mergedBoards(env)).map((b) => [b.hashid, b]));
-  for (const hashid of wanted) {
-    const board = byHashid.get(hashid);
-    const meta = {
-      hashid,
-      name: board?.name ?? hashid,
-      display: board?.display ?? "热榜",
-      domain: board?.domain ?? "",
-      cid: "-1",
-      // Same rule as /v1/categories: primary vertical comes from the shard's
-      // tags, so the two endpoints cannot drift apart.
-      category: board ? boardGroups(board)[0] : "general",
-    };
-    const at = pos.get(hashid);
-    if (at === undefined) {
-      pos.set(hashid, out.length);
-      out.push(meta);
-    } else {
-      out[at] = { ...out[at], ...meta };
-    }
-  }
-  return out;
-}
-
 interface SnapshotBoard {
   hashid: string;
   name: string;
@@ -348,6 +248,13 @@ interface SnapshotBoard {
    */
   groups?: string[];
   error?: string;
+  source_fetched_at?: string | null;
+  last_success_at?: string;
+  last_attempt_at?: string;
+  degraded?: boolean;
+  stale?: boolean;
+  last_error?: string;
+  content_hash?: string;
 }
 
 /** What tophub POSTs to /webhook/tophub, plus the arrival stamp we add. */
@@ -358,29 +265,40 @@ interface WebhookBoard {
   domain: string;
   items: RawItem[];
   received_at?: string;
+  delivery_id?: string;
+  content_hash?: string;
 }
 
 interface ShardPayload {
+  schema_version?: string;
   category: string;
   shard: number;
-  generated_at: string;boards: SnapshotBoard[];
-}
-
-async function readIndex(env: Env): Promise<SnapshotIndex | null> {
-  if (indexMemo && Date.now() - indexMemo.at < SNAPSHOT_MEMO_MS) return indexMemo.payload;
-  const raw = (await env.BRIEFS?.get("snapshot:index", "json")) as SnapshotIndex | null;
-  if (!raw || !raw.boards) return null;
-  indexMemo = { at: Date.now(), payload: raw };
-  return raw;
+  generated_at: string;
+  run_id?: string;
+  attempted_at?: string;
+  counts?: { attempted: number; succeeded: number; served: number; degraded: number };
+  boards: SnapshotBoard[];
 }
 
 const shardMemo = new Map<string, { at: number; data: ShardPayload }>();
 
 async function readShard(env: Env, key: string): Promise<ShardPayload | null> {
+  const match = /^snapshot:(watch|rebang):0$/.exec(key);
+  const r2Preferred = Boolean(env.SNAPSHOTS && match);
   const hit = shardMemo.get(key);
-  if (hit && Date.now() - hit.at < SNAPSHOT_MEMO_MS) return hit.data;
-  const raw = (await env.BRIEFS?.get(key, "json")) as ShardPayload | null;
-  if (!raw) return null;
+  if (!r2Preferred && hit && Date.now() - hit.at < SNAPSHOT_MEMO_MS) return hit.data;
+  let raw: ShardPayload | null = null;
+  if (env.SNAPSHOTS && match) {
+    try {
+      const object = await env.SNAPSHOTS.get(`v2/sources/${match[1]}/current.json`);
+      raw = object ? await object.json() as ShardPayload : null;
+      if (raw && Array.isArray(raw.boards)) return raw;
+    } catch {
+      // Legacy KV is a migration fallback, never a required second read.
+    }
+  }
+  if (!raw) raw = (await env.BRIEFS?.get(key, "json")) as ShardPayload | null;
+  if (!raw || !Array.isArray(raw.boards)) return null;
   // Unbounded growth would leak across a long-lived isolate; 200 shards covers
   // the whole catalogue with room for the category keys.
   if (shardMemo.size > 200) shardMemo.clear();
@@ -402,7 +320,7 @@ async function mergedBoards(env: Env): Promise<SnapshotBoard[]> {
   const seen = new Set<string>();
   const out: SnapshotBoard[] = [];
   for (const b of [...(rebang?.boards ?? []), ...(watch?.boards ?? [])]) {
-    if (b.error || seen.has(b.hashid)) continue;
+    if (seen.has(b.hashid)) continue;
     seen.add(b.hashid);
     out.push(b);
   }
@@ -461,7 +379,11 @@ function webhookCacheKey(hashid: string): Request {
   return new Request(`https://api.hotlens.ai/__wb/v2/${hashid}`, { method: "GET" });
 }
 
-async function readWebhookBoard(hashid: string): Promise<WebhookBoard | null> {
+async function readWebhookBoard(env: Env, hashid: string): Promise<WebhookBoard | null> {
+  try {
+    const object = await env.SNAPSHOTS?.get(`v2/webhook/boards/${hashid}/current.json`);
+    if (object) return await object.json() as WebhookBoard;
+  } catch {}
   try {
     const hit = await caches.default.match(webhookCacheKey(hashid));
     if (!hit) return null;
@@ -478,44 +400,61 @@ interface WebhookStats {
   boards: Record<string, { name: string; hits: number; last: string }>;
 }
 
-/**
- * Count one delivery into today's ledger.
- *
- * KV allows 1,000 writes a day on the free plan and this is one read plus one
- * write per push. Forty boards updating twenty times a day lands at ~800, so
- * it fits — barely. Every failure path here is swallowed: a lost counter must
- * never turn into a lost delivery, because upstream already charged for it.
- */
-async function bumpWebhookStats(env: Env, hashid: string, name: string): Promise<void> {
-  if (!env.BRIEFS) return;
-  const now = new Date();
-  const date = now.toISOString().slice(0, 10);
-  const key = `wh:stats:${date}`;
-  try {
-    const cur =
-      ((await env.BRIEFS.get(key, "json").catch(() => null)) as WebhookStats | null) ?? {
-        date,
-        total: 0,
-        boards: {},
-      };
-    cur.total += 1;
-    const b = cur.boards[hashid] ?? { name, hits: 0, last: "" };
-    b.hits += 1;
-    b.last = now.toISOString();
-    if (name) b.name = name;
-    cur.boards[hashid] = b;
-    await env.BRIEFS.put(key, JSON.stringify(cur), { expirationTtl: 60 * 60 * 24 * 60 });
-  } catch {
-    // Best effort.
-  }
+function equalSecret(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i += 1) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
+}
+
+function validIso(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+async function hmacHex(secret: string, value: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(value));
+  return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function handleTophubWebhook(
   request: Request,
   env: Env,
-  ctx: { waitUntil(p: Promise<unknown>): void },
 ): Promise<Response> {
+  if ((!env.HOTLENS_WEBHOOK_SECRET && !env.HOTLENS_WEBHOOK_URL_SECRET) || !env.SNAPSHOTS) {
+    return json({ error: true, status: 503, stored: false, msg: "Authenticated R2 webhook is not configured." }, 503);
+  }
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (contentLength > 1024 * 1024) return json({ error: true, status: 413, stored: false, msg: "Webhook body is too large." }, 413);
   const raw = await request.text().catch(() => "");
+  if (raw.length > 1024 * 1024) return json({ error: true, status: 413, stored: false, msg: "Webhook body is too large." }, 413);
+  const timestamp = request.headers.get("x-hotlens-timestamp") ?? "";
+  let deliveryId = request.headers.get("x-hotlens-delivery-id") ?? "";
+  const signature = request.headers.get("x-hotlens-signature") ?? "";
+  if (timestamp || deliveryId || signature) {
+    const timestampSeconds = Number(timestamp);
+    if (!env.HOTLENS_WEBHOOK_SECRET || !/^[A-Za-z0-9._-]{1,128}$/.test(deliveryId) || !Number.isFinite(timestampSeconds) || Math.abs(Date.now() / 1000 - timestampSeconds) > 300) {
+      return json({ error: true, status: 401, stored: false, msg: "Webhook timestamp or delivery id is invalid." }, 401);
+    }
+    const expected = await hmacHex(env.HOTLENS_WEBHOOK_SECRET, `${timestamp}.${deliveryId}.${raw}`);
+    if (!equalSecret(signature, expected)) {
+      return json({ error: true, status: 401, stored: false, msg: "Bad webhook signature." }, 401);
+    }
+  } else {
+    // The provider supports a callback URL but not signature headers. Require a
+    // separate high-entropy URL key and dedupe identical raw deliveries by hash.
+    const urlKey = new URL(request.url).searchParams.get("key") ?? "";
+    if (!env.HOTLENS_WEBHOOK_URL_SECRET || !equalSecret(urlKey, env.HOTLENS_WEBHOOK_URL_SECRET)) {
+      return json({ error: true, status: 401, stored: false, msg: "Webhook authentication is required." }, 401);
+    }
+    deliveryId = `content-${await sha256Hex(raw)}`;
+  }
   let body: WebhookBoard;
   try {
     body = JSON.parse(raw) as WebhookBoard;
@@ -526,137 +465,146 @@ async function handleTophubWebhook(
   }
 
   const hashid = body?.hashid;
-  if (!hashid || !Array.isArray(body?.items)) {
-    return json({ ok: true, stored: false, msg: "Missing hashid or items." });
+  const registered = REGISTRY_BY_ID[hashid];
+  if (typeof hashid === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(hashid) && !registered) {
+    // The upstream account can subscribe to more boards than HotLens exposes.
+    // Acknowledge valid out-of-scope deliveries so the provider does not spend
+    // three paid retries on data we deliberately do not serve.
+    return json({ ok: true, stored: false, ignored: true, reason: "unregistered", hashid });
+  }
+  if (!registered || !Array.isArray(body?.items) || body.items.length > 200) {
+    console.info("HotLens webhook rejected board", JSON.stringify({
+      hashid: typeof hashid === "string" ? hashid : null,
+      bodyKeys: body && typeof body === "object" ? Object.keys(body).slice(0, 12) : [],
+      registered: Boolean(registered),
+      itemsIsArray: Array.isArray(body?.items),
+      itemCount: Array.isArray(body?.items) ? body.items.length : null,
+    }));
+    return json({ error: true, status: 422, stored: false, msg: "Unknown hashid or invalid items." }, 422);
+  }
+  for (const item of body.items) {
+    if (typeof item?.title !== "string" || item.title.length > 2000 || typeof item?.url !== "string" || item.url.length > 8192 || !/^https?:\/\//.test(item.url)) {
+      console.info("HotLens webhook rejected item", JSON.stringify({
+        hashid,
+        titleType: typeof item?.title,
+        urlType: typeof item?.url,
+        urlProtocol: typeof item?.url === "string" ? item.url.slice(0, 8) : null,
+      }));
+      return json({ error: true, status: 422, stored: false, msg: "Webhook contains an invalid item." }, 422);
+    }
   }
 
-  // Logged before the dedupe check on purpose: tophub bills this delivery
-  // whether or not the content changed, so the ledger must count it too.
+  const deliveryKey = `v2/webhook/deliveries/${deliveryId}.json`;
+  if (await env.SNAPSHOTS.get(deliveryKey)) {
+    return json({ ok: true, stored: true, duplicate: true, hashid });
+  }
+  const payload: WebhookBoard = {
+    hashid,
+    name: registered.name,
+    display: registered.display,
+    domain: registered.domain,
+    items: body.items,
+    received_at: new Date().toISOString(),
+    delivery_id: deliveryId,
+    content_hash: await sha256Hex(JSON.stringify(body.items)),
+  };
+  const serialized = JSON.stringify(payload);
+  try {
+    await env.SNAPSHOTS.put(deliveryKey, serialized, { httpMetadata: { contentType: "application/json" } });
+    await env.SNAPSHOTS.put(`v2/webhook/boards/${hashid}/current.json`, serialized, { httpMetadata: { contentType: "application/json" } });
+  } catch (error) {
+    return json({ error: true, status: 503, stored: false, msg: error instanceof Error ? error.message : String(error) }, 503);
+  }
+
+  // Cache is only an accelerator; durable R2 writes have already completed.
+  try {
+    await caches.default.put(webhookCacheKey(hashid), new Response(serialized, {
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "max-age=86400" },
+    }));
+  } catch {}
   try {
     env.WH_METRICS?.writeDataPoint({
-      blobs: [hashid, body.name ?? "", body.domain ?? "", String(body.display ?? "")],
+      blobs: [hashid, registered.name, registered.domain, registered.display, deliveryId],
       doubles: [1, body.items.length, Date.now()],
       indexes: [],
     });
-  } catch {
-    // Analytics is best-effort; never fail a delivery over it.
-  }
+  } catch {}
+  return json({ ok: true, stored: true, hashid, content_hash: payload.content_hash });
+}
 
-  ctx.waitUntil(
-    (async () => {
-      try {
-        await bumpWebhookStats(env, hashid, body.name ?? "");
-      } catch {
-        // Never propagate.
-      }
-    })(),
-  );
-
-  ctx.waitUntil(
-    (async () => {
-      try {
-        const key = webhookCacheKey(hashid);
-        const prev = await caches.default.match(key);
-        if (prev) {
-          const old = (await prev.json().catch(() => null)) as WebhookBoard | null;
-          const unchanged =
-            old?.items?.length === body.items.length &&
-            old?.items?.[0]?.title === body.items[0]?.title &&
-            old?.items?.[old.items.length - 1]?.title === body.items[body.items.length - 1]?.title;
-          if (unchanged) return; // Same board, skip the rewrite.
-        }
-        const payload: WebhookBoard = {
-          hashid,
-          name: body.name,
-          display: body.display,
-          domain: body.domain,
-          items: body.items,
-          received_at: new Date().toISOString(),
-        };
-        await caches.default.put(
-          key,
-          new Response(JSON.stringify(payload), {
-            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "max-age=86400" },
-          }),
-        );
-      } catch {
-        // Swallowed on purpose: the response is already sent.
-      }
-    })(),
-  );
-
-  return json({ ok: true, stored: true, hashid });
+function boardAvailability(board: SnapshotBoard, freshAfterMinutes: number) {
+  const parsed = board.source_fetched_at ? Date.parse(board.source_fetched_at) : NaN;
+  const ageSeconds = Number.isFinite(parsed) ? Math.max(0, Math.floor((Date.now() - parsed) / 1000)) : null;
+  const hasData = Array.isArray(board.items) && board.items.length > 0;
+  const stale = !hasData || board.stale === true || ageSeconds === null || ageSeconds > freshAfterMinutes * 60;
+  return {
+    status: !hasData ? "unavailable" : stale ? "stale" : "fresh",
+    degraded: board.degraded === true,
+    age_seconds: ageSeconds,
+    last_success_at: board.last_success_at ?? board.source_fetched_at ?? null,
+    last_attempt_at: board.last_attempt_at ?? null,
+    ...(board.last_error ? { reason: board.last_error } : {}),
+  };
 }
 
 async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promise<Response> {
-  // Freshest wins: a webhook delivery for this board beats the periodic scan.
-  const live = await readWebhookBoard(hashid);
+  const registered = REGISTRY_BY_ID[hashid];
+  if (!registered) {
+    return json({ error: true, status: 404, msg: `${hashid} is not in HotLens. Call GET /v1/catalogue for supported boards.` }, 404);
+  }
+
+  // Freshest wins, but only an explicitly registered board can be injected.
+  const live = await readWebhookBoard(env, hashid);
   if (live && live.items?.length) {
     const items = live.items.slice(0, limit);
-    return json(
-      {
-        data: {
-          hashid: live.hashid,
-          name: live.name,
-          display: live.display,
-          domain: live.domain,
-          category: "realtime",
-          items,
-        },
-        source: "webhook",
-        generated_at: live.received_at,
-        snapshot_age_minutes: Math.max(0, Math.round((Date.now() - Date.parse(live.received_at)) / 60_000)),
-        count: items.length,
+    return json({
+      data: {
+        ...live,
+        category: registered.primary_category,
+        groups: [...registered.categories],
+        source_fetched_at: live.received_at ?? null,
+        items,
       },
-      200,
-    );
+      source: "webhook",
+      generated_at: live.received_at ?? null,
+      snapshot_age_minutes: live.received_at ? Math.max(0, Math.round((Date.now() - Date.parse(live.received_at)) / 60_000)) : null,
+      count: items.length,
+    });
   }
 
-  const index = await readIndex(env);
-  if (!index) return json(NO_SNAPSHOT, 503);
-
-  const where = index.boards[hashid];
-  if (!where) {
-    return json(
-      {
-        error: true,
-        status: 404,
-        msg: `${hashid} is not in the catalogue. Call GET /v1/catalogue for the full list, or GET /v1/categories for the curated set.`,
-      },
-      404,
-    );
-  }
-
-  const shard = await readShard(env, `snapshot:${where}`);
-  const board = shard?.boards.find((b) => b.hashid === hashid);
+  const source = registered.source === "rebang" ? "rebang" : "watch";
+  const shard = await readShard(env, `snapshot:${source}:0`);
+  const board = shard?.boards.find((candidate) => candidate.hashid === hashid);
   if (!shard || !board) {
-    return json(
-      { error: true, status: 503, msg: `${hashid} is indexed but absent from its shard; the snapshot is mid-write. Retry shortly.` },
-      503,
-    );
+    return json({ error: true, status: 503, msg: `${hashid} is registered but no last-good snapshot is available.`, hashid }, 503);
   }
-  if (board.error) {
-    return json(
-      { error: true, status: 502, msg: `This board could not be fetched for the current snapshot: ${board.error}`, hashid, generated_at: shard.generated_at },
-      502,
-    );
+  if (board.error && (!board.items || board.items.length === 0)) {
+    return json({ error: true, status: 502, msg: `This board has no usable snapshot: ${board.error}`, hashid, generated_at: shard.generated_at }, 502);
   }
 
   const items = board.items.slice(0, limit);
+  const availability = boardAvailability(board, registered.fresh_after_minutes);
   return json(
     {
       data: {
-        hashid: board.hashid,
-        name: board.name,
-        display: board.display,
-        domain: board.domain,
-        category: board.group ?? shard.category,
-        groups: board.groups ?? [board.group ?? shard.category],
+        hashid: registered.hashid,
+        name: registered.name,
+        display: registered.display,
+        domain: registered.domain,
+        category: registered.primary_category,
+        groups: [...registered.categories],
+        source_fetched_at: board.source_fetched_at ?? null,
+        last_attempt_at: board.last_attempt_at ?? null,
+        degraded: board.degraded === true,
+        stale: availability.status !== "fresh",
+        last_error: board.last_error,
+        content_hash: board.content_hash,
         items,
       },
       source: "snapshot",
       generated_at: shard.generated_at,
-      snapshot_age_minutes: Math.max(0, Math.round((Date.now() - Date.parse(shard.generated_at)) / 60_000)),
+      snapshot_age_minutes: availability.age_seconds === null ? null : Math.floor(availability.age_seconds / 60),
+      availability,
       count: items.length,
     },
     200,
@@ -681,36 +629,65 @@ async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promi
  * everything twice a day cost about ¥1,055/month for boards nobody asked for.
  * A vertical is therefore a filter over one shard, not a walk across many.
  */
+function snapshotTimestamp(shards: Array<ShardPayload | null>, boards: SnapshotBoard[]): string | null {
+  const values = [
+    ...shards.map((shard) => shard?.generated_at),
+    ...boards.map((board) => board.source_fetched_at),
+  ];
+  const valid = values
+    .filter((value): value is string => typeof value === "string" && Number.isFinite(Date.parse(value)))
+    .map((value) => Date.parse(value));
+  return valid.length ? new Date(Math.max(...valid)).toISOString() : null;
+}
+
 async function serveCategorySnapshot(env: Env, category: string, maxBoards: number): Promise<Response> {
   const canonical = CATEGORY_ALIASES[category] ?? category;
   const boards = await mergedBoards(env);
   if (!boards.length) return json(NO_SNAPSHOT, 503);
-
-  // A board with tags answers to every one of them: `?category=tech` must find
-  // WeChat's tech stories even though WeChat's primary vertical is `general`.
-  const pool = boards.filter((b) => boardGroups(b).includes(canonical));
-  if (!pool.length) {
-    return json(
-      {
-        error: true,
-        status: 404,
-        msg: `No board in the ${canonical} vertical. The service covers ${boards.length} curated boards; GET /v1/categories lists them all.`,
-      },
-      404,
-    );
+  const byId = new Map(boards.map((board) => [board.hashid, board]));
+  const registered = BOARD_REGISTRY.filter((board) => (board.categories as readonly string[]).includes(canonical));
+  if (!registered.length) {
+    return json({ error: true, status: 404, msg: `No board in the ${canonical} vertical.` }, 404);
   }
+
+  const pool = registered.map((registeredBoard) => {
+    const existing = byId.get(registeredBoard.hashid);
+    const base: SnapshotBoard = existing ?? {
+      hashid: registeredBoard.hashid,
+      name: registeredBoard.name,
+      display: registeredBoard.display,
+      domain: registeredBoard.domain,
+      items: [],
+      source_fetched_at: null,
+      stale: true,
+      error: "no snapshot is available",
+    };
+    return {
+      ...base,
+      name: registeredBoard.name,
+      display: registeredBoard.display,
+      domain: registeredBoard.domain,
+      group: registeredBoard.primary_category,
+      groups: [...registeredBoard.categories],
+      availability: boardAvailability(base, registeredBoard.fresh_after_minutes),
+    };
+  }).sort((a, b) => Number(b.items.length > 0) - Number(a.items.length > 0));
+  const served = pool.filter((board) => board.items.length > 0).length;
+  const unavailable = pool.filter((board) => board.availability.status === "unavailable").length;
 
   return json(
     {
       data: {
         category: canonical,
-        // Both shards carry their own stamp; the response is a merge of them, so
-        // report the newer one rather than whichever happened to be read last.
-        generated_at: (
-          await readShard(env, WATCH_SHARD_KEY)
-        )?.generated_at ?? new Date().toISOString(),
+        generated_at: snapshotTimestamp(
+          [await readShard(env, WATCH_SHARD_KEY), await readShard(env, REBANG_SHARD_KEY)],
+          pool,
+        ),
         attempted: pool.length,
-        ok: pool.filter((b) => !b.error).length,
+        ok: served,
+        served,
+        unavailable,
+        degraded: pool.filter((board) => board.availability.degraded).length,
         returned: Math.min(maxBoards, pool.length),
         boards: pool.slice(0, maxBoards),
       },
@@ -720,60 +697,54 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
   );
 }
 
+const CATEGORY_CID: Record<string, string> = {
+  news: "1", tech: "2", ent: "3", community: "4", shopping: "5",
+  finance: "6", government: "9", newspaper: "12", general: "-1",
+};
+
+function catalogueEntries(): Array<Record<string, unknown>> {
+  return BOARD_REGISTRY.map((board) => ({
+    hashid: board.hashid,
+    name: board.name,
+    display: board.display,
+    domain: board.domain,
+    cid: CATEGORY_CID[board.primary_category] ?? "-1",
+    category: board.primary_category,
+    groups: [...board.categories],
+    source: board.source,
+  }));
+}
+
 /**
  * Every board in the service, grouped by vertical.
  *
- * Read from the live shard rather than a hardcoded allowlist: the allowlist
- * drifted from reality twice (it still claimed 26 boards when the service had
- * grown to hundreds, and then again when it shrank back).
+ * The registry is stable inventory. A failed collection changes availability,
+ * not whether the board exists, so directory reads never require snapshot I/O.
  */
 async function categoriesPayload(env: Env): Promise<Response> {
-  const watch = await readShard(env, WATCH_SHARD_KEY);
-  // The rebang shard is a separate write path (a scraper, not a webhook), so it
-  // has to be merged in explicitly. Before this, Xiaohongshu and Pinduoduo were
-  // reachable by hashid but invisible to anyone browsing the categories list.
-  const rebang = await readShard(env, REBANG_SHARD_KEY);
-  // Xiaohongshu and Pinduoduo exist in both shards: the watchlist still lists
-  // them (they were subscribed before the scraper took over), so listing both
-  // would show the same board twice — and the watch copy is the dead one.
-  // Scraped wins; first writer wins, so rebang goes first.
-  const seen = new Set<string>();
-  const boards: SnapshotBoard[] = [];
-  for (const b of [...(rebang?.boards ?? []), ...(watch?.boards ?? [])]) {
-    if (b.error || seen.has(b.hashid)) continue;
-    seen.add(b.hashid);
-    boards.push(b);
-  }
-  if (!boards.length) return json(NO_SNAPSHOT, 503);
-
+  const [watch, rebang] = await Promise.all([
+    readShard(env, WATCH_SHARD_KEY).catch(() => null),
+    readShard(env, REBANG_SHARD_KEY).catch(() => null),
+  ]);
   const grouped: Record<string, { en: string; zh: string; boards: Array<{ hashid: string; name: string; display: string; domain: string; primary: string; groups: string[] }> }> = {};
-  for (const board of boards) {
-    // A tagged board is listed under every vertical it belongs to, with
-    // `primary` marking where it truly belongs. That keeps the list useful for
-    // browsing ("what's in tech") without pretending WeChat only does tech.
-    const groups = boardGroups(board);
-    const primary = groups[0];
+  for (const board of BOARD_REGISTRY) {
+    const groups = [...board.categories];
+    const primary = board.primary_category;
     for (const key of groups) {
       const bucket = (grouped[key] ??= {
-        en: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.en ?? key,
-        zh: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.zh ?? key,
+        en: CATEGORY_LABELS[key]?.en ?? key,
+        zh: CATEGORY_LABELS[key]?.zh ?? key,
         boards: [],
       });
-      // `groups` ships with each entry so a client can tell a board that is
-      // *only* in shopping from one that also lives in tech. Without it the
-      // repeated entries look like duplicates rather than one tagged board.
       bucket.boards.push({ hashid: board.hashid, name: board.name, display: board.display, domain: board.domain, primary, groups });
     }
   }
-  const stamps = [watch?.generated_at, rebang?.generated_at].filter(Boolean).sort();
   return json(
     {
       service: "hotlens-api",
-      note: "Every board this service covers. No key, no signup, no charge. Read one with GET /v1/boards/:hashid.",
-      generated_at: stamps.at(-1),
-      // Distinct boards, not listings: a tagged board appears under several
-      // verticals, so the per-vertical counts deliberately sum to more.
-      total: boards.length,
+      note: "Stable board inventory. Read availability and timestamps from GET /v1/boards/:hashid or /v1/snapshot/:category.",
+      generated_at: snapshotTimestamp([watch, rebang], []),
+      total: BOARD_REGISTRY.length,
       categories: grouped,
     },
     200,
@@ -806,11 +777,83 @@ function landing(): Response {
   });
 }
 
-export default {
-  async fetch(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+async function handleSnapshotIngest(request: Request, env: Env, source: string): Promise<Response> {
+  if (!env.SNAPSHOTS || !env.HOTLENS_INGEST_SECRET) {
+    return json({ error: true, status: 503, msg: "R2 ingest is not configured." }, 503);
+  }
+  if (source !== "watch" && source !== "rebang") {
+    return json({ error: true, status: 405, msg: "Snapshot ingest accepts watch or rebang." }, 405);
+  }
+  if (request.headers.get("authorization") !== `Bearer ${env.HOTLENS_INGEST_SECRET}`) {
+    return json({ error: true, status: 401, msg: "Bad ingest credential." }, 401);
+  }
+  if (request.method === "GET") {
+    const object = await env.SNAPSHOTS.get(`v2/sources/${source}/current.json`);
+    if (!object) return json({ error: true, status: 404, msg: "No current snapshot." }, 404);
+    return json(await object.json(), 200, { "cache-control": "no-store" });
+  }
+  if (request.method !== "POST") {
+    return json({ error: true, status: 405, msg: "Snapshot ingest accepts GET or POST." }, 405);
+  }
+  const length = Number(request.headers.get("content-length") ?? 0);
+  if (length > 5 * 1024 * 1024) return json({ error: true, status: 413, msg: "Snapshot is too large." }, 413);
+  const text = await request.text();
+  if (text.length > 5 * 1024 * 1024) return json({ error: true, status: 413, msg: "Snapshot is too large." }, 413);
+  let payload: ShardPayload;
+  try {
+    payload = JSON.parse(text) as ShardPayload;
+  } catch {
+    return json({ error: true, status: 400, msg: "Snapshot must be valid JSON." }, 400);
+  }
+  if (payload.schema_version !== "2.0" || payload.category !== source || !/^[A-Za-z0-9._-]+$/.test(payload.run_id ?? "") || !Array.isArray(payload.boards)) {
+    return json({ error: true, status: 422, msg: "Snapshot v2 envelope is invalid." }, 422);
+  }
+  const expectedOrigin = source === "watch" ? "tophub" : "rebang";
+  for (const board of payload.boards) {
+    const registered = REGISTRY_BY_ID[board.hashid];
+    if (!registered || registered.source !== expectedOrigin || !Array.isArray(board.items)) {
+      return json({ error: true, status: 422, msg: `Board ${board.hashid} is not owned by ${source}.` }, 422);
+    }
+  }
+  try {
+    const serialized = JSON.stringify(payload);
+    await env.SNAPSHOTS.put(`v2/snapshots/${source}/${payload.run_id}.json`, serialized, { httpMetadata: { contentType: "application/json" } });
+    await env.SNAPSHOTS.put(`v2/sources/${source}/current.json`, serialized, { httpMetadata: { contentType: "application/json" } });
+  } catch (error) {
+    return json({ error: true, status: 503, stored: false, msg: error instanceof Error ? error.message : String(error) }, 503);
+  }
+  shardMemo.delete(`snapshot:${source}:0`);
+  return json({ stored: true, source, run_id: payload.run_id });
+}
+
+async function readiness(env: Env): Promise<Response> {
+  const sources: Record<string, { ok: boolean; boards?: number; generated_at?: string | null; error?: string }> = {};
+  for (const source of ["watch", "rebang"] as const) {
+    try {
+      let payload: ShardPayload | null = null;
+      if (env.SNAPSHOTS) {
+        const object = await env.SNAPSHOTS.get(`v2/sources/${source}/current.json`);
+        payload = object ? await object.json() as ShardPayload : null;
+      } else {
+        payload = await env.BRIEFS?.get(`snapshot:${source}:0`, "json") as ShardPayload | null;
+      }
+      if (!payload || !Array.isArray(payload.boards)) throw new Error("current snapshot is missing or malformed");
+      sources[source] = { ok: true, boards: payload.boards.length, generated_at: payload.generated_at ?? null };
+    } catch (error) {
+      sources[source] = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  const ok = Object.values(sources).every((source) => source.ok);
+  return json({ data: { status: ok ? "ok" : "unavailable", checked_at: new Date().toISOString(), sources } }, ok ? 200 : 503, { "cache-control": "no-store" });
+}
+
+async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+
+    const ingest = url.pathname.match(/^\/admin\/snapshot\/(watch|rebang)$/);
+    if (ingest) return handleSnapshotIngest(request, env, ingest[1]);
 
     // Must precede the GET-only guard: tophub POSTs here, and every retry of a
     // rejected push costs another 1u on their side.
@@ -818,18 +861,22 @@ export default {
       if (request.method !== "POST") {
         return json({ error: true, status: 405, msg: "Webhook accepts POST only." }, 405);
       }
-      // Operator escape hatch: drop a cached board without waiting for TTL.
-      // Guarded by the upstream key so it is not a public write.
+      // Operator escape hatch: durable current is deleted before the optional
+      // per-PoP accelerator. This credential is independent of provider keys.
       const purge = url.searchParams.get("purge");
       if (purge) {
         const given = request.headers.get("x-purge-key") ?? "";
-        if (!env.TOPHUB_KEY || given !== env.TOPHUB_KEY) {
+        if (!env.HOTLENS_PURGE_SECRET || !equalSecret(given, env.HOTLENS_PURGE_SECRET)) {
           return json({ error: true, status: 401, msg: "Bad purge key." }, 401);
         }
-        await caches.default.delete(webhookCacheKey(purge));
-        return json({ ok: true, purged: purge });
+        if (!/^[A-Za-z0-9]+$/.test(purge)) {
+          return json({ error: true, status: 400, msg: "Invalid board hashid." }, 400);
+        }
+        await env.SNAPSHOTS?.delete(`v2/webhook/boards/${purge}/current.json`);
+        try { await caches.default.delete(webhookCacheKey(purge)); } catch {}
+        return json({ ok: true, purged: purge, durable_deleted: Boolean(env.SNAPSHOTS) });
       }
-      return handleTophubWebhook(request, env, ctx);
+      return handleTophubWebhook(request, env);
     }
 
     if (request.method !== "GET") {
@@ -837,6 +884,7 @@ export default {
     }
 
     if (url.pathname === "/health") return json({ ok: true, service: "hotlens-api", boards: "see /v1/categories" });
+    if (url.pathname === "/health/ready") return readiness(env);
 
     // Delivery ledger. `total` is also the bill: tophub charges 1u per callback.
     if (url.pathname === "/wh/stats") {
@@ -862,57 +910,8 @@ export default {
     // --- free tier ----------------------------------------------------------
     if (url.pathname === "/v1/categories") return categoriesPayload(env);
 
-    /**
-     * The whole catalogue in one response, pre-built.
-     *
-     * Serving it by walking `/nodes?p=` costs forty round trips and measured
-     * 90 seconds on a cold path — a first run that looks hung. The archive job
-     * writes this key once a week; this endpoint is a KV read.
-     */
     if (url.pathname === "/v1/catalogue") {
-      if (!env.BRIEFS) {
-        return json({ error: true, status: 503, msg: "Catalogue store is not configured." }, 503);
-      }
-      const raw = await env.BRIEFS.get("catalogue:v1", "text").catch(() => null);
-      if (!raw) {
-        return json(
-          {
-            error: true,
-            status: 503,
-            msg: "Catalogue not published yet. Use /nodes?p=N (no key needed) until it is.",
-          },
-          503,
-        );
-      }
-      // Narrow it to what we actually serve. The published catalogue holds
-      // ~4,000 boards from upstream, most of which have no fresh data here; a
-      // listing you cannot open is worse than a shorter listing.
-      // Splice in the boards we own (rebang, watch) so the catalogue lists
-      // everything that is actually reachable, not just tophub's own set.
-      let body = raw;
-      const idx = await readIndex(env);
-      if (idx) {
-        try {
-          const parsed = JSON.parse(raw);
-          const base: Array<Record<string, unknown>> = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : [];
-          const merged = await spliceBoardMeta(env, base, idx);
-          // Keep only what the index can serve. `idx.boards` is the watchlist,
-          // so this drops every board we no longer fetch.
-          const served = merged.filter((b) => idx.boards[String(b.hashid)]);
-          body = JSON.stringify(Array.isArray(parsed) ? served : { ...parsed, data: served });
-        } catch {
-          // A malformed catalogue should still be served verbatim rather than
-          // turned into a 500; the splice is an enhancement, not a requirement.
-        }
-      }
-      return new Response(body, {
-        status: 200,
-        headers: {
-          "content-type": "application/json; charset=utf-8",
-          "cache-control": "public, max-age=3600",
-          ...CORS,
-        },
-      });
+      return json({ data: catalogueEntries(), total: BOARD_REGISTRY.length }, 200, { "cache-control": "public, max-age=3600" });
     }
 
     // --- tophub-compatible surface ------------------------------------------
@@ -969,7 +968,8 @@ async function serveNodesBoard(env: Env, hashid: string, limit: number, wantsEng
 
   const board = payload.data as Record<string, unknown>;
   const items = (board.items as RawItem[] | undefined) ?? [];
-  const generatedAt = String(payload.generated_at ?? board.generated_at ?? new Date().toISOString());
+  const shardTime = payload.generated_at ?? board.generated_at;
+  const generatedAt = validIso(shardTime) ? String(shardTime) : validIso(board.source_fetched_at) ? String(board.source_fetched_at) : null;
 
   return json(
     {
@@ -982,7 +982,7 @@ async function serveNodesBoard(env: Env, hashid: string, limit: number, wantsEng
         domain: board.domain,
         logo: "",
         items,
-        latest_update_timestamp: Math.floor(Date.parse(generatedAt) / 1000) || Math.floor(Date.now() / 1000),
+        latest_update_timestamp: generatedAt ? Math.floor(Date.parse(generatedAt) / 1000) : null,
       },
       // Extra keys are ignored by tophub clients and make the source of the
       // data explicit to anyone reading the response by hand.
@@ -1005,24 +1005,8 @@ async function serveNodesBoard(env: Env, hashid: string, limit: number, wantsEng
  * Paging has to match upstream exactly (`?p=1` is the first page) or a client
  * walking pages will silently skip boards.
  */
-async function serveNodesPage(env: Env, url: URL): Promise<Response> {
-  const raw = await env.BRIEFS?.get("catalogue:v1", "text").catch(() => null);
-  if (!raw) return json({ error: true, data: null, status: 503, msg: "Catalogue not published yet." }, 200);
-
-  let base: Array<Record<string, unknown>>;
-  try {
-    const parsed = JSON.parse(raw);
-    base = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : [];
-  } catch {
-    return json({ error: true, data: null, status: 500, msg: "Catalogue is not valid JSON." }, 200);
-  }
-
-  // The rebang and watch boards are ours, not tophub's, so they are absent from
-  // the published catalogue. Splice them in: reachable-but-unlisted is exactly
-  // the kind of gap that makes a catalogue useless for discovery.
-  const index = await readIndex(env);
-  const all = index ? await spliceBoardMeta(env, base, index) : base;
-
+async function serveNodesPage(_env: Env, url: URL): Promise<Response> {
+  const all = catalogueEntries();
   const page = Math.max(1, Number.parseInt(url.searchParams.get("p") ?? "1", 10) || 1);
   const per = 100;
   const slice = all.slice((page - 1) * per, page * per);
@@ -1096,5 +1080,21 @@ const freeMatch = url.pathname.match(/^\/v1\/boards\/([A-Za-z0-9]{6,14})$/);
       },
       404,
     );
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+    try {
+      return await handleRequest(request, env, ctx);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const storage = /kv|r2|snapshot|storage/i.test(message);
+      return json({
+        error: true,
+        status: 503,
+        code: storage ? "STORAGE_UNAVAILABLE" : "UNEXPECTED_WORKER_ERROR",
+        msg: storage ? "A snapshot storage dependency is unavailable. Retry shortly; no empty board has been substituted." : "The request could not be completed.",
+      }, 503, { "cache-control": "no-store" });
+    }
   },
 };

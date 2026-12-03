@@ -158,7 +158,7 @@ if (OFFLINE) {
     const verticals = Object.keys(cats.categories).length;
     const catalogueCount = cat.data?.length ?? cat.boards?.length ?? 0;
     if (catalogueCount !== total) {
-      record("线上结构", "fail", `/v1/categories total=${total} 但 /v1/catalogue=${catalogueCount}`, "索引与目录不一致，查 snapshot:index");
+      record("线上结构", "fail", `/v1/categories total=${total} 但 /v1/catalogue=${catalogueCount}`, "注册表目录不一致，检查 registry 生成物和 R2 current");
     } else {
       const sums = Object.values(cats.categories).reduce((n, c) => n + c.boards.length, 0);
       record("线上结构", "pass", `${total} 榜 / ${verticals} 垂类（标签相加 ${sums}）`);

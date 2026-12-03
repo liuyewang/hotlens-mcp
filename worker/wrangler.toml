@@ -16,6 +16,12 @@ routes = [
 binding = "BRIEFS"
 id = "21ecc4bba8ce4154af601fa04a694239"
 
+# Versioned snapshot source of truth. Create/configure only during the approved
+# migration window; adding this file does not create a bucket or deploy anything.
+[[r2_buckets]]
+binding = "SNAPSHOTS"
+bucket_name = "hotlens-data"
+
 # One row per webhook delivery. Doubles as the spend ledger: tophub bills 1u
 # per callback, so COUNT() over this dataset *is* the monthly bill.
 # [[analytics_engine_datasets]]  -- 需先在 Dashboard 启用，见 docs/06
