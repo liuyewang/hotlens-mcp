@@ -728,7 +728,7 @@ async function categoriesPayload(env: Env): Promise<Response> {
   }
   if (!boards.length) return json(NO_SNAPSHOT, 503);
 
-  const grouped: Record<string, { en: string; zh: string; boards: Array<{ hashid: string; name: string; display: string; domain: string; primary: string }> }> = {};
+  const grouped: Record<string, { en: string; zh: string; boards: Array<{ hashid: string; name: string; display: string; domain: string; primary: string; groups: string[] }> }> = {};
   for (const board of boards) {
     // A tagged board is listed under every vertical it belongs to, with
     // `primary` marking where it truly belongs. That keeps the list useful for
@@ -741,7 +741,10 @@ async function categoriesPayload(env: Env): Promise<Response> {
         zh: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.zh ?? key,
         boards: [],
       });
-      bucket.boards.push({ hashid: board.hashid, name: board.name, display: board.display, domain: board.domain, primary });
+      // `groups` ships with each entry so a client can tell a board that is
+      // *only* in shopping from one that also lives in tech. Without it the
+      // repeated entries look like duplicates rather than one tagged board.
+      bucket.boards.push({ hashid: board.hashid, name: board.name, display: board.display, domain: board.domain, primary, groups });
     }
   }
   const stamps = [watch?.generated_at, rebang?.generated_at].filter(Boolean).sort();

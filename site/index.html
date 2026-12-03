@@ -445,12 +445,15 @@
         <tr><th>Vertical</th><th>Boards</th><th>Key</th><th>Ask for it with</th></tr>
       </thead>
       <tbody>
-        <tr><td>News</td><td>Weibo · Zhihu Daily · MFA</td><td>no</td><td><code>category: "news"</code></td></tr>
-        <tr><td>Technology</td><td>36Kr · 虎嗅 · 少数派 · Juejin · CSDN · GitHub · 创业邦 · 站酷 · 小众软件 · 异次元</td><td>no</td><td><code>category: "tech"</code></td></tr>
-        <tr><td>Entertainment</td><td>Bilibili · Douyin · Douban Movies · <b>WeChat Official Accounts</b> · WeChat Read · Xiaohongshu · ONE</td><td>no</td><td><code>category: "ent"</code></td></tr>
-        <tr><td>Community</td><td>Zhihu · Baidu Tieba</td><td>no</td><td><code>category: "community"</code></td></tr>
-        <tr><td>Shopping</td><td>Taobao/Tmall · Pinduoduo · 今日热卖 · Google Alert 服装</td><td>no</td><td><code>category: "shopping"</code></td></tr>
-        <tr><td>Finance</td><td>Xueqiu · 第一财经 · 东方财富 · 新浪财经 · 国家统计局</td><td>no</td><td><code>category: "finance"</code></td></tr>
+<!-- AUTO:boards:start -->
+        <tr><td>News</td><td>Weibo 微博 · Zhihu Daily 知乎日报 · MFA 外交部 · <b>WeChat Official Accounts 微信公众号*</b></td><td>no</td><td><code>category: "news"</code></td></tr>
+        <tr><td>Technology</td><td>36Kr 36氪 ×2 · 虎嗅 · 少数派 · Juejin 掘金 · CSDN · GitHub · 创业邦 · 站酷 · 小众软件 · 异次元软件世界 · <b>WeChat Official Accounts 微信公众号*</b></td><td>no</td><td><code>category: "tech"</code></td></tr>
+        <tr><td>Entertainment</td><td>Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · <b>WeChat Official Accounts 微信公众号*</b> · WeChat Read 微信读书 · MCN机构 · ONE·一个 · Xiaohongshu 小红书*</td><td>no</td><td><code>category: "ent"</code></td></tr>
+        <tr><td>Community</td><td>Zhihu 知乎 · Baidu Tieba 百度贴吧</td><td>no</td><td><code>category: "community"</code></td></tr>
+        <tr><td>Shopping</td><td>Taobao/Tmall 淘宝·天猫 ×2 · Pinduoduo 拼多多 · 今日热卖 · Google Alert 服装趋势 · Google Alert 电商服装</td><td>no</td><td><code>category: "shopping"</code></td></tr>
+        <tr><td>Finance</td><td>Xueqiu 雪球 · 第一财经 · 东方财富 · 新浪财经 · 国家统计局 · 美国信用卡指南</td><td>no</td><td><code>category: "finance"</code></td></tr>
+        <tr><td>General</td><td><b>WeChat Official Accounts 微信公众号*</b> · Xiaohongshu 小红书*</td><td>no</td><td><code>category: "general"</code></td></tr>
+<!-- AUTO:boards:end -->
       </tbody>
     </table>
 
@@ -458,7 +461,8 @@
       Verticals are tags, not drawers. <b>WeChat Official Accounts</b> is filed under
       entertainment, but its front page runs about 60% technology, finance and politics —
       so it also answers to <code>category: "tech"</code> and <code>category: "general"</code>.
-      A board that belongs to several verticals says so in <code>primary</code>.
+      A <b>*</b> means the board belongs to several verticals, so it shows up in more than one row —
+      one board listed twice, not two boards. Every entry says where it truly lives in <code>primary</code>.
     </p>
 
     <div class="note">

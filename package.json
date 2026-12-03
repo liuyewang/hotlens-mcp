@@ -36,7 +36,8 @@
     "archive": "node dist/archive/cli.js",
     "archive:install": "bash scripts/install-archive-cron.sh",
     "check:boards": "node scripts/check-boards.mjs",
-    "check:boards:fix": "node scripts/check-boards.mjs --fix"
+    "check:boards:fix": "node scripts/check-boards.mjs --fix",
+    "gen:boards": "node scripts/gen-boards.mjs"
   },
   "keywords": [
     "mcp",

@@ -1,0 +1,57 @@
+{
+  "_readme": "每个榜在对外表格里的显示名。加新榜后必须在这里补一条，否则 gen:boards 会报错点名。label 相同的榜会自动合并成 ×N（比如两个 36氪 显示为 36Kr ×2）。",
+  "_caution": "微信公众号（WxPub00001）和微信读书（4KvxEX0dkx）是两个产品，label 必须写成 WeChat Official Accounts 和 WeChat Read，不能都叫 WeChat。",
+  "_bold": ["WxPub00001"],
+  "verticals": {
+    "news": "News",
+    "tech": "Technology",
+    "ent": "Entertainment",
+    "community": "Community",
+    "shopping": "Shopping",
+    "finance": "Finance",
+    "general": "General"
+  },
+  "boards": {
+    "KqndgxeLl9": "Weibo 微博",
+    "KMZd7VOvrO": "Zhihu Daily 知乎日报",
+    "3adqZlMeng": "MFA 外交部",
+
+    "Q1Vd5Ko85R": "36Kr 36氪",
+    "qndgNRZvLl": "36Kr 36氪",
+    "5VaobgvAj1": "虎嗅",
+    "Y2KeDGQdNP": "少数派",
+    "QaqeEaVe9R": "Juejin 掘金",
+    "n3moBVoN5O": "CSDN",
+    "rYqoXQ8vOD": "GitHub",
+    "3QeLX0Ge7k": "创业邦",
+    "VaobJ88oAj": "站酷",
+    "mproPp5oq6": "小众软件",
+    "WnBe0pbe37": "异次元软件世界",
+
+    "74KvxwokxM": "Bilibili 哔哩哔哩",
+    "DpQvNABoNE": "Douyin 抖音",
+    "mDOvnyBoEB": "Douban Movies 豆瓣电影",
+    "WxPub00001": "WeChat Official Accounts 微信公众号",
+    "4KvxEX0dkx": "WeChat Read 微信读书",
+    "YqoXzVXdOD": "MCN机构",
+    "Q1Vd5RLe85": "ONE·一个",
+    "L4MdA5ldxD": "Xiaohongshu 小红书",
+
+    "mproPpoq6O": "Zhihu 知乎",
+    "Om4ejxvxEN": "Baidu Tieba 百度贴吧",
+
+    "yjvQDpjobg": "Taobao/Tmall 淘宝·天猫",
+    "7Gdab3peQy": "Taobao/Tmall 淘宝·天猫",
+    "ARe1QZ2e7n": "Pinduoduo 拼多多",
+    "x9ozqX7eXb": "今日热卖",
+    "wkvl61yez1": "Google Alert 服装趋势",
+    "WmoOrPRe4E": "Google Alert 电商服装",
+
+    "X12owXzvNV": "Xueqiu 雪球",
+    "0MdKam4ow1": "第一财经",
+    "Vaob1JqeAj": "东方财富",
+    "rx9ozj7oXb": "新浪财经",
+    "Ywv4J0xePa": "国家统计局",
+    "5PdM1qGdmg": "美国信用卡指南"
+  }
+}

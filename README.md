@@ -59,16 +59,19 @@ Restart the client. Five tools appear.
 
 Coverage is deliberately narrow. Thirty-six boards, chosen because they are the ones people actually read — not a mirror of a 4,000-board directory where most entries go stale.
 
+<!-- AUTO:boards:start -->
 | Vertical | Boards |
 |---|---|
-| News 综合 | Weibo 热搜 · Zhihu Daily 知乎日报 · MFA 外交部 |
-| Technology 科技 | 36Kr ×2 · 虎嗅 · 少数派 · 掘金 · CSDN · GitHub · 创业邦 · 站酷 · 小众软件 · 异次元软件世界 |
-| Entertainment 娱乐 | Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · **WeChat Official Accounts 微信公众号** · WeChat Read 微信读书 · MCN机构 · ONE · 小红书 |
+| News 综合新闻 | Weibo 微博 · Zhihu Daily 知乎日报 · MFA 外交部 · **WeChat Official Accounts 微信公众号*** |
+| Technology 科技 | 36Kr 36氪 ×2 · 虎嗅 · 少数派 · Juejin 掘金 · CSDN · GitHub · 创业邦 · 站酷 · 小众软件 · 异次元软件世界 · **WeChat Official Accounts 微信公众号*** |
+| Entertainment 娱乐 | Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · **WeChat Official Accounts 微信公众号*** · WeChat Read 微信读书 · MCN机构 · ONE·一个 · Xiaohongshu 小红书* |
 | Community 社区 | Zhihu 知乎 · Baidu Tieba 百度贴吧 |
-| Shopping 购物 | Taobao 淘宝·天猫 ×2 · Pinduoduo 拼多多 · 今日热卖 · Google Alert 服装趋势 ×2 |
+| Shopping 购物 | Taobao/Tmall 淘宝·天猫 ×2 · Pinduoduo 拼多多 · 今日热卖 · Google Alert 服装趋势 · Google Alert 电商服装 |
 | Finance 财经 | Xueqiu 雪球 · 第一财经 · 东方财富 · 新浪财经 · 国家统计局 · 美国信用卡指南 |
+| General 综合 | **WeChat Official Accounts 微信公众号*** · Xiaohongshu 小红书* |
+<!-- AUTO:boards:end -->
 
-Verticals are **tags, not drawers**. A mixed board is listed under every vertical it belongs to and carries a `primary` marker: WeChat Official Accounts is tagged `ent`, `general`, `news` and `tech`, because its front page runs roughly 60% technology, finance and politics despite being filed under entertainment. `list_hot_topics({category: "tech"})` returns it; `list_hot_topics({category: "general"})` returns the mixed boards as a group.
+A `*` marks a board that belongs to several verticals, so it appears in more than one row above — `*` is one board listed twice, not two boards. Verticals are **tags, not drawers**. A mixed board is listed under every vertical it belongs to and carries a `primary` marker: WeChat Official Accounts is tagged `ent`, `general`, `news` and `tech`, because its front page runs roughly 60% technology, finance and politics despite being filed under entertainment. `list_hot_topics({category: "tech"})` returns it; `list_hot_topics({category: "general"})` returns the mixed boards as a group.
 
 Freshness: **webhook pushes in real time, plus a snapshot twice a day** as a floor. Every response carries `source` (`webhook` or `snapshot`) and `generated_at`, so a caller can always tell how old an answer is.
 
