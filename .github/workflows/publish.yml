@@ -1,0 +1,85 @@
+name: Publish
+
+# 打 tag 触发：git tag v0.8.0 && git push origin v0.8.0
+# 全流程零长期凭据：npm 走 Trusted Publishing（OIDC），Registry 走 github-oidc。
+on:
+  push:
+    tags: ["v*"]
+  # 手动重跑：Actions 页面点 Run workflow，指定已存在的 tag
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # OIDC —— npm provenance + MCP Registry 认证，两者都靠它
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "lts/*"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify tag matches package.json
+        run: |
+          TAG="${GITHUB_REF#refs/tags/v}"
+          PKG="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::tag v$TAG 与 package.json 的 $PKG 不一致"
+            exit 1
+          fi
+          echo "版本一致：$PKG"
+
+      - name: Sync server.json version
+        run: |
+          # 三处版本必须一致，否则 publish 才会报错，validate 不一定拦得住。
+          TAG="${GITHUB_REF#refs/tags/v}"
+          node -e "
+            const fs=require('fs');
+            const d=JSON.parse(fs.readFileSync('server.json','utf8'));
+            d.version='${TAG}';
+            d.packages[0].version='${TAG}';
+            fs.writeFileSync('server.json', JSON.stringify(d,null,2)+'\n');
+            console.log('server.json →', d.version);
+          "
+
+      - name: Publish to npm
+        # 无 NPM_TOKEN：npmjs.com 上给这个包配了 Trusted Publisher 后，
+        # OIDC 直接换短期凭证，--provenance 会打包源信息。
+        run: npm publish --access public --provenance
+
+      - name: Install mcp-publisher
+        run: |
+          ARCH="$(uname -m)"
+          case "$ARCH" in
+            x86_64) PLATFORM="linux_amd64" ;;
+            aarch64|arm64) PLATFORM="linux_arm64" ;;
+            *) echo "::error::unsupported arch $ARCH"; exit 1 ;;
+          esac
+          curl -fsSL -o mcp.tar.gz \
+            "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_${PLATFORM}.tar.gz"
+          tar xzf mcp.tar.gz mcp-publisher
+          chmod +x mcp-publisher
+          rm -f mcp.tar.gz
+          ./mcp-publisher --version
+
+      - name: Validate server.json
+        run: ./mcp-publisher validate
+
+      - name: Publish to MCP Registry
+        # 不需要 PAT：OIDC token 里带着 repository 归属，
+        # Registry 据此确认 io.github.liuyewang 这个命名空间属于本仓库。
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
