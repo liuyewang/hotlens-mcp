@@ -1,8 +1,8 @@
 {
   "name": "hotlens-mcp",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "mcpName": "io.github.liuyewang/hotlens-mcp",
-  "description": "Free MCP server for China's trending topics — 35 boards across 6 verticals, in English, no API key and no quota.",
+  "description": "Free MCP server for China's trending topics — 36 boards across 7 verticals (Weibo, Douyin, Xiaohongshu, WeChat, Pinduoduo and more), in English, no API key and no quota.",
   "type": "module",
   "bin": {
     "hotlens-mcp": "dist/index.js",
@@ -61,7 +61,10 @@
     "llm",
     "claude",
     "cursor",
-    "news-api"
+    "news-api",
+    "wechat",
+    "wechat-official-accounts",
+    "trending"
   ],
   "license": "MIT",
   "dependencies": {

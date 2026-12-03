@@ -54,7 +54,7 @@ function asBoard(free: { hashid: string; name: string; display: string; domain: 
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is trending in China right now. Free: no API key, no signup, no quota. Covers 35 boards in six verticals (news, tech, ent, community, shopping, finance), kept fresh by real-time upstream webhook pushes with a twice-daily snapshot as the floor. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on Taobao/Pinduoduo, `{category:\"tech\"}` for 36kr/虎嗅/掘金, or `{category:\"ent\"}` for Bilibili/Douyin/豆瓣电影. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
+    "List what is trending in China right now. Free: no API key, no signup, no quota. Covers 36 boards in seven verticals (news, tech, ent, community, shopping, finance, general), kept fresh by real-time upstream webhook pushes with a twice-daily snapshot as the floor. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on Taobao/Pinduoduo, `{category:\"tech\"}` for 36kr/虎嗅/掘金, or `{category:\"ent\"}` for Bilibili/Douyin/豆瓣电影. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
     {
       category: z
         .enum(FREE_CATEGORIES)

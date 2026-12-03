@@ -7,6 +7,8 @@
 
 **What China is talking about right now — and why it matters.**
 
+36 boards from Weibo, Douyin, Bilibili, Zhihu, Xiaohongshu, WeChat and Pinduoduo, in English, free for any AI agent. No key, no quota.
+
 An MCP server that turns Chinese trending topics into English context an agent can actually use. Raw headlines like `孙颖莎11比0后笑了` mean nothing to a model without Chinese internet knowledge. HotLens returns the English headline, the background, the reason it matters, and a confidence score.
 
 Website: **https://hotlens.ai**
@@ -91,7 +93,7 @@ With `lang: "en"`, every item whose headline the morning brief already saw gains
 
 ### `list_boards`
 
-The catalogue of what exists. Now short and honest: 35 boards, every one of them readable.
+The catalogue of what exists. Now short and honest: 36 boards, every one of them readable.
 
 ```
 list_boards({ category: "finance", limit: 20 })
@@ -177,7 +179,7 @@ Without a key, `list_hot_topics`, `list_boards` and `cross_platform_view` still 
 Three paths, in order of freshness:
 
 1. **Webhook.** The upstream aggregator pushes a board to us when it changes. Stored in the edge cache, served immediately.
-2. **Snapshot.** A local job re-fetches all 35 boards twice a day. This is the floor, not the ceiling: if a push is missed, the answer is at most twelve hours old, never months.
+2. **Snapshot.** A local job re-fetches all 36 boards twice a day. This is the floor, not the ceiling: if a push is missed, the answer is at most twelve hours old, never months.
 3. **Direct scrape.** Xiaohongshu and Pinduoduo are parsed from `rebang.today`, because the aggregator stopped updating them — its `/nodes` still answers, but with a cache from weeks earlier.
 
 Some boards are also fetched from their own public endpoints at call time (Weibo, Douyin, Baidu, Bilibili, Juejin, Hacker News). Those fail independently: one 403 does not take down the others, and `warnings` names which one broke.

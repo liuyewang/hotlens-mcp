@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HotLens MCP — China Trending Topics in English, Free</title>
-<meta name="description" content="Free MCP server for China trending topics: 35 boards from Weibo, Douyin, Bilibili, Zhihu, Xiaohongshu and more, in English with context an AI agent can use.">
+<title>HotLens — China Trending Topics API &amp; Free MCP Server</title>
+<meta name="description" content="Free MCP server for China trending topics: 36 boards from Weibo, Douyin, Xiaohongshu, WeChat and Bilibili, in English with context an AI agent can use. No API key.">
 <link rel="canonical" href="https://hotlens.ai/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12,14 +12,14 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hotlens.ai/">
 <meta property="og:site_name" content="HotLens">
-<meta property="og:title" content="HotLens MCP — China Trending Topics in English, Free">
-<meta property="og:description" content="Free MCP server for China trending topics: 35 boards from Weibo, Douyin, Bilibili, Zhihu and Xiaohongshu, in English with context an AI agent can use.">
+<meta property="og:title" content="HotLens — China Trending Topics API &amp; Free MCP Server">
+<meta property="og:description" content="China trending topics in English: Weibo hot search, Douyin, Xiaohongshu, WeChat and 32 more boards, free for any AI agent. No API key, no quota.">
 <meta property="og:image" content="https://hotlens.ai/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="HotLens MCP — China Trending Topics in English, Free">
-<meta name="twitter:description" content="Chinese trending topics, turned into English context an agent can use.">
+<meta name="twitter:title" content="HotLens — China Trending Topics in English, Free">
+<meta name="twitter:description" content="36 Chinese trending boards — Weibo, Douyin, Xiaohongshu, WeChat — as English context any AI agent can read. Free, no key.">
 <meta name="twitter:image" content="https://hotlens.ai/og.png">
 <script type="application/ld+json">
 {
@@ -44,11 +44,11 @@
     "url": "https://github.com/liuyewang"
   },
   "featureList": [
-    "List what is trending in China right now across 35 boards in six verticals, free and without an API key",
+    "List what is trending in China right now across 36 boards in seven verticals, free and without an API key",
     "Explain a Chinese headline in English: what happened, who is involved, why it matters",
     "Compare how the same topic ranks across platforms, and say when a source could not be reached"
   ],
-  "keywords": "MCP server, China trending topics, Weibo hot search, Douyin, Xiaohongshu, Pinduoduo, Zhihu, Bilibili, Chinese social media API, free, Claude, AI agent"
+  "keywords": "MCP server, China trending topics, Weibo hot search, Douyin, Xiaohongshu, WeChat, Pinduoduo, Zhihu, Bilibili, Chinese social media API, free, Claude, AI agent"
 }
 </script>
 <style>
@@ -297,7 +297,7 @@
       <code class="cmd"><span class="prompt">$</span>npx -y hotlens-mcp</code>
       <button class="copy" data-copy="npx -y hotlens-mcp">Copy</button>
     </div>
-    <div class="hint">No account. No API key. No quota. 35 boards across 6 verticals — news, tech, entertainment, community, shopping, finance — all free. Explanations are opt-in (BYOK).</div>
+    <div class="hint">No account. No API key. No quota. 36 boards across 7 verticals — news, tech, entertainment, community, shopping, finance, general — all free. Explanations are opt-in (BYOK).</div>
   </div>
 </section>
 
@@ -365,7 +365,7 @@
   <span class="k">"limit"</span>: 20
 }
 
-<span class="c">→ 35 boards, e.g.</span>
+<span class="c">→ 36 boards, e.g.</span>
 { <span class="k">"domain"</span>: <span class="s">"xueqiu.com"</span>,
   <span class="k">"name"</span>: <span class="s">"雪球"</span> }</pre>
       </div>
@@ -431,13 +431,13 @@
   <div class="wrap">
     <h2>What it reads</h2>
     <p class="lead">
-      35 boards across 6 verticals, none of them requiring a key. Freshness comes from
+      36 boards across 7 verticals, none of them requiring a key. Freshness comes from
       upstream webhook pushes in real time, with a twice-daily snapshot as the floor.
       Each source fails independently, so one blocked request does not take down the rest.
     </p>
     <p class="lead">
       The list is short on purpose. A 4,000-board directory reads as generous until you
-      click one and get nothing — these 35 are the ones with data behind them.
+      click one and get nothing — these 36 are the ones with data behind them.
     </p>
 
     <table>
