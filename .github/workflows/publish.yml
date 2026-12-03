@@ -40,19 +40,30 @@ jobs:
           npm run gen:boards -- --check
 
       - name: Verify tag matches package.json
+        # 手动重跑时没有 tag，直接用 package.json 的版本——那正是要补发的版本。
         run: |
-          TAG="${GITHUB_REF#refs/tags/v}"
           PKG="$(node -p "require('./package.json').version")"
-          if [ "$TAG" != "$PKG" ]; then
-            echo "::error::tag v$TAG 与 package.json 的 $PKG 不一致"
-            exit 1
-          fi
-          echo "版本一致：$PKG"
+          case "$GITHUB_REF" in
+            refs/tags/*)
+              TAG="${GITHUB_REF#refs/tags/v}"
+              if [ "$TAG" != "$PKG" ]; then
+                echo "::error::tag v$TAG 与 package.json 的 $PKG 不一致"
+                exit 1
+              fi
+              echo "版本一致：$PKG"
+              ;;
+            *)
+              echo "手动触发，按 package.json 的 $PKG 发布"
+              ;;
+          esac
 
       - name: Sync server.json version
         run: |
           # 三处版本必须一致，否则 publish 才会报错，validate 不一定拦得住。
-          TAG="${GITHUB_REF#refs/tags/v}"
+          case "$GITHUB_REF" in
+            refs/tags/*) TAG="${GITHUB_REF#refs/tags/v}" ;;
+            *) TAG="$(node -p "require('./package.json').version")" ;;
+          esac
           node -e "
             const fs=require('fs');
             const d=JSON.parse(fs.readFileSync('server.json','utf8'));
@@ -65,7 +76,14 @@ jobs:
       - name: Publish to npm
         # 无 NPM_TOKEN：npmjs.com 上给这个包配了 Trusted Publisher 后，
         # OIDC 直接换短期凭证，--provenance 会打包源信息。
-        run: npm publish --access public --provenance
+        # 版本已存在时跳过 —— 重跑常常只是为了补发 Registry，不该因此整条失败。
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if npm view "hotlens-mcp@$V" version >/dev/null 2>&1; then
+            echo "npm 上已有 $V，跳过发布，继续走 Registry"
+          else
+            npm publish --access public --provenance
+          fi
 
       - name: Wait for npm to serve the new version
         # Registry 发布时会去 npm 校验这个版本真实存在。npm publish 报成功之后
@@ -75,15 +93,17 @@ jobs:
         # （workflow_dispatch 触发时 GITHUB_REF 不是 tag）。
         run: |
           V=$(node -p "require('./server.json').version")
-          for i in $(seq 1 36); do
-            if curl -fsS "https://registry.npmjs.org/hotlens-mcp/$V" >/dev/null 2>&1; then
+          # 0.7.4 实测超过 180 秒才可见（npm publish 返回成功后 CDN 仍未同步），
+          # 窗口放宽到 300 秒。加 no-cache 避免读到中间节点的旧响应。
+          for i in $(seq 1 60); do
+            if curl -fsS -H "Cache-Control: no-cache" "https://registry.npmjs.org/hotlens-mcp/$V" >/dev/null 2>&1; then
               echo "npm 已可查 $V（第 ${i} 次，约 $((i*5)) 秒）"
               exit 0
             fi
-            echo "等待 npm 传播 $V ... ($i/36)"
+            echo "等待 npm 传播 $V ... ($i/60)"
             sleep 5
           done
-          echo "::error::npm 上 180 秒内未出现 $V"
+          echo "::error::npm 上 300 秒内未出现 $V"
           exit 1
 
       - name: Install mcp-publisher
