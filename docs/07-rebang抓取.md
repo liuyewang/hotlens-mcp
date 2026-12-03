@@ -170,3 +170,52 @@ CF_TOKEN=... node ~/.hotlens/rebang-fetch.mjs
 * [ ] 小红书热度与点赞两个指标的取舍已定（取热度），若后续想同时保留，可在 `extra` 里拼成 `热度1405万 · 赞19.6万`
 
 * [ ] 拼多多 18 个细分榜（百货 / 美食 / 居家 / 数码…）尚未纳入，目前只取主榜
+---
+
+## 八、微信公众号榜（2026-12-03 新增）
+
+地址是 `https://rebang.today/?tab=wechat`，但导航里显示的文字是「公众号」，不是「微信」——搜「微信」会误入 `weread`（微信读书），那是另一个榜。
+
+### 8.1 为什么必须用浏览器
+
+这个榜和上面两个不是一个技术栈，逐层试过：
+
+| 尝试 | 结果 |
+| --- | --- |
+| curl + 桌面 UA | 200 / 1.0 MB，但 `article` 计数为 0 |
+| 猜 `/api/latest`、`/api/items`、`/api/list` | 全 404，HTML 里没有任何 `/api/` 字面量 |
+| Next.js RSC（`RSC: 1`） | 307 → 614 KB flight 数据，里面只有 24 条 SEO 文案，无标题 |
+| Chrome `--dump-dom`（含 20s 虚拟时间） | 820 KB，`article` 仍为 0——拿到的是 SPA 外壳 |
+| **ego-browser（真实 Chromium）** | **20 条，一次成功** |
+
+结论：数据是客户端 `useEffect` 异步取回后再渲染的，静态路径没有出路。
+
+### 8.2 程序与调用关系
+
+- 抓取脚本：`~/.hotlens/ego/fetch-wechat.js`（ego-browser 脚本，非普通 node）
+- 产出：`/Users/guan/.hotlens/rebang/wechat-latest.json`
+- 由 `rebang-fetch.mjs` 的第三个 TARGET 通过 `external` 分支调用，**不单独排定时任务**，跟着 rebang 的 07:10 / 13:10 / 19:10 / 23:50 一起跑
+- `fetchExternal()` 会先删旧文件再跑 ego：否则 ego 挂掉时会读到上一轮的陈旧数据，当成今天的写上线
+
+### 8.3 字段对齐（与其他榜一致）
+
+| 字段 | 其他榜 | 公众号榜 |
+| --- | --- | --- |
+| `extra` | 热度 `1.1M` / `1405万` | `虎嗅APP · 33分钟前` |
+| `description` | 空 | 导语，最多 140 字 |
+
+公众号榜没有热度值，它按「最新」排序，所以 `extra` 用「公众号 · 相对时间」，这是它唯一可比的指标。DOM 选择器：
+
+- 标题 `a[data-item-title-link]`
+- 摘要 `a.mt-2.hidden`
+- 公众号名 `span.min-w-0.truncate`
+- 时间 `span.shrink-0.font-medium`
+
+### 8.4 分组与 hashid
+
+- `group: "news"` —— 微信榜自身还有 tech/ai/finance 等二级 tab，但我们只公开 6 个垂类，综合资讯落到 news
+- `hashid: "WxPub00001"` —— 自定义，tophub 侧从来没有公众号榜，没有旧 id 可沿用
+
+### 8.5 只取首屏 20 条
+
+页面是无限滚动（底部 `status "滚动到底部自动加载更多"`），只取首屏 20 条，与小红书/拼多多一致。要更多得在 ego 脚本里加滚动。

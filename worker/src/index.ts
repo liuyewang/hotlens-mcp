@@ -231,6 +231,9 @@ interface SnapshotIndex {
  */
 /** The only shard the service reads. Everything else in KV is legacy. */
 const WATCH_SHARD_KEY = "snapshot:watch:0";
+// The boards we scrape ourselves, because tophub stopped updating them
+// (Xiaohongshu, Pinduoduo) or never had them at all (WeChat official accounts).
+const REBANG_SHARD_KEY = "snapshot:rebang:0";
 
 const CATEGORY_ALIASES: Record<string, string> = {
   ent: "ent",
@@ -302,7 +305,10 @@ async function spliceBoardMeta(
         display: board?.display ?? "热榜",
         domain: board?.domain ?? "",
         cid: "-1",
-        category: where.split(":")[0],
+        // A scraper-owned board carries its own vertical in the shard; without
+        // it, category falls back to the storage path ("rebang"), which is not
+        // one of the six public verticals.
+        category: board?.group ?? where.split(":")[0],
       };
       const at = pos.get(hashid);
       if (at === undefined) {
@@ -363,6 +369,27 @@ async function readShard(env: Env, key: string): Promise<ShardPayload | null> {
   if (shardMemo.size > 200) shardMemo.clear();
   shardMemo.set(key, { at: Date.now(), data: raw });
   return raw;
+}
+
+/**
+ * Every board the service publishes, from both shards.
+ *
+ * Two write paths feed this: the webhook for boards tophub still updates
+ * (watch shard) and our own scraper for the ones it dropped or never had
+ * (rebang shard). Xiaohongshu and Pinduoduo are present in both — the watchlist
+ * still lists them — so scraped wins and duplicates are dropped.
+ */
+async function mergedBoards(env: Env): Promise<SnapshotBoard[]> {
+  const watch = await readShard(env, WATCH_SHARD_KEY);
+  const rebang = await readShard(env, REBANG_SHARD_KEY);
+  const seen = new Set<string>();
+  const out: SnapshotBoard[] = [];
+  for (const b of [...(rebang?.boards ?? []), ...(watch?.boards ?? [])]) {
+    if (b.error || seen.has(b.hashid)) continue;
+    seen.add(b.hashid);
+    out.push(b);
+  }
+  return out;
 }
 
 const NO_SNAPSHOT = {
@@ -614,16 +641,16 @@ async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promi
  */
 async function serveCategorySnapshot(env: Env, category: string, maxBoards: number): Promise<Response> {
   const canonical = CATEGORY_ALIASES[category] ?? category;
-  const shard = await readShard(env, WATCH_SHARD_KEY);
-  if (!shard) return json(NO_SNAPSHOT, 503);
+  const boards = await mergedBoards(env);
+  if (!boards.length) return json(NO_SNAPSHOT, 503);
 
-  const pool = shard.boards.filter((b) => (b.group ?? "news") === canonical);
+  const pool = boards.filter((b) => (b.group ?? "news") === canonical);
   if (!pool.length) {
     return json(
       {
         error: true,
         status: 404,
-        msg: `No board in the ${canonical} vertical. The service covers ${shard.boards.length} curated boards; GET /v1/categories lists them all.`,
+        msg: `No board in the ${canonical} vertical. The service covers ${boards.length} curated boards; GET /v1/categories lists them all.`,
       },
       404,
     );
@@ -633,7 +660,11 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
     {
       data: {
         category: canonical,
-        generated_at: shard.generated_at,
+        // Both shards carry their own stamp; the response is a merge of them, so
+        // report the newer one rather than whichever happened to be read last.
+        generated_at: (
+          await readShard(env, WATCH_SHARD_KEY)
+        )?.generated_at ?? new Date().toISOString(),
         attempted: pool.length,
         ok: pool.filter((b) => !b.error).length,
         returned: Math.min(maxBoards, pool.length),
@@ -653,11 +684,26 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
  * grown to hundreds, and then again when it shrank back).
  */
 async function categoriesPayload(env: Env): Promise<Response> {
-  const shard = await readShard(env, WATCH_SHARD_KEY);
-  if (!shard) return json(NO_SNAPSHOT, 503);
+  const watch = await readShard(env, WATCH_SHARD_KEY);
+  // The rebang shard is a separate write path (a scraper, not a webhook), so it
+  // has to be merged in explicitly. Before this, Xiaohongshu and Pinduoduo were
+  // reachable by hashid but invisible to anyone browsing the categories list.
+  const rebang = await readShard(env, REBANG_SHARD_KEY);
+  // Xiaohongshu and Pinduoduo exist in both shards: the watchlist still lists
+  // them (they were subscribed before the scraper took over), so listing both
+  // would show the same board twice — and the watch copy is the dead one.
+  // Scraped wins; first writer wins, so rebang goes first.
+  const seen = new Set<string>();
+  const boards: SnapshotBoard[] = [];
+  for (const b of [...(rebang?.boards ?? []), ...(watch?.boards ?? [])]) {
+    if (b.error || seen.has(b.hashid)) continue;
+    seen.add(b.hashid);
+    boards.push(b);
+  }
+  if (!boards.length) return json(NO_SNAPSHOT, 503);
 
   const grouped: Record<string, { en: string; zh: string; boards: Array<{ hashid: string; name: string; display: string; domain: string }> }> = {};
-  for (const board of shard.boards) {
+  for (const board of boards) {
     const key = board.group ?? "news";
     const bucket = (grouped[key] ??= {
       en: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.en ?? key,
@@ -666,12 +712,13 @@ async function categoriesPayload(env: Env): Promise<Response> {
     });
     bucket.boards.push({ hashid: board.hashid, name: board.name, display: board.display, domain: board.domain });
   }
+  const stamps = [watch?.generated_at, rebang?.generated_at].filter(Boolean).sort();
   return json(
     {
       service: "hotlens-api",
       note: "Every board this service covers. No key, no signup, no charge. Read one with GET /v1/boards/:hashid.",
-      generated_at: shard.generated_at,
-      total: shard.boards.length,
+      generated_at: stamps.at(-1),
+      total: boards.length,
       categories: grouped,
     },
     200,
