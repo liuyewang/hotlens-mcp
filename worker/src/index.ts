@@ -52,6 +52,11 @@ async function loadCatalogue(env: Env): Promise<Map<string, BoardMeta>> {
 const SNAPSHOT_HTTP_TTL = 300;
 
 const CATEGORY_LABELS: Record<string, { en: string; zh: string }> = {
+  // `general` exists for boards whose content is genuinely mixed: WeChat
+  // official accounts, Weibo hot search. Forcing those into one vertical was
+  // the old compromise; now they carry `general` as their primary and list the
+  // concrete verticals as extra tags.
+  general: { en: "General and mixed", zh: "综合" },
   news: { en: "News and current affairs", zh: "综合新闻" },
   tech: { en: "Technology", zh: "科技" },
   finance: { en: "Finance and markets", zh: "财经" },
@@ -330,6 +335,13 @@ interface SnapshotBoard {
   items: RawItem[];
   /** Vertical, assigned when the board was added to the watchlist. */
   group?: string;
+  /**
+   * Every vertical this board belongs to, primary first; `group` is `groups[0]`.
+   * A mixed board (WeChat accounts, Weibo hot search) lists several — the point
+   * of tags is that `?category=tech` should surface WeChat's tech stories
+   * without pretending the whole board is a tech board.
+   */
+  groups?: string[];
   error?: string;
 }
 
@@ -392,8 +404,20 @@ async function mergedBoards(env: Env): Promise<SnapshotBoard[]> {
   return out;
 }
 
-const NO_SNAPSHOT = {
-  error: true,
+/**
+ * Every vertical a board belongs to, primary first.
+ *
+ * `group` stays authoritative for boards we never tagged, so this is safe to
+ * call on the whole catalogue. Aliases are resolved here rather than at write
+ * time: old shards still say `entertainment`, and a rename should not require
+ * rewriting KV.
+ */
+function boardGroups(b: SnapshotBoard): string[] {
+  const raw = b.groups?.length ? b.groups : [b.group ?? "news"];
+  return [...new Set(raw.map((g) => CATEGORY_ALIASES[g] ?? g))];
+}
+
+const NO_SNAPSHOT = {  error: true,
   status: 503,
   msg: "No snapshot published yet. Run `hotlens-snapshot` on the machine holding the key; until then there is nothing to serve.",
 };
@@ -644,7 +668,9 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
   const boards = await mergedBoards(env);
   if (!boards.length) return json(NO_SNAPSHOT, 503);
 
-  const pool = boards.filter((b) => (b.group ?? "news") === canonical);
+  // A board with tags answers to every one of them: `?category=tech` must find
+  // WeChat's tech stories even though WeChat's primary vertical is `general`.
+  const pool = boards.filter((b) => boardGroups(b).includes(canonical));
   if (!pool.length) {
     return json(
       {
@@ -702,15 +728,21 @@ async function categoriesPayload(env: Env): Promise<Response> {
   }
   if (!boards.length) return json(NO_SNAPSHOT, 503);
 
-  const grouped: Record<string, { en: string; zh: string; boards: Array<{ hashid: string; name: string; display: string; domain: string }> }> = {};
+  const grouped: Record<string, { en: string; zh: string; boards: Array<{ hashid: string; name: string; display: string; domain: string; primary: string }> }> = {};
   for (const board of boards) {
-    const key = board.group ?? "news";
-    const bucket = (grouped[key] ??= {
-      en: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.en ?? key,
-      zh: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.zh ?? key,
-      boards: [],
-    });
-    bucket.boards.push({ hashid: board.hashid, name: board.name, display: board.display, domain: board.domain });
+    // A tagged board is listed under every vertical it belongs to, with
+    // `primary` marking where it truly belongs. That keeps the list useful for
+    // browsing ("what's in tech") without pretending WeChat only does tech.
+    const groups = boardGroups(board);
+    const primary = groups[0];
+    for (const key of groups) {
+      const bucket = (grouped[key] ??= {
+        en: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.en ?? key,
+        zh: CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS]?.zh ?? key,
+        boards: [],
+      });
+      bucket.boards.push({ hashid: board.hashid, name: board.name, display: board.display, domain: board.domain, primary });
+    }
   }
   const stamps = [watch?.generated_at, rebang?.generated_at].filter(Boolean).sort();
   return json(
@@ -718,6 +750,8 @@ async function categoriesPayload(env: Env): Promise<Response> {
       service: "hotlens-api",
       note: "Every board this service covers. No key, no signup, no charge. Read one with GET /v1/boards/:hashid.",
       generated_at: stamps.at(-1),
+      // Distinct boards, not listings: a tagged board appears under several
+      // verticals, so the per-vertical counts deliberately sum to more.
       total: boards.length,
       categories: grouped,
     },

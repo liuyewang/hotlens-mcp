@@ -27,6 +27,10 @@ const CATEGORIES = [
   // filter reaches everything, rather than making callers know which
   // vertical came from which source.
   "rebang",
+  // Mixed boards — WeChat official accounts, Weibo hot search, Xiaohongshu.
+  // These also carry concrete vertical tags, but their primary is `general`
+  // ("what's broadly hot"), so filtering by it returns the mixed set.
+  "general",
 ] as const;
 
 export function registerListBoards(server: McpServer): void {

@@ -60,7 +60,7 @@ export function registerListHotTopics(server: McpServer): void {
         .enum(FREE_CATEGORIES)
         .optional()
         .describe(
-          'A vertical, instead of a platform: "news", "tech", "ent", "community", "shopping", "finance". Returns every board in that vertical merged, three by default -- raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site.',
+          'A vertical, instead of a platform: "news", "tech", "ent", "community", "shopping", "finance", "general" (mixed boards such as WeChat accounts). Returns every board in that vertical merged, three by default -- raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site. A board tagged with several verticals is returned under each of them, so `tech` includes the tech stories from WeChat even though WeChat is primarily a mixed board.',
         ),
       boards: z
         .number()
