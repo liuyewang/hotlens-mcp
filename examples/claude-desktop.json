@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "hotlens": {
-      "command": "npx",
-      "args": ["-y", "hotlens-mcp"]
-    }
-  }
-}
