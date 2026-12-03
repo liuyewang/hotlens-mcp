@@ -6,7 +6,7 @@
   "type": "module",
   "bin": {
     "hotlens-mcp": "dist/index.js",
-    "hotlens-archive": "./dist/archive/cli.js"
+    "hotlens-archive": "dist/archive/cli.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
