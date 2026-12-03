@@ -31,7 +31,19 @@ jobs:
       - name: 自检
         id: check
         continue-on-error: true
-        run: node scripts/selfcheck.mjs --json > selfcheck.json; cat selfcheck.json
+        run: |
+          # bash -e 会在 node 非零退出时立刻掐断，stderr 也跟着丢。
+          # 先 set +e 拿到退出码，把两个流都打出来，再按原样退出。
+          set +e
+          node scripts/selfcheck.mjs --json > selfcheck.json 2> selfcheck.err
+          code=$?
+          set -e
+          echo "exit=$code"
+          echo "--- stderr ---"
+          cat selfcheck.err
+          echo "--- json（前 800 字节）---"
+          head -c 800 selfcheck.json
+          exit $code
 
       - name: 摘要
         if: always()
