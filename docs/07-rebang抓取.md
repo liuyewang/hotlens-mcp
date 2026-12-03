@@ -1,13 +1,39 @@
-# rebang.today 抓取：补两个 tophub 已死的榜
+# rebang.today 抓取：补 tophub 已死的榜，和它从来没有的榜
 
-> 建立日期：2026-12-02
-> 适用：小红书、拼多多
+> 建立日期：2026-12-02 ｜ 最近重构：2026-12-03
+> 适用：小红书、拼多多、微信公众号
 > 程序：
 >
-> `~/.hotlens/rebang-fetch.mjs`
-> 数据落点：KV 
->
-> `snapshot:rebang:0`
+> - 抓取：`~/.hotlens/ego/fetch-rebang.js`（ego-browser）
+> - 落库：`~/.hotlens/rebang-fetch.mjs`
+> - 数据落点：KV `snapshot:rebang:0`
+
+## 零、当前实现（2026-12-03 起，读这一节就够）
+
+**三个榜全部走 ego-browser 的真实 Chromium，一次 task space 抓完，实测 2.2 秒。**
+
+| 榜 | URL | group | extra 口径 |
+| --- | --- | --- | --- |
+| 小红书 | `rebang.today/ent?tab=xiaohongshu` | `ent` | 热度 `1405万` |
+| 拼多多 | `rebang.today/shopping?tab=pdd` | `shopping` | `券后¥10.90 · 销量2180` |
+| 微信公众号 | `rebang.today/?tab=wechat` | `ent` | `虎嗅APP · 44分钟前` |
+
+**为什么从「curl 抓两个 + 浏览器抓一个」合并成「全走浏览器」**：公众号是客户端渲染的，curl 只能拿到骨架屏，浏览器这条路本来就必须有。既然必须开，SSR 那两个也并进来，改版时只维护一套选择器——不用再分辨「是页面变了，还是解析器写错了」。
+
+**一个关键实现细节**：取卡片文本必须用 `innerText` 而不是 `textContent`。`textContent` 会把 `11-28` 和 `1405万` 粘成 `11-281405万`，日期与热度之间的分隔没了，正则直接断掉。
+
+调用链：
+
+```
+launchd(07:10/13:10/19:10/23:50)
+  └─ rebang-daily.sh
+      └─ rebang-fetch.mjs
+          ├─ ego-browser nodejs < ego/fetch-rebang.js   → rebang-latest.json
+          ├─ 失败榜沿用上一轮分片数据（不让空数组覆盖好数据）
+          └─ 写 snapshot:rebang:0 + 更新 snapshot:index
+```
+
+**下面第二到七节是 2026-12-02 的 curl 方案，已停用，保留作故障对照**——如果哪天 ego 路径出问题要退回静态解析，这里记着当时的口径和正则。
 
 
 
@@ -213,8 +239,14 @@ CF_TOKEN=... node ~/.hotlens/rebang-fetch.mjs
 
 ### 8.4 分组与 hashid
 
-- `group: "news"` —— 微信榜自身还有 tech/ai/finance 等二级 tab，但我们只公开 6 个垂类，综合资讯落到 news
+- `group: "ent"`（2026-12-03 起）—— 按用户口径，「微信、小红书都算娱乐，拼多多算购物」。技术上零成本，改一个字段。
 - `hashid: "WxPub00001"` —— 自定义，tophub 侧从来没有公众号榜，没有旧 id 可沿用
+
+**这个分组是有代价的，记在这里免得以后当成 bug**：微信榜默认按「热门」排，实测前 20 条里科技/财经/时评约六成（中芯国际、黄仁勋、荷兰很愤怒、AI 办公烧 10 亿），纯娱乐不到两成。归进 `ent` 之后，调 `?category=ent` 的人会撞见时评。可选的三条路：
+
+1. 维持 `ent`（现状，用户已定）
+2. 改回 `news`——语义最宽，能容下混合内容
+3. 按微信榜自带的二级 tab 拆成 `tech` / `ai` / `finance` / `news` / `ent` 多个榜，各自归组——最准，但 1 个榜变 8 个，每个仍是 20 条
 
 ### 8.5 只取首屏 20 条
 
