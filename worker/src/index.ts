@@ -364,9 +364,9 @@ const NO_SNAPSHOT = {  error: true,
 
 // --- webhook intake -------------------------------------------------------
 //
-// tophub pushes one board per update as a POST, billed 1u per push upstream no
-// matter what we answer. A 404 makes them retry three more times, so the only
-// correct first move is to answer 2xx immediately and do the work afterwards.
+// tophub pushes one board per update as a POST, billed 1u per push upstream.
+// Unregistered but valid deliveries are acknowledged with ignored:true to avoid
+// paid retries; registered data returns stored:true only after durable R2 writes.
 //
 // R2 is durable storage; Cache API is only a best-effort per-PoP accelerator.
 // Daily accounting starts when durable R2 deliveries were activated. Older
@@ -829,7 +829,7 @@ function landing(): Response {
       note: "These exist upstream but are not mirrored here. What we do serve is free and needs no key.",
       list: ["/search", "/hot", "/calendar/*", "/historys", "/nodes/:hashid/historys"],
     },
-    caching: "Responses are served from a snapshot refreshed twice a day. `source` and `generated_at` tell you which copy you got.",
+    caching: "Each board is served from the fresher valid webhook or snapshot copy. `source` and `source_fetched_at` identify the data you got; stale data is never presented as freshly collected.",
   });
 }
 
