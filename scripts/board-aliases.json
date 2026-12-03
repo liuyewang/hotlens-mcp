@@ -1,0 +1,84 @@
+{
+  "_readme": "对外文案里的平台写法 → 线上 hashid。一个写法可对应多个 hashid（例如淘宝有两个榜）。check-boards.mjs 用它做双向对账：文案提到的平台必须在线上存在，自建榜必须在文案里出现。新增榜单时在这里补一行，再跑 npm run check:boards。",
+  "_caution": "长写法必须同时存在，且检查时按长度降序匹配。'WeChat Official Accounts'（微信公众号）和 'WeChat Read'（微信读书）是两个产品，写成裸 'WeChat' 会被判为歧义。",
+
+  "aliases": {
+    "小红书": ["L4MdA5ldxD"],
+    "Xiaohongshu": ["L4MdA5ldxD"],
+    "RED": ["L4MdA5ldxD"],
+
+    "微信公众号": ["WxPub00001"],
+    "WeChat Official Accounts": ["WxPub00001"],
+    "WeChat OA": ["WxPub00001"],
+
+    "微信读书": ["4KvxEX0dkx"],
+    "WeChat Read": ["4KvxEX0dkx"],
+
+    "拼多多": ["ARe1QZ2e7n"],
+    "Pinduoduo": ["ARe1QZ2e7n"],
+    "PDD": ["ARe1QZ2e7n"],
+
+    "微博": ["KqndgxeLl9"],
+    "Weibo": ["KqndgxeLl9"],
+
+    "知乎": ["mproPpoq6O"],
+    "Zhihu": ["mproPpoq6O"],
+    "知乎日报": ["KMZd7VOvrO"],
+    "Zhihu Daily": ["KMZd7VOvrO"],
+
+    "百度贴吧": ["Om4ejxvxEN"],
+    "Baidu Tieba": ["Om4ejxvxEN"],
+
+    "哔哩哔哩": ["74KvxwokxM"],
+    "Bilibili": ["74KvxwokxM"],
+
+    "抖音": ["DpQvNABoNE"],
+    "Douyin": ["DpQvNABoNE"],
+
+    "豆瓣电影": ["mDOvnyBoEB"],
+    "Douban Movies": ["mDOvnyBoEB"],
+
+    "MCN机构": ["YqoXzVXdOD"],
+    "ONE": ["Q1Vd5RLe85"],
+
+    "淘宝": ["7Gdab3peQy", "yjvQDpjobg"],
+    "天猫": ["7Gdab3peQy", "yjvQDpjobg"],
+    "Taobao": ["7Gdab3peQy", "yjvQDpjobg"],
+    "Tmall": ["7Gdab3peQy", "yjvQDpjobg"],
+
+    "今日热卖": ["x9ozqX7eXb"],
+    "Google Alert": ["wkvl61yez1", "WmoOrPRe4E"],
+
+    "36氪": ["qndgNRZvLl", "Q1Vd5Ko85R"],
+    "36Kr": ["qndgNRZvLl", "Q1Vd5Ko85R"],
+
+    "虎嗅": ["5VaobgvAj1"],
+    "少数派": ["Y2KeDGQdNP"],
+    "掘金": ["QaqeEaVe9R"],
+    "Juejin": ["QaqeEaVe9R"],
+    "CSDN": ["n3moBVoN5O"],
+    "GitHub": ["rYqoXQ8vOD"],
+    "创业邦": ["3QeLX0Ge7k"],
+    "站酷": ["VaobJ88oAj"],
+    "小众软件": ["mproPp5oq6"],
+    "异次元软件世界": ["WnBe0pbe37"],
+    "异次元": ["WnBe0pbe37"],
+
+    "雪球": ["X12owXzvNV"],
+    "Xueqiu": ["X12owXzvNV"],
+    "第一财经": ["0MdKam4ow1"],
+    "东方财富": ["Vaob1JqeAj"],
+    "新浪财经": ["rx9ozj7oXb"],
+    "国家统计局": ["Ywv4J0xePa"],
+    "美国信用卡指南": ["5PdM1qGdmg"],
+
+    "外交部": ["3adqZlMeng"],
+    "MFA": ["3adqZlMeng"]
+  },
+
+  "_selfScraped": [
+    "L4MdA5ldxD",
+    "ARe1QZ2e7n",
+    "WxPub00001"
+  ]
+}

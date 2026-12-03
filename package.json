@@ -34,7 +34,9 @@
     "test": "node --import tsx --test test/*.test.ts",
     "prepublishOnly": "npm run build",
     "archive": "node dist/archive/cli.js",
-    "archive:install": "bash scripts/install-archive-cron.sh"
+    "archive:install": "bash scripts/install-archive-cron.sh",
+    "check:boards": "node scripts/check-boards.mjs",
+    "check:boards:fix": "node scripts/check-boards.mjs --fix"
   },
   "keywords": [
     "mcp",

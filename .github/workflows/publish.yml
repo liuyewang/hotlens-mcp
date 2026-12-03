@@ -31,6 +31,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check public copy against live board data
+        # 文案里的榜数、垂类数、平台名跟线上不一致就拦住。宁可少发一个版本，
+        # 也不发一个在 README 里说错话的版本。
+        run: npm run check:boards
+
       - name: Verify tag matches package.json
         run: |
           TAG="${GITHUB_REF#refs/tags/v}"
