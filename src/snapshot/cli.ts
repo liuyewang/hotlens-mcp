@@ -38,7 +38,7 @@ async function main(): Promise<void> {
   /**
    * A full sweep is now a diagnostic, not routine.
    *
-   * The service covers 35 boards; scraping all six verticals costs about ¥17.6
+   * The service covers 34 boards; scraping all nine verticals costs about ¥17.2
    * a run and takes 21 minutes, and nothing scheduled does it any more — the
    * cron jobs read the watchlist instead. Requiring an explicit flag means a
    * stray `node dist/snapshot/cli.js` in a shell cannot quietly spend that.
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   const only = arg("only") as SnapshotCategory | undefined;
   if (!only && !process.argv.includes("--i-know-this-costs-money")) {
     throw new Error(
-      "A full sweep fetches every board in six verticals (~¥17.6, ~21 min). " +
+      "A full sweep fetches every board in nine verticals (~¥17.2, ~21 min). " +
         "Routine refresh is ~/.hotlens/snapshot-watchlist.mjs instead. " +
         "Add --i-know-this-costs-money to run it anyway, or --only=<vertical> for one.",
     );

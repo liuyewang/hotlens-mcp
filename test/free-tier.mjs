@@ -27,7 +27,7 @@ const proc = spawn("node", [`${pkgRoot}dist/index.js`], {
 const CASES = [
   { category: "news", limit: 3 },
   { category: "news", boards: 6, limit: 2 },
-  { board: "WnBe01o371", limit: 3 },
+  { board: "mproPpoq6O", limit: 3 },
 ];
 
 let buf = "";

@@ -132,12 +132,15 @@ export function createBoardAdapter(board: Board): SourceAdapter {
 }
 
 /**
- * The three aggregator-only core platforms.
+ * The aggregator-only core platforms.
  *
- * All three are served free from api.hotlens.ai; a key is never required.
+ * Served free from api.hotlens.ai; a key is never required.
  */
 export const tophubSpecs: NodeSpec[] = [
   { id: "zhihu", label: "Zhihu Hot List", hashid: "mproPpoq6O" },
-  { id: "toutiao", label: "Toutiao Hot Board", hashid: "x9ozB4KoXb" },
-  { id: "wechat", label: "WeChat 24h Articles", hashid: "WnBe01o371" },
 ];
+
+// Toutiao (x9ozB4KoXb) and WeChat 24h (WnBe01o371) were removed on 2026-12-03:
+// both return 404 upstream. Keeping them meant every unqualified call paid two
+// guaranteed failures and reported them as warnings, which reads like an outage
+// instead of a dead board.
