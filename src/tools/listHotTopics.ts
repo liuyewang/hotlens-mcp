@@ -54,13 +54,13 @@ function asBoard(free: { hashid: string; name: string; display: string; domain: 
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is trending in China right now. Free: no API key, no signup, no quota. Covers 29 boards in seven verticals (news, tech, ent, community, shopping, finance, general), kept fresh by real-time upstream webhook pushes with a twice-daily snapshot as the floor. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on Taobao/Pinduoduo, `{category:\"tech\"}` for 36kr/虎嗅/掘金, or `{category:\"ent\"}` for Bilibili/Douyin/豆瓣电影. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
+    "List what is trending in China right now. Free: no API key, no signup, no quota. Covers 34 boards in nine verticals (news, tech, ent, community, shopping, finance, government, newspaper, general), kept fresh by real-time upstream webhook pushes with a twice-daily snapshot as the floor. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on Taobao/Pinduoduo, `{category:\"tech\"}` for 36kr/虎嗅/掘金, or `{category:\"ent\"}` for Bilibili/Douyin/豆瓣电影. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
     {
       category: z
         .enum(FREE_CATEGORIES)
         .optional()
         .describe(
-          'A vertical, instead of a platform: "news", "tech", "ent", "community", "shopping", "finance", "general" (mixed boards such as WeChat Official Accounts). Returns every board in that vertical merged, three by default -- raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site. A board tagged with several verticals is returned under each of them, so `tech` includes the tech stories from WeChat Official Accounts even though that board is primarily mixed.',
+          'A vertical, instead of a platform: "news", "tech", "ent", "community", "shopping", "finance", "government", "newspaper", "general" (mixed boards such as WeChat Official Accounts). government is the National Bureau of Statistics; newspaper returns page headlines from the current edition (front page, editorial) — not a ranking, no heat score. Returns every board in that vertical merged, three by default -- raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site. A board tagged with several verticals is returned under each of them, so `tech` includes the tech stories from WeChat Official Accounts even though that board is primarily mixed.',
         ),
       boards: z
         .number()

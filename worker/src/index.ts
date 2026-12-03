@@ -67,6 +67,14 @@ const CATEGORY_LABELS: Record<string, { en: string; zh: string }> = {
   // `ent` is what the watchlist stores; `entertainment` is what the old shard
   // names used. Both must resolve to a label or the group renders as "ent".
   ent: { en: "Entertainment and video", zh: "娱乐" },
+  // Official statistics are not market news: a reader looking for what the
+  // National Bureau publishes should not have to sift through stock commentary,
+  // and a reader watching markets should not get press releases.
+  government: { en: "Government and official data", zh: "政府与官方数据" },
+  // Newspaper front pages. Not rankings — no rank, no heat score, just the
+  // day's edition laid out. Kept because "what is on tomorrow's front page"
+  // answers a different question than "what is trending".
+  newspaper: { en: "Newspapers", zh: "报纸" },
 };
 
 interface Env {

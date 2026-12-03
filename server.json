@@ -1,13 +1,13 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.liuyewang/hotlens-mcp",
-  "description": "29 boards incl. WeChat Official Accounts, free, no API key.",
-  "version": "0.7.4",
+  "description": "34 boards incl. WeChat Official Accounts, free, no API key.",
+  "version": "0.7.5",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "hotlens-mcp",
-      "version": "0.7.4",
+      "version": "0.7.5",
       "transport": {
         "type": "stdio"
       },

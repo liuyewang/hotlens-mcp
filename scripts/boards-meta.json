@@ -11,7 +11,9 @@
     "community": "Community",
     "shopping": "Shopping",
     "finance": "Finance",
-    "general": "General"
+    "general": "General",
+    "government": "Government",
+    "newspaper": "Newspapers"
   },
   "boards": {
     "KqndgxeLl9": "Weibo 微博",
@@ -42,6 +44,12 @@
     "0MdKam4ow1": "第一财经",
     "Vaob1JqeAj": "东方财富",
     "rx9ozj7oXb": "新浪财经",
-    "Ywv4J0xePa": "国家统计局"
-  }
+    "Ywv4J0xePa": "国家统计局 数据解读",
+    "YKd6JOqdaP": "国家统计局 最新数据",
+    "Jb0vmloB1G": "Baidu 百度",
+    "YqoXVNzdOD": "每日经济新闻",
+    "x9oz0gndXb": "南方都市报",
+    "wkvlPjqvz1": "中国教育报"
+  },
+  "_note_newspaper": "报纸不是榜单：条目是当天各版面的头条标题（如 GA01 封面、GA02 社论），没有排名也没有热度值。单独列一类，是因为「今天头版讲什么」和「今天什么在刷屏」是两件事。"
 }

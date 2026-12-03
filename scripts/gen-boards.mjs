@@ -25,7 +25,7 @@ const fromIdx = args.indexOf("--from-file");
 const FROM_FILE = fromIdx >= 0 ? args[fromIdx + 1] : null;
 
 /** 垂类在两张表里的排列顺序，以及官网额外需要的参数列。 */
-const ORDER = ["news", "tech", "ent", "community", "shopping", "finance", "general"];
+const ORDER = ["news", "tech", "ent", "community", "shopping", "finance", "government", "newspaper", "general"];
 
 const BEGIN = "<!-- AUTO:boards:start -->";
 const END = "<!-- AUTO:boards:end -->";

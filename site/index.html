@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HotLens — China Trending Topics API &amp; Free MCP Server</title>
-<meta name="description" content="Free MCP server for China trending boards: 29 sources from Weibo, Douyin, Xiaohongshu, WeChat Official Accounts and more. English context, no API key.">
+<meta name="description" content="Free MCP server for China trending boards: 34 sources from Weibo, Douyin, Xiaohongshu, WeChat Official Accounts and more. English context, no API key.">
 <link rel="canonical" href="https://hotlens.ai/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,13 +13,13 @@
 <meta property="og:url" content="https://hotlens.ai/">
 <meta property="og:site_name" content="HotLens">
 <meta property="og:title" content="HotLens — China Trending Topics API &amp; Free MCP Server">
-<meta property="og:description" content="China trending topics in English: Weibo hot search, Douyin, Xiaohongshu, WeChat Official Accounts and 25 more boards, free for any AI agent.">
+<meta property="og:description" content="China trending topics in English: Weibo hot search, Douyin, Xiaohongshu, WeChat Official Accounts and 30 more boards, free for any AI agent.">
 <meta property="og:image" content="https://hotlens.ai/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="HotLens — China Trending Topics in English, Free">
-<meta name="twitter:description" content="29 Chinese trending boards — Weibo, Douyin, Xiaohongshu, WeChat Official Accounts — as English context any AI agent can read. Free, no key.">
+<meta name="twitter:description" content="34 boards — Weibo, Douyin, Xiaohongshu, WeChat Official Accounts — as English context any AI agent can read. Free, no key.">
 <meta name="twitter:image" content="https://hotlens.ai/og.png">
 <script type="application/ld+json">
 {
@@ -44,7 +44,7 @@
     "url": "https://github.com/liuyewang"
   },
   "featureList": [
-    "List what is trending in China right now across 29 boards in seven verticals, free and without an API key",
+    "List what is trending in China right now across 34 boards in seven verticals, free and without an API key",
     "Explain a Chinese headline in English: what happened, who is involved, why it matters",
     "Compare how the same topic ranks across platforms, and say when a source could not be reached"
   ],
@@ -297,7 +297,7 @@
       <code class="cmd"><span class="prompt">$</span>npx -y hotlens-mcp</code>
       <button class="copy" data-copy="npx -y hotlens-mcp">Copy</button>
     </div>
-    <div class="hint">No account. No API key. No quota. 29 boards across 7 verticals — news, tech, entertainment, community, shopping, finance, general — all free. Explanations are opt-in (BYOK).</div>
+    <div class="hint">No account. No API key. No quota. 34 boards across 9 verticals — news, tech, entertainment, community, shopping, finance, general — all free. Explanations are opt-in (BYOK).</div>
   </div>
 </section>
 
@@ -365,7 +365,7 @@
   <span class="k">"limit"</span>: 20
 }
 
-<span class="c">→ 29 boards, e.g.</span>
+<span class="c">→ 34 boards, e.g.</span>
 { <span class="k">"domain"</span>: <span class="s">"xueqiu.com"</span>,
   <span class="k">"name"</span>: <span class="s">"雪球"</span> }</pre>
       </div>
@@ -431,13 +431,13 @@
   <div class="wrap">
     <h2>What it reads</h2>
     <p class="lead">
-      29 boards across 7 verticals, none of them requiring a key. Freshness comes from
+      34 boards across 9 verticals, none of them requiring a key. Freshness comes from
       upstream webhook pushes in real time, with a twice-daily snapshot as the floor.
       Each source fails independently, so one blocked request does not take down the rest.
     </p>
     <p class="lead">
       The list is short on purpose. A 4,000-board directory reads as generous until you
-      click one and get nothing — these 29 are the ones with data behind them.
+      click one and get nothing — these 34 are the ones with data behind them.
     </p>
 
     <table>
@@ -446,12 +446,14 @@
       </thead>
       <tbody>
 <!-- AUTO:boards:start -->
-        <tr><td>News</td><td>Weibo 微博 · Zhihu Daily 知乎日报 · MFA 外交部 · <b>WeChat Official Accounts 微信公众号*</b></td><td>no</td><td><code>category: "news"</code></td></tr>
+        <tr><td>News</td><td>Weibo 微博 · Zhihu Daily 知乎日报 · MFA 外交部 · <b>WeChat Official Accounts 微信公众号*</b> · Baidu 百度</td><td>no</td><td><code>category: "news"</code></td></tr>
         <tr><td>Technology</td><td>36Kr 36氪 ×2 · 虎嗅 · 少数派 · Juejin 掘金 · CSDN · GitHub · 创业邦 · 站酷 · <b>WeChat Official Accounts 微信公众号*</b></td><td>no</td><td><code>category: "tech"</code></td></tr>
         <tr><td>Entertainment</td><td>Bilibili 哔哩哔哩 · Douyin 抖音 · Douban Movies 豆瓣电影 · <b>WeChat Official Accounts 微信公众号*</b> · WeChat Read 微信读书 · Xiaohongshu 小红书*</td><td>no</td><td><code>category: "ent"</code></td></tr>
         <tr><td>Community</td><td>Zhihu 知乎 · Baidu Tieba 百度贴吧</td><td>no</td><td><code>category: "community"</code></td></tr>
         <tr><td>Shopping</td><td>Taobao/Tmall 淘宝·天猫 ×2 · Pinduoduo 拼多多 · 今日热卖</td><td>no</td><td><code>category: "shopping"</code></td></tr>
-        <tr><td>Finance</td><td>Xueqiu 雪球 · 第一财经 · 东方财富 · 新浪财经 · 国家统计局</td><td>no</td><td><code>category: "finance"</code></td></tr>
+        <tr><td>Finance</td><td>Xueqiu 雪球 · 第一财经 · 东方财富 · 新浪财经</td><td>no</td><td><code>category: "finance"</code></td></tr>
+        <tr><td>Government</td><td>国家统计局 数据解读 · 国家统计局 最新数据</td><td>no</td><td><code>category: "government"</code></td></tr>
+        <tr><td>Newspapers</td><td>每日经济新闻 · 南方都市报 · 中国教育报</td><td>no</td><td><code>category: "newspaper"</code></td></tr>
         <tr><td>General</td><td><b>WeChat Official Accounts 微信公众号*</b> · Xiaohongshu 小红书*</td><td>no</td><td><code>category: "general"</code></td></tr>
 <!-- AUTO:boards:end -->
       </tbody>
@@ -463,6 +465,10 @@
       so it also answers to <code>category: "tech"</code> and <code>category: "general"</code>.
       A <b>*</b> means the board belongs to several verticals, so it shows up in more than one row —
       one board listed twice, not two boards. Every entry says where it truly lives in <code>primary</code>.
+      <b>Government</b> holds the National Bureau of Statistics (releases and read-outs), kept out of Finance
+      so an official number does not arrive mixed with stock commentary. <b>Newspapers</b> are not rankings:
+      no rank, no heat score, each item is a page headline from that day's edition — they answer
+      &ldquo;what is on tomorrow's front page&rdquo;, a different question from what is trending.
     </p>
 
     <div class="note">
