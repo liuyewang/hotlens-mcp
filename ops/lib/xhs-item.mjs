@@ -49,3 +49,35 @@ export function resolveXhsImageUrl(imageSrc, baseUrl) {
     return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined;
   } catch { return undefined; }
 }
+
+const clean = (value) => typeof value === "string" ? value.trim() : "";
+
+export function parseDurationSeconds(value) {
+  const text = clean(value);
+  const parts = text.split(":");
+  if (![2, 3].includes(parts.length) || parts.some((part) => !/^\d+$/.test(part))) return undefined;
+  const numbers = parts.map(Number);
+  const seconds = numbers.at(-1), minutes = numbers.at(-2);
+  if (seconds >= 60 || (parts.length === 3 && minutes >= 60)) return undefined;
+  const total = parts.length === 2 ? minutes * 60 + seconds : numbers[0] * 3600 + minutes * 60 + seconds;
+  return Number.isSafeInteger(total) && total > 0 ? total : undefined;
+}
+
+export function mapXhsItem(raw, { imageBase = "" } = {}) {
+  const counts = raw?.extraInfo?.icon_counts ?? {};
+  const entries = [["views", counts.view], ["likes", counts.like], ["comments", counts.comment], ["saves", counts.star]]
+    .map(([key, value]) => [key, clean(value)]).filter(([, value]) => value);
+  const timestamp = Number(raw?.extraInfo?.publish_timestamp);
+  const date = Number.isFinite(timestamp) && timestamp > 0 ? new Date(timestamp * 1000) : null;
+  const overlay = raw?.extraInfo?.image_overlays?.find((item) => item?.position === "bottom_right") ?? raw?.extraInfo?.image_overlays?.[0];
+  const duration = raw?.isVideo === true ? parseDurationSeconds(overlay?.text) : undefined;
+  const thumbnail = imageBase ? resolveXhsImageUrl(raw?.imageSrc, imageBase) : undefined;
+  const description = clean(raw?.desc);
+  return {
+    ...(description ? { description } : {}),
+    ...(date && Number.isFinite(date.getTime()) ? { published_at: date.toISOString() } : {}),
+    ...(duration ? { duration_sec: duration } : {}),
+    ...(entries.length ? { interactions: Object.fromEntries(entries) } : {}),
+    ...(thumbnail ? { thumbnail } : {}),
+  };
+}

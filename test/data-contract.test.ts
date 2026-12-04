@@ -45,6 +45,44 @@ test("a failed collection keeps last-good items and their original fetch time", 
   assert.equal(merged.content_hash, "old-hash");
 });
 
+test("successful reconciliation keeps every optional item field; a later failure serves last-good optional fields", async () => {
+  const contract = await loadContract();
+  assert.ok(contract, "snapshot contract module must exist");
+
+  const candidate = {
+    hashid: "board-1",
+    name: "Example",
+    display: "Hot",
+    domain: "example.com",
+    items: [{
+      rank: 1,
+      title: "First",
+      url: "https://example.com/1",
+      description: "A preserved note",
+      published_at: "2026-12-03T01:00:00.000Z",
+      duration_sec: 60,
+      interactions: { views: "1131万", likes: "3.6万", comments: "3527", saves: "3763" },
+      thumbnail: "https://example.com/cover.webp",
+    }],
+    source_fetched_at: "2026-12-03T01:00:00.000Z",
+  };
+
+  const merged = contract.reconcileBoard({
+    candidate,
+    previous: null,
+    attemptedAt: "2026-12-03T02:00:00.000Z",
+  });
+  assert.deepEqual(merged.items[0], candidate.items[0]);
+
+  const retry = contract.reconcileBoard({
+    candidate: { ...candidate, items: [], error: "selector timeout" },
+    previous: merged,
+    attemptedAt: "2026-12-03T03:00:00.000Z",
+  });
+  assert.equal(retry.source_fetched_at, "2026-12-03T01:00:00.000Z");
+  assert.deepEqual(retry.items[0], candidate.items[0]);
+});
+
 test("a successful collection hashes every item and records the actual fetch time", async () => {
   const contract = await loadContract();
   const base = {

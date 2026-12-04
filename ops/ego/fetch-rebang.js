@@ -16,6 +16,8 @@ const OUT = `${HOME}/rebang/rebang-latest.json`;
 
 const { readFileSync } = await import("node:fs");
 const TARGETS = JSON.parse(readFileSync(`${HOME}/ego/rebang-targets.json`, "utf8"));
+const { extractXhsItems, mapXhsItem } = await import(`file://${HOME}/lib/xhs-item.mjs`);
+const canonical = (value) => { try { const url = new URL(value); url.hash = ""; return url.href; } catch { return value; } };
 const attemptedAt = new Date().toISOString();
 
 /** 小红书：卡片文本形如 "1 00:29 标题 11-28 1405万 19.6万 1115 2.3万"。 */
@@ -113,20 +115,26 @@ for (const t of TARGETS) {
         });
     }, { heading: t.heading, kind: t.kind });
 
+    const sourceHtml = t.kind === "hot" ? await page.evaluate(() => document.documentElement.outerHTML) : "";
+    const sourceByUrl = new Map(extractXhsItems(sourceHtml).map((item) => [canonical(item.href), item]));
+
     const items = raw
       .filter((r) => r.url && r.url.startsWith("http"))
       .map((r, i) => {
         let extra = "";
         let description = "";
+        let enriched = {};
         if (t.kind === "wechat") {
           extra = [r.account, r.time].filter(Boolean).join(" · ");
           description = r.desc;
         } else if (t.kind === "hot") {
           extra = hotExtra(r.text);
+          const source = sourceByUrl.get(canonical(r.url));
+          enriched = source ? mapXhsItem(source, { imageBase: t.imageBase ?? "" }) : {};
         } else {
           extra = priceExtra(r.text);
         }
-        return { rank: i + 1, title: r.title, url: r.url, extra, description };
+        return { rank: i + 1, title: r.title, url: r.url, extra, description, ...enriched };
       });
 
     if (items.length < (t.minItems ?? 5)) throw new Error(`只解析到 ${items.length} 条，疑似页面结构变化`);

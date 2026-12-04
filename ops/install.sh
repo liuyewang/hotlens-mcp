@@ -54,6 +54,7 @@ sync_one "ego/fetch-rebang.js"
 sync_one "ego/rebang-targets.json"
 sync_one "lib/snapshot-contract.mjs"
 sync_one "lib/publish-snapshot.mjs"
+sync_one "lib/xhs-item.mjs"
 
 echo ""
 if [ "$DRY" -eq 0 ]; then

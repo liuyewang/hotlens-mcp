@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractXhsItems, resolveXhsImageUrl } from "../ops/lib/xhs-item.mjs";
+import { extractXhsItems, resolveXhsImageUrl, mapXhsItem, parseDurationSeconds } from "../ops/lib/xhs-item.mjs";
 
 const video = {
   itemKey: "video-1", title: "Video", href: "https://www.xiaohongshu.com/explore/video-1",
@@ -21,4 +21,27 @@ test("resolves only complete HTTPS image candidates", () => {
   assert.equal(resolveXhsImageUrl("javascript:alert(1)", "https://source.example/"), undefined);
   assert.equal(resolveXhsImageUrl("https://u:p@cdn.example/a.webp", "https://source.example/"), undefined);
   assert.equal(resolveXhsImageUrl("https://u@cdn.example/a.webp", "https://source.example/"), undefined);
+});
+
+test("maps original counters, Published, video duration, and no fabricated fields", () => {
+  const mapped = mapXhsItem(video, { imageBase: "https://source.example/" });
+  assert.equal(mapped.published_at, new Date(1796034641 * 1000).toISOString());
+  assert.equal(mapped.duration_sec, 60);
+  assert.deepEqual(mapped.interactions, { likes: "3.6万", saves: "3763", comments: "3527", views: "1131万" });
+  assert.equal(mapped.thumbnail, "https://source.example/media/v2/video.webp");
+});
+
+test("image-gate failure disables only thumbnail", () => {
+  const mapped = mapXhsItem(video);
+  assert.equal("thumbnail" in mapped, false);
+  assert.equal(mapped.duration_sec, 60);
+  assert.equal(mapped.interactions.views, "1131万");
+});
+
+test("non-video and invalid values are omitted, never zero-filled", () => {
+  assert.equal("duration_sec" in mapXhsItem(image), false);
+  assert.equal(parseDurationSeconds("00:00"), undefined);
+  assert.equal(parseDurationSeconds("1:99"), undefined);
+  assert.equal(parseDurationSeconds("1:02:03"), 3723);
+  assert.equal("published_at" in mapXhsItem({ ...video, extraInfo: { publish_timestamp: "bad" } }), false);
 });
