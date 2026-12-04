@@ -63,6 +63,8 @@ test("catalogue disk cache preserves an authoritative general category", async (
   process.env.HOTLENS_CATALOGUE_PATH = path;
   t.after(() => { delete process.env.HOTLENS_CATALOGUE_PATH; });
   writeFileSync(path, JSON.stringify({
+    version: 2,
+    source: "hotlens",
     fetchedAt: Date.now(),
     boards: [{ hashid: "KqndgxeLl9", name: "微博", display: "热搜", domain: "weibo.com", cid: "-1", category: "general" }],
   }));

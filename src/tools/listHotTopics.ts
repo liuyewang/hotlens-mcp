@@ -72,7 +72,7 @@ export function registerListHotTopics(server: McpServer): void {
         .string()
         .optional()
         .describe(
-          'A specific board from list_boards, by hashid or domain, e.g. "bbs.hupu.com" for Hupu or "xueqiu.com" for Xueqiu. Any board in the catalogue works with no key: the service publishes a full snapshot twice a day and serves it free.',
+          'A specific board from list_boards, by hashid or domain, e.g. "ARe1QZ2e7n" for Pinduoduo or "xueqiu.com" for Xueqiu. Only the 34 curated boards in the catalogue are readable; the service publishes a snapshot twice a day and serves it free.',
         ),
       limit: z
         .number()
