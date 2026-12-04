@@ -1,6 +1,6 @@
 {
   "name": "hotlens-mcp",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "mcpName": "io.github.liuyewang/hotlens-mcp",
   "description": "34 Chinese boards, a free English daily brief, and optional BYOK explanations.",
   "type": "module",
