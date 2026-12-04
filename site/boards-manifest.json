@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "news",
+      "label": "News"
+    },
+    {
+      "id": "tech",
+      "label": "Technology"
+    },
+    {
+      "id": "ent",
+      "label": "Entertainment"
+    },
+    {
+      "id": "community",
+      "label": "Community"
+    },
+    {
+      "id": "shopping",
+      "label": "Shopping"
+    },
+    {
+      "id": "finance",
+      "label": "Finance"
+    },
+    {
+      "id": "government",
+      "label": "Government"
+    },
+    {
+      "id": "newspaper",
+      "label": "Newspapers"
+    },
+    {
+      "id": "general",
+      "label": "General"
+    }
+  ],
+  "boards": [
+    {
+      "hashid": "KqndgxeLl9",
+      "label": "Weibo 微博",
+      "name": "微博",
+      "domain": "s.weibo.com",
+      "categories": [
+        "news"
+      ],
+      "display_kind": "news",
+      "ranked": true
+    },
+    {
+      "hashid": "Jb0vmloB1G",
+      "label": "Baidu 百度",
+      "name": "百度",
+      "domain": "baidu.com",
+      "categories": [
+        "news"
+      ],
+      "display_kind": "news",
+      "ranked": true
+    },
+    {
+      "hashid": "mproPpoq6O",
+      "label": "Zhihu 知乎",
+      "name": "知乎",
+      "domain": "zhihu.com",
+      "categories": [
+        "news"
+      ],
+      "display_kind": "news",
+      "ranked": true
+    },
+    {
+      "hashid": "Q1Vd5Ko85R",
+      "label": "36Kr 36氪",
+      "name": "36氪",
+      "domain": "36kr.com",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "news",
+      "ranked": true
+    },
+    {
+      "hashid": "KMZd7VOvrO",
+      "label": "Zhihu Daily 知乎日报",
+      "name": "知乎日报",
+      "domain": "daily.zhihu.com",
+      "categories": [
+        "news"
+      ],
+      "display_kind": "news",
+      "ranked": false
+    },
+    {
+      "hashid": "DpQvNABoNE",
+      "label": "Douyin 抖音",
+      "name": "抖音",
+      "domain": "douyin.com",
+      "categories": [
+        "ent"
+      ],
+      "display_kind": "video",
+      "ranked": true
+    },
+    {
+      "hashid": "Y2KeDGQdNP",
+      "label": "少数派",
+      "name": "少数派",
+      "domain": "sspai.com",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "general",
+      "ranked": false
+    },
+    {
+      "hashid": "mDOvnyBoEB",
+      "label": "Douban Movies 豆瓣电影",
+      "name": "豆瓣电影",
+      "domain": "movie.douban.com",
+      "categories": [
+        "ent"
+      ],
+      "display_kind": "publication",
+      "ranked": true
+    },
+    {
+      "hashid": "5VaobgvAj1",
+      "label": "虎嗅",
+      "name": "虎嗅网",
+      "domain": "huxiu.com",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "news",
+      "ranked": true
+    },
+    {
+      "hashid": "Om4ejxvxEN",
+      "label": "Baidu Tieba 百度贴吧",
+      "name": "百度贴吧",
+      "domain": "tieba.baidu.com",
+      "categories": [
+        "community"
+      ],
+      "display_kind": "news",
+      "ranked": true
+    },
+    {
+      "hashid": "4KvxEX0dkx",
+      "label": "WeChat Read 微信读书",
+      "name": "微信读书",
+      "domain": "weread.qq.com",
+      "categories": [
+        "ent"
+      ],
+      "display_kind": "publication",
+      "ranked": true
+    },
+    {
+      "hashid": "yjvQDpjobg",
+      "label": "Taobao/Tmall 淘宝·天猫",
+      "name": "淘宝 ‧ 天猫",
+      "domain": "taobao.com",
+      "categories": [
+        "shopping"
+      ],
+      "display_kind": "commerce",
+      "ranked": true
+    },
+    {
+      "hashid": "7Gdab3peQy",
+      "label": "Taobao/Tmall 淘宝·天猫",
+      "name": "淘宝 ‧ 天猫",
+      "domain": "taobao.com",
+      "categories": [
+        "shopping"
+      ],
+      "display_kind": "commerce",
+      "ranked": false
+    },
+    {
+      "hashid": "L4MdA5ldxD",
+      "label": "Xiaohongshu 小红书",
+      "name": "小红书",
+      "domain": "xiaohongshu.com",
+      "categories": [
+        "general",
+        "ent"
+      ],
+      "display_kind": "social",
+      "ranked": true
+    },
+    {
+      "hashid": "ARe1QZ2e7n",
+      "label": "Pinduoduo 拼多多",
+      "name": "拼多多",
+      "domain": "yangkeduo.com",
+      "categories": [
+        "shopping"
+      ],
+      "display_kind": "commerce",
+      "ranked": true
+    },
+    {
+      "hashid": "x9ozqX7eXb",
+      "label": "今日热卖",
+      "name": "今日热卖",
+      "domain": "remai.today",
+      "categories": [
+        "shopping"
+      ],
+      "display_kind": "commerce",
+      "ranked": false
+    },
+    {
+      "hashid": "0MdKam4ow1",
+      "label": "第一财经",
+      "name": "第一财经",
+      "domain": "yicai.com",
+      "categories": [
+        "finance"
+      ],
+      "display_kind": "general",
+      "ranked": true
+    },
+    {
+      "hashid": "X12owXzvNV",
+      "label": "Xueqiu 雪球",
+      "name": "雪球",
+      "domain": "xueqiu.com",
+      "categories": [
+        "finance"
+      ],
+      "display_kind": "general",
+      "ranked": false
+    },
+    {
+      "hashid": "YKd6JOqdaP",
+      "label": "国家统计局 最新数据",
+      "name": "国家统计局",
+      "domain": "stats.gov.cn",
+      "categories": [
+        "government"
+      ],
+      "display_kind": "general",
+      "ranked": false
+    },
+    {
+      "hashid": "rYqoXQ8vOD",
+      "label": "GitHub",
+      "name": "GitHub",
+      "domain": "github.com",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "general",
+      "ranked": true
+    },
+    {
+      "hashid": "rx9ozj7oXb",
+      "label": "新浪财经",
+      "name": "新浪财经新闻",
+      "domain": "sina.com.cn",
+      "categories": [
+        "finance"
+      ],
+      "display_kind": "general",
+      "ranked": true
+    },
+    {
+      "hashid": "n3moBVoN5O",
+      "label": "CSDN",
+      "name": "CSDN",
+      "domain": "csdn.net",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "general",
+      "ranked": true
+    },
+    {
+      "hashid": "Ywv4J0xePa",
+      "label": "国家统计局 数据解读",
+      "name": "国家统计局",
+      "domain": "stats.gov.cn",
+      "categories": [
+        "government"
+      ],
+      "display_kind": "general",
+      "ranked": false
+    },
+    {
+      "hashid": "QaqeEaVe9R",
+      "label": "Juejin 掘金",
+      "name": "掘金",
+      "domain": "juejin.cn",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "general",
+      "ranked": true
+    },
+    {
+      "hashid": "3adqZlMeng",
+      "label": "MFA 外交部",
+      "name": "中华人民共和国外交部",
+      "domain": "fmprc.gov.cn",
+      "categories": [
+        "news"
+      ],
+      "display_kind": "news",
+      "ranked": false
+    },
+    {
+      "hashid": "VaobJ88oAj",
+      "label": "站酷",
+      "name": "站酷",
+      "domain": "zcool.com.cn",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "general",
+      "ranked": false
+    },
+    {
+      "hashid": "3QeLX0Ge7k",
+      "label": "创业邦",
+      "name": "创业邦",
+      "domain": "cyzone.cn",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "general",
+      "ranked": true
+    },
+    {
+      "hashid": "qndgNRZvLl",
+      "label": "36Kr 36氪",
+      "name": "36氪",
+      "domain": "36kr.com",
+      "categories": [
+        "tech"
+      ],
+      "display_kind": "news",
+      "ranked": true
+    },
+    {
+      "hashid": "YqoXVNzdOD",
+      "label": "每日经济新闻",
+      "name": "每日经济新闻",
+      "domain": "nbd.com.cn",
+      "categories": [
+        "newspaper"
+      ],
+      "display_kind": "publication",
+      "ranked": false
+    },
+    {
+      "hashid": "x9oz0gndXb",
+      "label": "南方都市报",
+      "name": "南方都市报",
+      "domain": "epaper.oeeee.com",
+      "categories": [
+        "newspaper"
+      ],
+      "display_kind": "publication",
+      "ranked": false
+    },
+    {
+      "hashid": "wkvlPjqvz1",
+      "label": "中国教育报",
+      "name": "中国教育报",
+      "domain": "paper.jyb.cn",
+      "categories": [
+        "newspaper"
+      ],
+      "display_kind": "publication",
+      "ranked": false
+    },
+    {
+      "hashid": "Vaob1JqeAj",
+      "label": "东方财富",
+      "name": "东方财富网",
+      "domain": "data.eastmoney.com",
+      "categories": [
+        "finance"
+      ],
+      "display_kind": "general",
+      "ranked": false
+    },
+    {
+      "hashid": "74KvxwokxM",
+      "label": "Bilibili 哔哩哔哩",
+      "name": "哔哩哔哩",
+      "domain": "bilibili.com",
+      "categories": [
+        "ent"
+      ],
+      "display_kind": "video",
+      "ranked": true
+    },
+    {
+      "hashid": "WxPub00001",
+      "label": "WeChat Official Accounts 微信公众号",
+      "name": "微信公众号",
+      "domain": "mp.weixin.qq.com",
+      "categories": [
+        "general",
+        "ent",
+        "news",
+        "tech"
+      ],
+      "display_kind": "publication",
+      "ranked": false
+    }
+  ]
+}

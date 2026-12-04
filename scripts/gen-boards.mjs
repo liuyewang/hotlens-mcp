@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { buildBoardsManifest } from "./lib/boards-manifest.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const API = "https://api.hotlens.ai/v1/categories";
@@ -154,6 +155,24 @@ for (const { file, block } of targets) {
     writeFileSync(path, after);
     console.log(`  ✎ ${file} 已重新生成`);
   }
+}
+
+// 对外公开 manifest：只汇总注册表 + 展示元数据的公开字段，内部采集配置不进产物。
+const REGISTRY = JSON.parse(readFileSync(join(ROOT, "registry/boards.json"), "utf8"));
+const manifest = buildBoardsManifest(REGISTRY, META);
+const manifestText = JSON.stringify(manifest, null, 2) + "\n";
+const manifestPath = join(ROOT, "site/boards-manifest.json");
+
+if (!existsSync(manifestPath) || readFileSync(manifestPath, "utf8") !== manifestText) {
+  drift++;
+  if (CHECK) {
+    console.log(`  ❌ site/boards-manifest.json 与注册表不一致，需要 npm run gen:boards`);
+  } else {
+    writeFileSync(manifestPath, manifestText);
+    console.log(`  ✎ site/boards-manifest.json 已重新生成`);
+  }
+} else {
+  console.log(`  ✔ site/boards-manifest.json 已是最新`);
 }
 
 const totals = ORDER.filter((k) => d.categories[k])
