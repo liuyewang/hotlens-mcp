@@ -195,7 +195,7 @@ export function registerListHotTopics(server: McpServer): void {
             ...(lang === "en" && newest
               ? {
                   brief_date: newest.date,
-                  brief_note: `title_en and gloss come from that morning's capture, matched by exact title. That capture covers ${BRIEF_PLATFORMS.map((b) => b.id).join(", ")} only — a ${category} query is outside it, so zero hits here is expected, not a failure. For English on any other board, call explain_topic with a title.`,
+                  brief_note: `title_en and gloss come from that morning's brief capture, matched by exact title. That capture covers ${BRIEF_PLATFORMS.map((b) => b.id).join(", ")} only — a ${category} query is outside it, so zero hits here is expected, not a failure. For English on any other board, call explain_topic with a title.`,
                 }
               : {}),
             items: lang === "en" && newest ? attachEnglish(items, newest.index) : items,

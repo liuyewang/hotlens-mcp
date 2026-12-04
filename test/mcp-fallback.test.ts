@@ -6,6 +6,7 @@ import test from "node:test";
 import { fetchCategorySnapshot } from "../src/sources/freeTier.js";
 import { getBoardCatalogue } from "../src/sources/catalog.js";
 import { registerListHotTopics } from "../src/tools/listHotTopics.js";
+import { saveBriefs } from "../src/brief/store.js";
 
 type ToolResult = { isError?: boolean; content: Array<{ text: string }> };
 type ToolHandler = (args: Record<string, unknown>) => Promise<ToolResult>;
@@ -124,4 +125,60 @@ test("list_hot_topics makes no per-board retry storm when snapshot and disk cach
   assert.equal(result.isError, true);
   assert.equal(requests, 1);
   assert.match(result.content[0].text, /snapshot/i);
+});
+
+test("English category path exposes a brief note that references the brief", async (t) => {
+  const directory = temporaryDirectory(t);
+  process.env.HOTLENS_SNAPSHOT_CACHE_DIR = join(directory, "snapshots");
+  process.env.HOTLENS_ARCHIVE_DIR = join(directory, "archive");
+  process.env.HOTLENS_BRIEF_DIR = join(directory, "briefs");
+  t.after(() => {
+    delete process.env.HOTLENS_SNAPSHOT_CACHE_DIR;
+    delete process.env.HOTLENS_ARCHIVE_DIR;
+    delete process.env.HOTLENS_BRIEF_DIR;
+  });
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const snapshot = {
+    category: "news",
+    generated_at: "2026-12-04T02:00:00.000Z",
+    attempted: 1,
+    ok: 1,
+    boards: [{
+      hashid: "KqndgxeLl9",
+      name: "微博",
+      display: "热搜",
+      domain: "weibo.com",
+      category: "general",
+      groups: ["general"],
+      source_fetched_at: "2026-12-04T01:00:00.000Z",
+      items: [{ rank: 1, title: "真实标题", url: "https://example.com/story" }],
+    }],
+  };
+  globalThis.fetch = async () => new Response(JSON.stringify({ data: snapshot }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  saveBriefs({
+    date: "2026-12-04",
+    generated_at: "2026-12-04T01:10:00.000Z",
+    model: "deepseek-chat",
+    boards: [{
+      platform: "weibo",
+      platform_en: "Weibo Hot Search",
+      date: "2026-12-04",
+      generated_at: "2026-12-04T01:10:00.000Z",
+      model: "deepseek-chat",
+      items: [{ rank: 1, title: "真实标题", url: "https://example.com/story", title_en: "A real headline", gloss: "A gloss." }],
+    }],
+  });
+
+  const result = await captureListHotTopics()({ category: "news", lang: "en", limit: 8 });
+  assert.notEqual(result.isError, true);
+  const payload = JSON.parse(result.content[0].text);
+  assert.ok(Array.isArray(payload.items));
+  // The note must name the brief explicitly (release smoke asserts on /brief|untranslated/i).
+  assert.match(payload.brief_note ?? "", /brief/i);
+  // The honest exact-title match / zero-hit-is-not-a-failure semantics must stay intact.
+  assert.match(payload.brief_note ?? "", /exact title|zero hits|not a failure/i);
 });
