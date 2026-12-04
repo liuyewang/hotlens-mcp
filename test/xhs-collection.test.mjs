@@ -19,4 +19,6 @@ test("resolves only complete HTTPS image candidates", () => {
   assert.equal(resolveXhsImageUrl("media/v2/a.webp", "https://source.example/ent?tab=xhs"), "https://source.example/media/v2/a.webp");
   assert.equal(resolveXhsImageUrl("http://cdn.example/a.webp", "https://source.example/"), undefined);
   assert.equal(resolveXhsImageUrl("javascript:alert(1)", "https://source.example/"), undefined);
+  assert.equal(resolveXhsImageUrl("https://u:p@cdn.example/a.webp", "https://source.example/"), undefined);
+  assert.equal(resolveXhsImageUrl("https://u@cdn.example/a.webp", "https://source.example/"), undefined);
 });
