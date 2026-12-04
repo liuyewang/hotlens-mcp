@@ -1,0 +1,171 @@
+/**
+ * Fetch, safety, and normalization layer for the independent /boards page.
+ *
+ * Transport (`fetchCategory`) and manifest normalization (`normalizeSnapshot`)
+ * stay separate: the controller calls fetch first, then normalizes the JSON.
+ * Every field below is derived from the real snapshot or the public manifest;
+ * missing fields are omitted rather than filled with guesses.
+ */
+
+export const PAGE_SIZE = 12;
+export const SNAPSHOT_BASE = "https://api.hotlens.ai/v1/snapshot";
+
+const text = (value) => (typeof value === "string" ? value.trim() : "");
+const iso = (value) => {
+  const raw = text(value);
+  return raw && Number.isFinite(Date.parse(raw)) ? new Date(raw).toISOString() : undefined;
+};
+
+/**
+ * Accept only plain HTTPS links with a hostname and no embedded credentials.
+ * `javascript:`, `data:`, `mailto:`, relative paths, HTTP and unparseable
+ * strings come back `undefined`, like a missing field.
+ */
+export function safeHttpsUrl(value) {
+  try {
+    const url = new URL(text(value));
+    return url.protocol === "https:" && url.hostname && !url.username && !url.password
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function filterItems(items, query) {
+  const needle = text(query).toLocaleLowerCase();
+  if (!needle) return items;
+  return items.filter((item) =>
+    `${item.title ?? ""} ${item.description ?? ""} ${item.platform ?? ""}`
+      .toLocaleLowerCase()
+      .includes(needle),
+  );
+}
+
+function resolveEnvelope(payload) {
+  if (payload == null || typeof payload !== "object" || Array.isArray(payload)) return {};
+  const inner = payload.data;
+  return inner != null && typeof inner === "object" && !Array.isArray(inner) ? inner : payload;
+}
+
+function manifestBoards(manifest) {
+  return Array.isArray(manifest?.boards)
+    ? manifest.boards
+    : Array.isArray(manifest)
+      ? manifest
+      : [];
+}
+
+function normalizeInteractions(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string" && value.trim()) out[key] = value;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function normalizeItem(raw, board, ranked, position) {
+  const title = text(raw?.title);
+  const url = safeHttpsUrl(raw?.url);
+  if (!title || !url) return undefined;
+
+  const capturedAt = iso(board?.source_fetched_at);
+  const item = { title, url, ...(capturedAt ? { capturedAt } : {}) };
+
+  const description = text(raw?.description);
+  if (description) item.description = description;
+
+  const platform = text(raw?.platform);
+  if (platform) item.platform = platform;
+
+  const publishedAt = iso(raw?.published_at);
+  if (publishedAt) item.publishedAt = publishedAt;
+
+  const duration = Number(raw?.duration_sec);
+  if (Number.isFinite(duration) && duration > 0) item.durationSec = duration;
+
+  const interactions = normalizeInteractions(raw?.interactions);
+  if (interactions) item.interactions = interactions;
+
+  const thumbnail = safeHttpsUrl(raw?.thumbnail);
+  if (thumbnail) item.thumbnail = thumbnail;
+
+  // Rank comes from array position, only for boards the manifest marks ranked.
+  // An upstream `rank` field is ignored for non-ranked publications.
+  if (ranked) item.rank = position;
+
+  return item;
+}
+
+function freshness(board, capturedAt) {
+  if (board?.stale === true) return "stale";
+  if (board?.degraded === true) return "degraded";
+  if (capturedAt) return "fresh";
+  return "unknown";
+}
+
+/**
+ * Join snapshot boards to the public manifest by hashid only. Boards absent
+ * from the manifest are dropped; unknown internal fields never leak through.
+ *
+ * @param {object} payload - raw category snapshot, `{data:{boards}}` or flat.
+ * @param {object|Array} manifest - Task 4 boards manifest.
+ * @param {string} [category] - restrict joined boards to this vertical.
+ */
+export function normalizeSnapshot(payload, manifest, category) {
+  const data = resolveEnvelope(payload);
+  const manifestMap = new Map(manifestBoards(manifest).map((board) => [board.hashid, board]));
+  const rawBoards = Array.isArray(data?.boards) ? data.boards : [];
+
+  const boards = [];
+  for (const rawBoard of rawBoards) {
+    const meta = manifestMap.get(rawBoard?.hashid);
+    if (!meta) continue;
+    if (category && !(Array.isArray(meta.categories) ? meta.categories : []).includes(category)) {
+      continue;
+    }
+
+    const capturedAt = iso(rawBoard?.source_fetched_at);
+    const items = (Array.isArray(rawBoard?.items) ? rawBoard.items : [])
+      .map((entry, index) => normalizeItem(entry, rawBoard, meta.ranked === true, index + 1))
+      .filter(Boolean);
+
+    boards.push({
+      hashid: meta.hashid,
+      label: meta.label,
+      name: meta.name,
+      domain: meta.domain,
+      categories: meta.categories,
+      displayKind: meta.display_kind,
+      ranked: meta.ranked === true,
+      status: freshness(rawBoard, capturedAt),
+      ...(capturedAt ? { capturedAt } : {}),
+      items,
+    });
+  }
+
+  return { boards };
+}
+
+/**
+ * Fetch one vertical snapshot. Combines an internal timeout with an optional
+ * caller-supplied abort signal; neither path leaves a pending timer behind.
+ */
+export async function fetchCategory(category, { fetchImpl = globalThis.fetch, timeoutMs = 10000, signal } = {}) {
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal?.reason);
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(() => controller.abort(new Error("Snapshot request timeout")), timeoutMs);
+  try {
+    const response = await fetchImpl(
+      `${SNAPSHOT_BASE}/${encodeURIComponent(category)}?boards=50`,
+      { headers: { accept: "application/json" }, signal: controller.signal },
+    );
+    if (!response.ok) throw new Error(`Snapshot request failed: HTTP ${response.status}`);
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
