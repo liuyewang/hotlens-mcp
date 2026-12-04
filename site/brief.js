@@ -13,6 +13,22 @@ export const BRIEF_URL = "https://api.hotlens.ai/brief";
 export const STALE_AFTER_MS = 36 * 60 * 60 * 1000;
 
 /**
+ * Source links must be plain http/https URLs. `javascript:`, `data:`,
+ * `mailto:`, relative paths and unparseable strings are dropped like a missing
+ * field so a crafted upstream entry cannot inject a non-web scheme into a
+ * rendered anchor.
+ */
+function isHttpUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Accept either the wrapped fixture envelope `{ ok, data }` or the flat live
  * response `{ generated_at, boards, ... }` served by GET /brief.
  */
@@ -54,15 +70,14 @@ export function normalizeBrief(payload, now = Date.now()) {
           (entry) =>
             typeof entry?.title_en === "string" &&
             entry.title_en.trim() &&
-            typeof entry?.url === "string" &&
-            entry.url.trim(),
+            isHttpUrl(entry?.url),
         )
         .slice(0, 5)
         .map((entry) => ({
           rank: entry.rank,
           title: entry.title_en.trim(),
           gloss: typeof entry.gloss === "string" ? entry.gloss : "",
-          url: entry.url,
+          url: entry.url.trim(),
         })),
     }))
     .filter((board) => board.platform && board.items.length > 0);

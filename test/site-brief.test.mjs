@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fetchBrief, normalizeBrief, BRIEF_URL } from "../site/brief.js";
 
@@ -82,6 +83,39 @@ test("drops rows whose title_en or url is blank after trimming", () => {
   });
   assert.equal(view.boards[0].items.length, 1);
   assert.equal(view.boards[0].items[0].title, "Story 1");
+});
+
+test("keeps only http/https source links and trims the output URL", () => {
+  const view = normalizeBrief({
+    ok: true,
+    data: {
+      generated_at: generatedAt,
+      boards: [{
+        platform: "weibo",
+        platform_en: "Weibo",
+        items: [
+          { rank: 1, title_en: "Safe https", url: "  https://example.com/trim-me  " },
+          { rank: 2, title_en: "JavaScript scheme", url: "javascript:alert(1)" },
+          { rank: 3, title_en: "Data scheme", url: "data:text/html,<h1>x</h1>" },
+          { rank: 4, title_en: "Mailto scheme", url: "mailto:a@b.example" },
+          { rank: 5, title_en: "Relative path", url: "/local/path" },
+          { rank: 6, title_en: "Safe http", url: "http://example.com/plain" },
+        ],
+      }],
+    },
+  });
+  assert.equal(view.boards[0].items.length, 2);
+  assert.deepEqual(view.boards[0].items.map((entry) => entry.url), [
+    "https://example.com/trim-me",
+    "http://example.com/plain",
+  ]);
+});
+
+test("deployment CSP allows the brief API origin for browser fetches", () => {
+  const headers = readFileSync(new URL("../site/_headers", import.meta.url), "utf8");
+  const csp = headers.split("\n").find((line) => line.includes("Content-Security-Policy"));
+  assert.ok(csp, "CSP directive present in _headers");
+  assert.match(csp, /connect-src 'self' https:\/\/api\.hotlens\.ai/);
 });
 
 test("rejects explicit ok:false and an unparseable generated_at", () => {
