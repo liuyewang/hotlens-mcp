@@ -12,10 +12,12 @@
  *   3. the discovered Pinduoduo board reads without an error and returns items
  *   4. the English news path returns items and an explicit `brief_note`
  *
- * Isolation: the brief / snapshot-cache / archive stores are redirected into a
- * throwaway temp root so the smoke does not read or write the caller's own
- * `~/.hotlens` cache. The English brief the note depends on is fetched from the
- * real `GET https://api.hotlens.ai/brief` endpoint and written in the on-disk
+ * Isolation: the catalogue / brief / snapshot-cache / archive stores are all
+ * redirected into a throwaway temp root so the smoke neither reads nor writes
+ * the caller's own `~/.hotlens` cache. The child process runs with that
+ * throwaway root as its working directory (not the caller's home directory).
+ * The English brief the note depends on is fetched from the real
+ * `GET https://api.hotlens.ai/brief` endpoint and written in the on-disk
  * BriefDay format; nothing here invents a translation or a headline.
  */
 
@@ -33,6 +35,7 @@ const tmpRoot = join(tmpdir(), `hotlens-smoke-${randomUUID()}`);
 const briefDir = process.env.HOTLENS_SMOKE_BRIEF_DIR || join(tmpRoot, "briefs");
 const snapshotDir = join(tmpRoot, "snapshots");
 const archiveDir = join(tmpRoot, "archive");
+const cataloguePath = join(tmpRoot, "boards.json");
 mkdirSync(briefDir, { recursive: true });
 mkdirSync(snapshotDir, { recursive: true });
 mkdirSync(archiveDir, { recursive: true });
@@ -47,7 +50,9 @@ mkdirSync(archiveDir, { recursive: true });
  */
 async function prepareBrief() {
   const existing = readdirSync(briefDir).filter((n) => n.endsWith(".json"));
-  if (existing.length > 0) return; // reuse an already prepared brief
+  // Reuse only when an explicit brief dir was supplied; the default throwaway
+  // root starts empty, so a stale caller brief can never leak into the smoke.
+  if (existing.length > 0) return;
 
   const res = await fetch(`${API_BASE}/brief`, {
     headers: { accept: "application/json" },
@@ -88,6 +93,7 @@ const child = spawn("npx", ["-y", `hotlens-mcp@${version}`], {
   stdio: ["pipe", "pipe", "pipe"],
   env: {
     ...process.env,
+    HOTLENS_CATALOGUE_PATH: cataloguePath,
     HOTLENS_BRIEF_DIR: briefDir,
     HOTLENS_SNAPSHOT_CACHE_DIR: snapshotDir,
     HOTLENS_ARCHIVE_DIR: archiveDir,

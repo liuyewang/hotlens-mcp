@@ -100,7 +100,7 @@
 ```
 本机 Mac launchd
   watchlist：31 个 tophub 榜，每天 1 次 ─► 认证 ingest ─► R2 watch current + 不可变快照
-  rebang：3 榜，每天 4 次 ─────────────► 认证 ingest ─► R2 rebang current + 不可变快照
+  rebang：3 个 rebang 来源，每天 4 次 ─────────────► 认证 ingest ─► R2 rebang current + 不可变快照
 
 tophub 平台
   31 节点 Webhook POST ─► URL secret 或 HMAC 认证 ─► R2 delivery + 单榜 current
