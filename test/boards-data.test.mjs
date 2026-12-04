@@ -127,6 +127,43 @@ test("Captured time is never copied from Published, even when fetched time is ab
   assert.equal(item.capturedAt, undefined);
 });
 
+test("extra is preserved alongside description and interaction views without overwriting", () => {
+  const board = richBoard();
+  board.items[0] = {
+    rank: 1,
+    title: "Mixed row",
+    url: "https://example.com/mixed",
+    description: "Description note",
+    extra: "Extra context line",
+    interactions: { views: "1131万", likes: "3.6万" },
+  };
+  const view = normalizeSnapshot(snapshotEnvelope([board]), manifest, "ent");
+  const item = view.boards[0].items[0];
+  assert.equal(item.description, "Description note");
+  assert.equal(item.extra, "Extra context line");
+  assert.deepEqual(item.interactions, { views: "1131万", likes: "3.6万" });
+});
+
+test("an empty or non-string extra is omitted rather than fabricated", () => {
+  const board = richBoard();
+  board.items[0] = {
+    rank: 1,
+    title: "Bare row",
+    url: "https://example.com/bare",
+    extra: "   ",
+  };
+  const boardTwo = richBoard();
+  boardTwo.items[0] = {
+    rank: 1,
+    title: "Numeric extra",
+    url: "https://example.com/numeric",
+    extra: 12345,
+  };
+  const view = normalizeSnapshot(snapshotEnvelope([board, boardTwo]), manifest, "ent");
+  assert.equal(view.boards[0].items[0].extra, undefined);
+  assert.equal(view.boards[1].items[0].extra, undefined);
+});
+
 test("non-ranked boards carry no rank number despite an upstream rank field", () => {
   const board = {
     hashid: WECHAT,
@@ -180,6 +217,44 @@ test("freshness maps stale, degraded, fresh, and unknown explicitly", () => {
   assert.equal(unknown.boards[0].status, "unknown");
 });
 
+test("nested availability.status drives freshness when top-level flags are absent", () => {
+  const nestedStale = normalizeSnapshot(
+    snapshotEnvelope([richBoard({ stale: undefined, degraded: undefined, availability: { status: "stale" } })]),
+    manifest,
+    "ent",
+  );
+  assert.equal(nestedStale.boards[0].status, "stale");
+
+  const nestedDegraded = normalizeSnapshot(
+    snapshotEnvelope([richBoard({ stale: undefined, degraded: undefined, availability: { status: "fresh", degraded: true } })]),
+    manifest,
+    "ent",
+  );
+  assert.equal(nestedDegraded.boards[0].status, "degraded");
+
+  const unavailable = normalizeSnapshot(
+    snapshotEnvelope([richBoard({ stale: undefined, degraded: undefined, availability: { status: "unavailable" } })]),
+    manifest,
+    "ent",
+  );
+  assert.equal(unavailable.boards[0].status, "degraded");
+
+  const nestedFresh = normalizeSnapshot(
+    snapshotEnvelope([richBoard({ stale: undefined, degraded: undefined, availability: { status: "fresh" } })]),
+    manifest,
+    "ent",
+  );
+  assert.equal(nestedFresh.boards[0].status, "fresh");
+});
+
+test("a captured timestamp alone does not default an unflagged board to fresh", () => {
+  const board = richBoard({ stale: undefined, degraded: undefined, availability: undefined });
+  delete board.stale;
+  delete board.degraded;
+  const view = normalizeSnapshot(snapshotEnvelope([board]), manifest, "ent");
+  assert.equal(view.boards[0].status, "unknown");
+});
+
 test("filterItems matches title, description, and case-insensitive platform; empty query keeps all", () => {
   const rows = [{ title: "Alpha", description: "Beta", platform: "douyin" }];
   assert.equal(filterItems(rows, "beta").length, 1);
@@ -216,6 +291,32 @@ test("fetchCategory rejects on external signal abort with an abort message", asy
   const promise = fetchCategory("ent", { fetchImpl, signal: controller.signal });
   controller.abort();
   await assert.rejects(() => promise, /abort/i);
+});
+
+test("fetchCategory never calls fetch when the signal was already aborted", async () => {
+  const controller = new AbortController();
+  const reason = new Error("aborted before start");
+  controller.abort(reason);
+  let called = false;
+  const fetchImpl = async () => {
+    called = true;
+    return { ok: true, json: async () => ({}) };
+  };
+  await assert.rejects(
+    () => fetchCategory("ent", { fetchImpl, signal: controller.signal }),
+    (error) => error === reason,
+  );
+  assert.equal(called, false);
+});
+
+test("fetchCategory rejects with the supplied reason on a pre-aborted signal", async () => {
+  const controller = new AbortController();
+  controller.abort("pre-aborted reason");
+  const fetchImpl = async () => ({ ok: true, json: async () => ({}) });
+  await assert.rejects(
+    () => fetchCategory("ent", { fetchImpl, signal: controller.signal }),
+    (error) => error === "pre-aborted reason",
+  );
 });
 
 test("fetchCategory rejects with a timeout message when the response never arrives", async () => {

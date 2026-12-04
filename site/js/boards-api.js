@@ -76,6 +76,9 @@ function normalizeItem(raw, board, ranked, position) {
   const description = text(raw?.description);
   if (description) item.description = description;
 
+  const extra = text(raw?.extra);
+  if (extra) item.extra = extra;
+
   const platform = text(raw?.platform);
   if (platform) item.platform = platform;
 
@@ -99,9 +102,22 @@ function normalizeItem(raw, board, ranked, position) {
 }
 
 function freshness(board, capturedAt) {
-  if (board?.stale === true) return "stale";
-  if (board?.degraded === true) return "degraded";
-  if (capturedAt) return "fresh";
+  const availability = board?.availability;
+  const status = typeof availability?.status === "string" ? availability.status : undefined;
+
+  if (board?.stale === true || status === "stale") return "stale";
+  if (
+    board?.degraded === true ||
+    availability?.degraded === true ||
+    status === "degraded" ||
+    status === "unavailable"
+  ) {
+    return "degraded";
+  }
+  if (status === "fresh") return "fresh";
+  // Top-level brief shape: an explicit false stale/degraded pair plus a valid
+  // captured time. A captured timestamp alone is not enough to claim fresh.
+  if (capturedAt && board?.stale === false && board?.degraded === false) return "fresh";
   return "unknown";
 }
 
@@ -153,6 +169,10 @@ export function normalizeSnapshot(payload, manifest, category) {
  * caller-supplied abort signal; neither path leaves a pending timer behind.
  */
 export async function fetchCategory(category, { fetchImpl = globalThis.fetch, timeoutMs = 10000, signal } = {}) {
+  if (signal?.aborted) {
+    const reason = signal.reason !== undefined ? signal.reason : new Error("The operation was aborted");
+    return Promise.reject(reason);
+  }
   const controller = new AbortController();
   const abort = () => controller.abort(signal?.reason);
   signal?.addEventListener("abort", abort, { once: true });
