@@ -115,3 +115,46 @@ test("a failed network with no valid cache rejects without falling back to upstr
     assert.ok(!/\/nodes\?p=/.test(url), `paged upstream catalogue must not be contacted: ${url}`);
   }
 });
+
+test("a memory hit preserves the network origin instead of leaking the internal memory label", async (t) => {
+  isolate(t);
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true, data: curated }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  const first = await getBoardCatalogue({ refresh: true });
+  assert.equal(first.source, "network");
+  const second = await getBoardCatalogue();
+  assert.ok(["network", "disk"].includes(second.source), `unexpected catalogue source: ${second.source}`);
+  assert.equal(second.source, "network");
+});
+
+test("a memory hit preserves the disk origin instead of relabeling it network", async (t) => {
+  const path = isolate(t);
+  writeFileSync(path, JSON.stringify({
+    version: 2,
+    source: "hotlens",
+    fetchedAt: Date.now(),
+    boards: curated,
+  }));
+  globalThis.fetch = async () => { throw new Error("network offline"); };
+  const first = await getBoardCatalogue();
+  assert.equal(first.source, "disk");
+  const second = await getBoardCatalogue();
+  assert.equal(second.source, "disk");
+});
+
+test("list_boards never exposes the internal memory source in its JSON payload", async (t) => {
+  isolate(t);
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true, data: curated }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  let handler: any;
+  const server = { tool(...args: any[]) { handler = args.at(-1); } };
+  registerListBoards(server as never);
+  await handler({ limit: 20 });
+  const again = await handler({ limit: 20 });
+  const payload = JSON.parse(again.content[0].text);
+  assert.ok(["network", "disk"].includes(payload.catalogue_source), `unexpected catalogue_source: ${payload.catalogue_source}`);
+});

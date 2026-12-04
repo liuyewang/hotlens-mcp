@@ -50,6 +50,8 @@ interface CatalogueFile {
 interface MemoryCatalogue {
   boards: Board[];
   fetchedAt: number;
+  /** Where the cached copy originally came from, kept so the external contract never exposes the internal "memory" label. */
+  origin: "network" | "disk";
 }
 
 let memory: MemoryCatalogue | null = null;
@@ -68,7 +70,7 @@ function readDisk(): MemoryCatalogue | null {
     if (file.version !== 2 || file.source !== "hotlens") return null;
     if (!Array.isArray(file.boards) || file.boards.length === 0) return null;
     if (typeof file.fetchedAt !== "number" || Date.now() - file.fetchedAt >= DISK_TTL_MS) return null;
-    return { boards: file.boards, fetchedAt: file.fetchedAt };
+    return { boards: file.boards, fetchedAt: file.fetchedAt, origin: "disk" };
   } catch {
     return null;
   }
@@ -115,8 +117,8 @@ async function fetchCatalogue(): Promise<Board[]> {
 
 export interface CatalogueResult {
   boards: Board[];
-  /** Where the list came from, so callers can say whether it might be stale. */
-  source: "memory" | "disk" | "network";
+  /** Where the list came from, so callers can say whether it might be stale. The internal memory hit is not exposed; it reports the cached copy's real origin. */
+  source: "network" | "disk";
   fetchedAt: string;
 }
 
@@ -125,7 +127,7 @@ export async function getBoardCatalogue(options: { refresh?: boolean } = {}): Pr
     if (memory && Date.now() - memory.fetchedAt <= DISK_TTL_MS) {
       return {
         boards: memory.boards,
-        source: "memory",
+        source: memory.origin,
         fetchedAt: new Date(memory.fetchedAt).toISOString(),
       };
     }
@@ -141,7 +143,7 @@ export async function getBoardCatalogue(options: { refresh?: boolean } = {}): Pr
   }
 
   const boards = await fetchCatalogue();
-  memory = { boards, fetchedAt: Date.now() };
+  memory = { boards, fetchedAt: Date.now(), origin: "network" };
   writeDisk(boards);
   return { boards, source: "network", fetchedAt: new Date(memory.fetchedAt).toISOString() };
 }
