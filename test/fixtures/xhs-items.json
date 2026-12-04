@@ -1,0 +1,38 @@
+[
+  {
+    "itemKey": "video-1",
+    "title": "Video",
+    "href": "https://www.xiaohongshu.com/explore/video-1",
+    "imageSrc": "media/v2/video.webp",
+    "desc": "",
+    "isVideo": true,
+    "extraInfo": {
+      "publish_timestamp": 1796034641,
+      "icon_counts": {
+        "like": "3.6万",
+        "star": "3763",
+        "comment": "3527",
+        "view": "1131万"
+      },
+      "image_overlays": [
+        {
+          "position": "bottom_right",
+          "text": "01:00"
+        }
+      ]
+    }
+  },
+  {
+    "itemKey": "image-1",
+    "title": "Image",
+    "href": "https://www.xiaohongshu.com/explore/image-1",
+    "imageSrc": "media/v2/image.webp",
+    "desc": "",
+    "isVideo": false,
+    "extraInfo": {
+      "publish_timestamp": 1796034642,
+      "icon_counts": {},
+      "image_overlays": []
+    }
+  }
+]
