@@ -45,7 +45,7 @@ const jsonContent = (payload: unknown) => ({
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is trending in China right now. Free: no API key, no signup, no quota. Covers 34 boards in nine verticals (news, tech, ent, community, shopping, finance, government, newspaper, general), kept fresh by real-time upstream webhook pushes with a twice-daily snapshot as the floor. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on Taobao/Pinduoduo, `{category:\"tech\"}` for 36kr/虎嗅/掘金, or `{category:\"ent\"}` for Bilibili/Douyin/豆瓣电影. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief, at no cost and with no model call.",
+    "List what is trending in China right now. Free: no account, no API key, no per-user quota. Covers 34 Chinese boards in nine verticals (news, tech, ent, community, shopping, finance, government, newspaper, general), kept fresh by real-time upstream webhook pushes, with a daily watchlist snapshot as the floor. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on Taobao/Pinduoduo, `{category:\"tech\"}` for 36kr/虎嗅/掘金, or `{category:\"ent\"}` for Bilibili/Douyin/豆瓣电影. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief to titles the brief already covered, at no cost and with no model call; titles without those fields were not in the brief.",
     {
       category: z
         .enum(FREE_CATEGORIES)
@@ -66,13 +66,13 @@ export function registerListHotTopics(server: McpServer): void {
         .enum(PLATFORM_IDS)
         .optional()
         .describe(
-          "Restrict to one platform. Omit to get all enabled platforms at once. Weibo is the loudest public-opinion signal; Douyin is what people are watching; Baidu is news search; Bilibili is video; Juejin is developer articles; Hacker News is the English-language tech baseline. Zhihu comes through the free tier too -- no key needed for any of them.",
+          "Restrict to one platform. Omit to get all enabled platforms at once. Weibo is the loudest public-opinion signal; Douyin is what people are watching; Baidu is news search; Bilibili is video; Juejin is developer articles; Hacker News is the English-language tech baseline. Zhihu comes through the free tier too -- no account or API key is needed for any of them.",
         ),
       board: z
         .string()
         .optional()
         .describe(
-          'A specific board from list_boards, by hashid or domain, e.g. "ARe1QZ2e7n" for Pinduoduo or "xueqiu.com" for Xueqiu. Only the 34 curated boards in the catalogue are readable; the service publishes a snapshot twice a day and serves it free.',
+          'A specific board from list_boards, by hashid or domain, e.g. "ARe1QZ2e7n" for Pinduoduo or "xueqiu.com" for Xueqiu. Only the 34 curated boards in the catalogue are readable; the service serves a daily watchlist snapshot free.',
         ),
       limit: z
         .number()

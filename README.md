@@ -7,9 +7,9 @@
 
 **What China is talking about right now — and why it matters.**
 
-34 boards from Weibo, Douyin, Bilibili, Zhihu, Xiaohongshu, WeChat Official Accounts and Pinduoduo, in English, free for any AI agent. No key, no quota.
+34 Chinese boards, a free English daily brief, and optional BYOK explanations. No account, no API key, no per-user quota.
 
-An MCP server that turns Chinese trending topics into English context an agent can actually use. Raw headlines like `孙颖莎11比0后笑了` mean nothing to a model without Chinese internet knowledge. HotLens returns the English headline, the background, the reason it matters, and a confidence score.
+An MCP server that lists Chinese trending topics an agent can read alongside the source. Raw headlines like `孙颖莎11比0后笑了` mean nothing to a model without Chinese internet knowledge. The free feed keeps original Chinese titles with source links and `fetched_at`; the daily brief attaches an English headline and one-sentence gloss to the boards it covered that morning; optional BYOK `explain_topic` adds the background, the reason it matters, entities, and a confidence score.
 
 Website: **https://hotlens.ai**
 
@@ -36,6 +36,8 @@ HotLens adds the layer that is actually missing: **interpretation**.
 
 ## Quick start
 
+Requires Node.js 18 or newer. Restart your MCP client after saving the configuration.
+
 Add this to your MCP client config:
 
 ```json
@@ -49,9 +51,13 @@ Add this to your MCP client config:
 }
 ```
 
-Restart the client. Five tools appear.
+First prompt:
 
-**No account. No API key. No credit card. No usage limit.**
+```text
+Use HotLens to list the top 5 current Weibo topics. Keep the original Chinese titles and include source links and fetched_at.
+```
+
+Five tools appear after the client restarts. **No account, no API key, no per-user quota.**
 
 ---
 
@@ -77,7 +83,7 @@ A `*` marks a board that belongs to several verticals, so it appears in more tha
 
 Two verticals need a word of explanation. **Government** holds the National Bureau of Statistics: one board is its data releases, the other is its read-outs, kept apart from Finance because a reader looking for an official number should not have to sift through stock commentary. **Newspapers** are not rankings at all — no rank, no heat score, each item is a page headline from that day's edition (`GA01` front page, `GA02` editorial). They answer "what is on tomorrow's front page", which is a different question from "what is trending", so they get their own row rather than being passed off as a chart.
 
-Freshness: **webhook pushes in real time, plus a snapshot twice a day** as a floor. Every response carries `source` (`webhook` or `snapshot`) and `generated_at`, so a caller can always tell how old an answer is.
+Freshness: **real-time webhook pushes are the primary path; a daily watchlist snapshot is the floor.** Every response carries `source` (`webhook` or `snapshot`) and `generated_at`, so a caller can always tell how old an answer is.
 
 ---
 
@@ -109,7 +115,7 @@ list_boards({ category: "finance", limit: 20 })
 list_boards({ query: "pinduoduo" })
 ```
 
-No credits, no key, no signup. Returns `hashid` and `domain` for each board — pass either to `list_hot_topics` as `board`.
+No account, no API key, no per-user quota. Returns `hashid` and `domain` for each board — pass either to `list_hot_topics` as `board`.
 
 Why this exists: a general feed answers "what is China talking about", but not "what are Chinese *retail investors* arguing about". Those are different boards.
 
@@ -188,7 +194,7 @@ Without a key, `list_hot_topics`, `list_boards` and `cross_platform_view` still 
 Three paths, in order of freshness:
 
 1. **Webhook.** The upstream aggregator pushes a board to us when it changes. Stored in the edge cache, served immediately.
-2. **Snapshot.** A local job re-fetches all 34 boards twice a day. This is the floor, not the ceiling: if a push is missed, the answer is at most twelve hours old, never months.
+2. **Snapshot.** A daily watchlist job re-fetches the boards once a day. This is the floor, not the ceiling: if a push is missed, the answer is at most a day old, never months.
 3. **Direct scrape.** Xiaohongshu, Pinduoduo and WeChat Official Accounts are parsed from `rebang.today`. The first two stopped updating upstream — its `/nodes` still answers, but with a cache weeks old. WeChat Official Accounts never had an upstream board at all, so there is nothing to inherit.
 
 Some boards are also fetched from their own public endpoints at call time (Weibo, Douyin, Baidu, Bilibili, Juejin, Hacker News). Those fail independently: one 403 does not take down the others, and `warnings` names which one broke.
@@ -199,7 +205,7 @@ Weibo and Douyin both return 403 to a client that looks like a bare script. With
 
 ## The public API
 
-The MCP server is a client of `https://api.hotlens.ai`, which is open to anyone with the same terms: no key, no quota.
+The MCP server is a client of `https://api.hotlens.ai`, which is open to anyone with the same terms: no account, no API key, no per-user quota.
 
 Paths are byte-compatible with `api.tophubdata.com`, so existing code only needs its hostname changed:
 

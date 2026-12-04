@@ -6,7 +6,7 @@ import { FREE_CATEGORIES } from "../sources/freeTier.js";
 export function registerListBoards(server: McpServer): void {
   server.tool(
     "list_boards",
-    "List the 34 Chinese boards this server can read, across nine verticals (news, tech, ent, community, shopping, finance, government, newspaper, general), each with the hashid needed to pull it. Free: no key, no signup, no charge. Use it when the user wants a specific site or niche rather than the national hot list, then pass the hashid to list_hot_topics as `board`.",
+    "List the 34 Chinese boards this server can read, across nine verticals (news, tech, ent, community, shopping, finance, government, newspaper, general), each with the hashid needed to pull it. Free: no account, no API key, no per-user quota. Use it when the user wants a specific site or niche rather than the national hot list, then pass the hashid to list_hot_topics as `board`.",
     {
       category: z
         .enum(FREE_CATEGORIES)
@@ -55,7 +55,7 @@ export function registerListBoards(server: McpServer): void {
           note:
             category && matches.length === 0
               ? `No board has category "${category}". The curated set uses the nine verticals listed above.`
-              : "Pass a hashid (or its domain) to list_hot_topics as `board`. Every board here is served from our own snapshot: no key, no quota, nothing billed to you.",
+              : "Pass a hashid (or its domain) to list_hot_topics as `board`. Every board here is served from our own snapshot: no account, no API key, no per-user quota, nothing billed to you.",
           ...(matches.length > shown.length
             ? { truncation_note: `Showing ${shown.length} of ${matches.length}. Narrow with category or query, or raise limit.` }
             : {}),

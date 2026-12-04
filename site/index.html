@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HotLens — China Trending Topics API &amp; Free MCP Server</title>
-<meta name="description" content="Free MCP server for China trending boards: 34 sources from Weibo, Douyin, Xiaohongshu, WeChat Official Accounts and more. English context, no API key.">
+<meta name="description" content="34 Chinese boards, a free English daily brief, and optional BYOK explanations. No account, no API key.">
 <link rel="canonical" href="https://hotlens.ai/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,13 +13,13 @@
 <meta property="og:url" content="https://hotlens.ai/">
 <meta property="og:site_name" content="HotLens">
 <meta property="og:title" content="HotLens — China Trending Topics API &amp; Free MCP Server">
-<meta property="og:description" content="China trending topics in English: Weibo hot search, Douyin, Xiaohongshu, WeChat Official Accounts and 30 more boards, free for any AI agent.">
+<meta property="og:description" content="34 Chinese boards across Weibo, Douyin, Xiaohongshu, WeChat Official Accounts and more, with a free English daily brief and optional BYOK explanations.">
 <meta property="og:image" content="https://hotlens.ai/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="HotLens — China Trending Topics in English, Free">
-<meta name="twitter:description" content="34 boards — Weibo, Douyin, Xiaohongshu, WeChat Official Accounts — as English context any AI agent can read. Free, no key.">
+<meta name="twitter:title" content="HotLens — China Trending Topics MCP Server, Free">
+<meta name="twitter:description" content="34 Chinese boards with a free English daily brief and optional BYOK explanations. No account, no API key.">
 <meta name="twitter:image" content="https://hotlens.ai/og.png">
 <script type="application/ld+json">
 {
@@ -28,7 +28,7 @@
   "name": "HotLens MCP",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Any",
-  "description": "An MCP server that turns Chinese trending topics into English context: the English headline, background, why it matters, key entities and a confidence score.",
+  "description": "An MCP server for Chinese trending topics: original titles with source links, a free English daily brief, and optional BYOK explanations with background, why it matters, key entities and a confidence score.",
   "url": "https://hotlens.ai/",
   "codeRepository": "https://github.com/liuyewang/hotlens-mcp",
   "downloadUrl": "https://www.npmjs.com/package/hotlens-mcp",
@@ -44,8 +44,8 @@
     "url": "https://github.com/liuyewang"
   },
   "featureList": [
-    "List what is trending in China right now across 34 boards in seven verticals, free and without an API key",
-    "Explain a Chinese headline in English: what happened, who is involved, why it matters",
+    "List what is trending in China right now across 34 boards in nine verticals, free with no account or API key",
+    "Explain a Chinese headline for an English-speaking reader with your own model (optional BYOK): what happened, who is involved, why it matters",
     "Compare how the same topic ranks across platforms, and say when a source could not be reached"
   ],
   "keywords": "MCP server, China trending topics, Weibo hot search, Douyin, Xiaohongshu, WeChat, Pinduoduo, Zhihu, Bilibili, Chinese social media API, free, Claude, AI agent"
@@ -270,8 +270,8 @@
     <h1>What China is talking about right now — and why it matters.</h1>
     <p class="sub">
       Raw Chinese headlines are useless to an agent that doesn't know the context.
-      HotLens returns the English headline, the background, the reason it matters,
-      and how far it has spread across platforms.
+      HotLens keeps the original titles with source links, adds a free English daily
+      brief for the boards it covered, and can explain a headline on demand with your own model.
     </p>
 
     <div class="compare">
@@ -297,7 +297,7 @@
       <code class="cmd"><span class="prompt">$</span>npx -y hotlens-mcp</code>
       <button class="copy" data-copy="npx -y hotlens-mcp">Copy</button>
     </div>
-    <div class="hint">No account. No API key. No quota. 34 boards across 9 verticals — news, tech, entertainment, community, shopping, finance, general — all free. Explanations are opt-in (BYOK).</div>
+    <div class="hint">No account, no API key, no per-user quota. 34 boards across 9 verticals — news, tech, entertainment, community, shopping, finance, government, newspapers, general — all free. English headlines come from the daily brief; explanations are opt-in (BYOK).</div>
   </div>
 </section>
 
@@ -305,16 +305,16 @@
   <div class="wrap">
     <h2>A free English brief, every morning</h2>
     <p class="sub">
-      Five boards. Twenty items each. One English sentence explaining what the story is and why
-      it climbed — written at capture time, not translated on demand.
+      A short watchlist of boards, twenty items each. One English headline and one sentence explaining
+      what the story is and why it climbed — written at capture time, not translated on demand.
     </p>
     <div class="install-box">
       <code class="cmd"><span class="prompt">$</span>curl https://api.hotlens.ai/brief</code>
       <button class="copy" data-copy="curl https://api.hotlens.ai/brief">Copy</button>
     </div>
     <div class="hint">
-      No API key. No account. Mornings only, because a brief is written once a day and cannot be backfilled —
-      past days live at <code>/brief/YYYY-MM-DD</code>. Weibo, Douyin, Baidu, Zhihu, Bilibili.
+      No account, no API key, no per-user quota. Mornings only, because a brief is written once a day and cannot be backfilled —
+      past days live at <code>/brief/YYYY-MM-DD</code>. The covered boards follow the daily watchlist; titles the brief did not cover stay in Chinese.
     </div>
   </div>
 </section>
@@ -357,7 +357,7 @@
           <p class="tool-desc">
             <strong>When to call it:</strong> the user wants a niche community —
             sports, stocks, design, local news — not the national hot list.
-            Spends no credits — but still needs an aggregator key.
+            No account, no API key, no per-user quota.
           </p>
         </div>
 <pre>{
@@ -432,7 +432,7 @@
     <h2>What it reads</h2>
     <p class="lead">
       34 boards across 9 verticals, none of them requiring a key. Freshness comes from
-      upstream webhook pushes in real time, with a twice-daily snapshot as the floor.
+      upstream webhook pushes in real time, with a daily watchlist snapshot as the floor.
       Each source fails independently, so one blocked request does not take down the rest.
     </p>
     <p class="lead">
@@ -475,8 +475,8 @@
       <strong style="color:var(--text)">How it stays free:</strong>
       <code>api.hotlens.ai</code> holds the upstream key, not your config — and it never
       spends it per request. Every read is answered from a snapshot or the edge cache,
-      so the cost of a request is zero no matter how many people make it. The snapshot
-      itself is refreshed twice a day, and webhook pushes fill the gaps in between.
+      so the cost of a request is zero no matter how many people make it. The watchlist
+      snapshot refreshes once a day, and webhook pushes fill the gaps in between.
     </div>
   </div>
 </section>
@@ -484,15 +484,20 @@
 <section class="cta" id="install">
   <div class="wrap">
     <h2>Add it to your agent</h2>
-    <div class="big-cmd">
-      <span class="cmd">npx -y hotlens-mcp</span>
-      <button class="copy" data-copy="npx -y hotlens-mcp">Copy</button>
-    </div>
-    <div class="links">
-      <span>Works with Claude Desktop, Claude Code, Cursor, Cline</span>
-    </div>
+    <p class="lead" style="margin-bottom:24px">Requires Node.js 18 or newer. Restart your MCP client after saving the configuration.</p>
+    <pre style="max-width:620px;margin:0 auto 24px;text-align:left">{
+  <span class="k">"mcpServers"</span>: {
+    <span class="k">"hotlens"</span>: {
+      <span class="k">"command"</span>: <span class="s">"npx"</span>,
+      <span class="k">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"hotlens-mcp"</span>]
+    }
+  }
+}</pre>
     <p class="hint" style="margin-top:26px">
-      Explanations need an OpenAI-compatible key. Any provider works — OpenAI, DeepSeek, Qwen, or a local endpoint.
+      First prompt: <code>Use HotLens to list the top 5 current Weibo topics. Keep the original Chinese titles and include source links and fetched_at.</code>
+    </p>
+    <p class="hint" style="margin-top:14px">
+      Explanations are optional BYOK: an OpenAI-compatible key. Any provider works — OpenAI, DeepSeek, Qwen, or a local endpoint.
     </p>
   </div>
 </section>
@@ -502,7 +507,7 @@
 <footer>
   <div class="wrap foot">
     <div>HotLens · MIT licensed · <a href="https://www.npmjs.com/package/hotlens-mcp" rel="noopener">hotlens-mcp on npm</a></div>
-    <div>Built for agents that don't read Chinese.</div>
+    <div>Built for agents reading Chinese trending topics from outside.</div>
   </div>
 </footer>
 

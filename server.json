@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.liuyewang/hotlens-mcp",
-  "description": "34 boards incl. WeChat Official Accounts, free, no API key.",
+  "description": "34 Chinese boards, a free English daily brief, and optional BYOK explanations.",
   "version": "0.9.0",
   "packages": [
     {
