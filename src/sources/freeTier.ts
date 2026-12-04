@@ -467,6 +467,14 @@ export interface SnapshotItem {
   extra?: string;
   description?: string;
   thumbnail?: string;
+  published_at?: string;
+  duration_sec?: number;
+  interactions?: {
+    views?: string;
+    likes?: string;
+    comments?: string;
+    saves?: string;
+  };
 }
 
 export interface SnapshotBoard extends FreeBoard {

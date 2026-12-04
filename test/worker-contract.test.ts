@@ -659,6 +659,39 @@ test("webhook reports stored false when durable R2 writes fail", async () => {
   assert.match(body.msg, /R2 temporarily blocked/);
 });
 
+const richItem = {
+  rank: 1,
+  title: "真实标题",
+  url: "https://example.com/story",
+  published_at: "2026-12-03T01:00:00.000Z",
+  duration_sec: 60,
+  interactions: { views: "1131万", likes: "3.6万", comments: "3527", saves: "3763" },
+};
+
+test("single-board snapshot passes optional context fields through untouched", async () => {
+  const worker = await loadWorker();
+  const env = {
+    BRIEFS: blockedKv(),
+    SNAPSHOTS: r2({
+      "v2/sources/watch/current.json": {
+        category: "watch",
+        shard: 0,
+        generated_at: "2026-12-03T03:00:00.000Z",
+        boards: [{ ...board, source_fetched_at: "2026-12-03T01:00:00.000Z", items: [richItem] }],
+      },
+      "v2/sources/rebang/current.json": { category: "rebang", shard: 0, generated_at: "2026-12-03T03:00:00.000Z", boards: [] },
+    }),
+  };
+  const response = await worker.fetch(
+    new Request("https://api.hotlens.ai/v1/boards/KqndgxeLl9"),
+    env,
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.data.items[0], richItem);
+});
+
 test("operator purge uses its own secret and deletes durable webhook current", async () => {
   const worker = await loadWorker();
   const deleted: string[] = [];

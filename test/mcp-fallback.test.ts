@@ -182,3 +182,30 @@ test("English category path exposes a brief note that references the brief", asy
   // The honest exact-title match / zero-hit-is-not-a-failure semantics must stay intact.
   assert.match(payload.brief_note ?? "", /exact title|zero hits|not a failure/i);
 });
+
+test("fetchCategorySnapshot preserves optional item context fields from the live snapshot", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const cacheDir = temporaryDirectory(t);
+  process.env.HOTLENS_SNAPSHOT_CACHE_DIR = cacheDir;
+  t.after(() => { globalThis.fetch = originalFetch; delete process.env.HOTLENS_SNAPSHOT_CACHE_DIR; });
+  const richItem = {
+    rank: 1,
+    title: "真实标题",
+    url: "https://example.com/story",
+    published_at: "2026-12-03T01:00:00.000Z",
+    duration_sec: 60,
+    interactions: { views: "1131万", likes: "3.6万", comments: "3527", saves: "3763" },
+  };
+  globalThis.fetch = async () => Response.json({
+    data: {
+      category: "general",
+      generated_at: "2026-12-03T02:00:00.000Z",
+      attempted: 1,
+      ok: 1,
+      boards: [{ hashid: "L4MdA5ldxD", items: [richItem] }],
+    },
+  });
+  const { fetchCategorySnapshot } = await import("../src/sources/freeTier.js");
+  const snapshot = await fetchCategorySnapshot("general");
+  assert.deepEqual(snapshot.boards[0].items[0], richItem);
+});
