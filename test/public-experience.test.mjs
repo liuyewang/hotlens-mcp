@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -58,4 +59,112 @@ test("copy controls are real buttons with a 44px target and a manual-copy fallba
   assert.match(site, /range\.selectNodeContents\(code\)/);
   assert.match(site, /Automatic copy failed\. The text is selected; press Ctrl\+C or Command\+C\./);
   assert.match(site, /Copied to clipboard\./);
+});
+
+test("hero carries two real CTA anchors to the brief and install sections", () => {
+  const site = read("site/index.html");
+  assert.match(site, /<a class="button button-primary" href="#brief">Read today's brief<\/a>/);
+  assert.match(site, /<a class="button button-secondary" href="#install">Add to your agent<\/a>/);
+  assert.match(site, /stdio MCP server/i);
+  assert.match(site, /client configuration/i);
+});
+
+test("category table scroll region locks a 720px minimum and a focus outline", () => {
+  const site = read("site/index.html");
+  assert.match(site, /\.table-scroll table\s*\{[^}]*min-width:\s*720px/s);
+  assert.match(site, /\.table-scroll:focus-visible\s*\{[^}]*outline/s);
+});
+
+// --- Runtime copy-handler contract: vm + lightweight DOM fakes ---------------
+// This is a DOM fake, NOT a real-browser verification: no layout, clipboard
+// permission, selection rendering, or screen reader is exercised here.
+
+function extractInlineCopyScript(html) {
+  const m = html.match(/<script>\s*([\s\S]*?)<\/script>/);
+  assert.ok(m, "inline copy script present");
+  return m[1];
+}
+
+function makeButton({ copy, code }) {
+  const button = {
+    textContent: "Copy",
+    dataset: { copy },
+    parentElement: { querySelector: (sel) => (sel === "code" ? code : null) },
+    listeners: {},
+  };
+  button.addEventListener = (type, handler) => { button.listeners[type] = handler; };
+  return button;
+}
+
+function runCopyScript({ buttons, writeText }) {
+  const status = { textContent: "" };
+  const selection = {
+    ranges: [],
+    removeAllRanges() { this.ranges = []; },
+    addRange(range) { this.ranges.push(range); },
+  };
+  const ranges = [];
+  const sandbox = {
+    document: {
+      querySelector: (sel) => (sel === "#copy-status" ? status : null),
+      querySelectorAll: () => buttons,
+      createRange: () => {
+        const range = {
+          selectNodeContents(node) {
+            if (!node) throw new Error("NotFoundError: selectNodeContents called with null");
+            range.node = node;
+          },
+        };
+        ranges.push(range);
+        return range;
+      },
+    },
+    window: { getSelection: () => selection },
+    navigator: { clipboard: writeText ? { writeText } : undefined },
+    setTimeout: () => {},
+  };
+  vm.runInNewContext(extractInlineCopyScript(read("site/index.html")), sandbox, {
+    filename: "inline-copy.js",
+  });
+  return { status, selection, ranges };
+}
+
+test("copy handler announces success through the live region (DOM fake)", async () => {
+  const button = makeButton({ copy: "npx -y hotlens-mcp", code: { tag: "code" } });
+  const writeText = async () => {};
+  const { status, selection } = runCopyScript({ buttons: [button], writeText });
+
+  await button.listeners.click();
+
+  assert.equal(button.textContent, "Copied");
+  assert.match(status.textContent, /Copied to clipboard\./);
+  assert.equal(selection.ranges.length, 0);
+});
+
+test("copy failure selects the sibling code and announces the fallback (DOM fake)", async () => {
+  const code = { tag: "code" };
+  const button = makeButton({ copy: "curl https://api.hotlens.ai/brief", code });
+  const writeText = async () => { throw new Error("denied"); };
+  const { status, selection, ranges } = runCopyScript({ buttons: [button], writeText });
+
+  await button.listeners.click();
+
+  assert.equal(ranges[0].node, code);
+  assert.equal(selection.ranges.length, 1);
+  assert.equal(button.textContent, "Select & copy");
+  assert.match(status.textContent, /Automatic copy failed\. The text is selected; press Ctrl\+C or Command\+C\./);
+});
+
+test("copy failure without a sibling code stays on screen and includes the copied text (DOM fake)", async () => {
+  const button = makeButton({ copy: "npx -y hotlens-mcp", code: null });
+  const writeText = async () => { throw new Error("denied"); };
+  const { status, selection, ranges } = runCopyScript({ buttons: [button], writeText });
+
+  await assert.doesNotReject(() => button.listeners.click());
+
+  assert.equal(button.textContent, "Select & copy");
+  assert.equal(ranges.length, 0);
+  assert.equal(selection.ranges.length, 0);
+  assert.match(status.textContent, /npx -y hotlens-mcp/);
+  assert.match(status.textContent, /Copy this manually/i);
 });

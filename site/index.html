@@ -171,6 +171,8 @@
   .button-primary { background: var(--accent); color: #08090a; }
   .button-secondary { border: 1px solid var(--line); color: var(--text); }
   .copy-status { min-height: 20px; color: #8b9098; font-size: 12px; }
+  .hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 20px; }
+  .hero-ctas a { text-decoration: none; }
 
   h2 {
     font-size: clamp(24px, 3vw, 32px);
@@ -327,11 +329,17 @@
       </div>
     </div>
 
+    <div class="hero-ctas">
+      <a class="button button-primary" href="#brief">Read today's brief</a>
+      <a class="button button-secondary" href="#install">Add to your agent</a>
+    </div>
+
     <div class="install-box">
       <code class="cmd"><span class="prompt">$</span>npx -y hotlens-mcp</code>
       <button type="button" class="button button-secondary copy" data-copy="npx -y hotlens-mcp">Copy</button>
     </div>
     <p id="copy-status" role="status" aria-live="polite" class="copy-status"></p>
+    <div class="hint">This starts the stdio MCP server from your terminal; it is not the full client configuration — the complete MCP client setup lives under Install.</div>
     <div class="hint">No account, no API key, no per-user quota. 34 boards across 9 verticals — news, tech, entertainment, community, shopping, finance, government, newspapers, general — all free. English headlines come from the daily brief; explanations are opt-in (BYOK).</div>
   </div>
 </section>
@@ -567,13 +575,18 @@
         copyStatus.textContent = "Copied to clipboard.";
       } catch {
         const code = button.parentElement.querySelector("code");
-        const range = document.createRange();
-        range.selectNodeContents(code);
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-        button.textContent = "Select & copy";
-        copyStatus.textContent = "Automatic copy failed. The text is selected; press Ctrl+C or Command+C.";
+        if (code) {
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          button.textContent = "Select & copy";
+          copyStatus.textContent = "Automatic copy failed. The text is selected; press Ctrl+C or Command+C.";
+        } else {
+          button.textContent = "Select & copy";
+          copyStatus.textContent = `Automatic copy failed. Copy this manually: ${text}`;
+        }
       } finally {
         setTimeout(() => { button.textContent = "Copy"; }, 2000);
       }
