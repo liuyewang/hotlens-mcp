@@ -78,13 +78,13 @@ test("rejects invalid presentation kind or non-boolean ranked", () => {
   assert.throws(() => buildBoardsManifest(registry, badRanked), /invalid presentation/i);
 });
 
-test("board labels carry an English-facing brand; vertical labels stay English", () => {
+test("board and vertical labels contain no Han characters; registry names stay original", () => {
   const manifest = buildBoardsManifest(registry, meta);
   const han = /[㐀-鿿豈-﫿]/u;
 
   for (const board of manifest.boards) {
-    // 英文 UI 不能直接渲染纯中文 label：label 必须带拉丁字母品牌名；注册表原始 name 保持不变。
-    assert.ok(/[A-Za-z]/.test(board.label), `label ${board.hashid} must carry a Latin brand name`);
+    // 公开 label 零 Han：英文 UI 不渲染任何中文字符；注册表原始 name 由既有契约锁定不变。
+    assert.doesNotMatch(board.label, han, `label ${board.hashid} must contain no Han characters`);
   }
   for (const category of manifest.categories) {
     assert.doesNotMatch(category.label, han, `vertical label ${category.id} must be English`);

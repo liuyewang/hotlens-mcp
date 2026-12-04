@@ -41,7 +41,7 @@
   "boards": [
     {
       "hashid": "KqndgxeLl9",
-      "label": "Weibo 微博",
+      "label": "Weibo",
       "name": "微博",
       "domain": "s.weibo.com",
       "categories": [
@@ -52,7 +52,7 @@
     },
     {
       "hashid": "Jb0vmloB1G",
-      "label": "Baidu 百度",
+      "label": "Baidu",
       "name": "百度",
       "domain": "baidu.com",
       "categories": [
@@ -63,7 +63,7 @@
     },
     {
       "hashid": "mproPpoq6O",
-      "label": "Zhihu 知乎",
+      "label": "Zhihu",
       "name": "知乎",
       "domain": "zhihu.com",
       "categories": [
@@ -74,7 +74,7 @@
     },
     {
       "hashid": "Q1Vd5Ko85R",
-      "label": "36Kr 36氪",
+      "label": "36Kr",
       "name": "36氪",
       "domain": "36kr.com",
       "categories": [
@@ -85,7 +85,7 @@
     },
     {
       "hashid": "KMZd7VOvrO",
-      "label": "Zhihu Daily 知乎日报",
+      "label": "Zhihu Daily",
       "name": "知乎日报",
       "domain": "daily.zhihu.com",
       "categories": [
@@ -96,7 +96,7 @@
     },
     {
       "hashid": "DpQvNABoNE",
-      "label": "Douyin 抖音",
+      "label": "Douyin",
       "name": "抖音",
       "domain": "douyin.com",
       "categories": [
@@ -118,7 +118,7 @@
     },
     {
       "hashid": "mDOvnyBoEB",
-      "label": "Douban Movies 豆瓣电影",
+      "label": "Douban Movies",
       "name": "豆瓣电影",
       "domain": "movie.douban.com",
       "categories": [
@@ -140,7 +140,7 @@
     },
     {
       "hashid": "Om4ejxvxEN",
-      "label": "Baidu Tieba 百度贴吧",
+      "label": "Baidu Tieba",
       "name": "百度贴吧",
       "domain": "tieba.baidu.com",
       "categories": [
@@ -151,7 +151,7 @@
     },
     {
       "hashid": "4KvxEX0dkx",
-      "label": "WeChat Read 微信读书",
+      "label": "WeChat Read",
       "name": "微信读书",
       "domain": "weread.qq.com",
       "categories": [
@@ -162,7 +162,7 @@
     },
     {
       "hashid": "yjvQDpjobg",
-      "label": "Taobao/Tmall 淘宝·天猫",
+      "label": "Taobao/Tmall",
       "name": "淘宝 ‧ 天猫",
       "domain": "taobao.com",
       "categories": [
@@ -173,7 +173,7 @@
     },
     {
       "hashid": "7Gdab3peQy",
-      "label": "Taobao/Tmall 淘宝·天猫",
+      "label": "Taobao/Tmall",
       "name": "淘宝 ‧ 天猫",
       "domain": "taobao.com",
       "categories": [
@@ -184,7 +184,7 @@
     },
     {
       "hashid": "L4MdA5ldxD",
-      "label": "Xiaohongshu 小红书",
+      "label": "Xiaohongshu",
       "name": "小红书",
       "domain": "xiaohongshu.com",
       "categories": [
@@ -196,7 +196,7 @@
     },
     {
       "hashid": "ARe1QZ2e7n",
-      "label": "Pinduoduo 拼多多",
+      "label": "Pinduoduo",
       "name": "拼多多",
       "domain": "yangkeduo.com",
       "categories": [
@@ -229,7 +229,7 @@
     },
     {
       "hashid": "X12owXzvNV",
-      "label": "Xueqiu 雪球",
+      "label": "Xueqiu",
       "name": "雪球",
       "domain": "xueqiu.com",
       "categories": [
@@ -295,7 +295,7 @@
     },
     {
       "hashid": "QaqeEaVe9R",
-      "label": "Juejin 掘金",
+      "label": "Juejin",
       "name": "掘金",
       "domain": "juejin.cn",
       "categories": [
@@ -306,7 +306,7 @@
     },
     {
       "hashid": "3adqZlMeng",
-      "label": "MFA 外交部",
+      "label": "MFA",
       "name": "中华人民共和国外交部",
       "domain": "fmprc.gov.cn",
       "categories": [
@@ -339,7 +339,7 @@
     },
     {
       "hashid": "qndgNRZvLl",
-      "label": "36Kr 36氪",
+      "label": "36Kr",
       "name": "36氪",
       "domain": "36kr.com",
       "categories": [
@@ -394,7 +394,7 @@
     },
     {
       "hashid": "74KvxwokxM",
-      "label": "Bilibili 哔哩哔哩",
+      "label": "Bilibili",
       "name": "哔哩哔哩",
       "domain": "bilibili.com",
       "categories": [
@@ -405,7 +405,7 @@
     },
     {
       "hashid": "WxPub00001",
-      "label": "WeChat Official Accounts 微信公众号",
+      "label": "WeChat Official Accounts",
       "name": "微信公众号",
       "domain": "mp.weixin.qq.com",
       "categories": [
