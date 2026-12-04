@@ -107,7 +107,7 @@
     },
     {
       "hashid": "Y2KeDGQdNP",
-      "label": "少数派",
+      "label": "SSPAI",
       "name": "少数派",
       "domain": "sspai.com",
       "categories": [
@@ -129,7 +129,7 @@
     },
     {
       "hashid": "5VaobgvAj1",
-      "label": "虎嗅",
+      "label": "Huxiu",
       "name": "虎嗅网",
       "domain": "huxiu.com",
       "categories": [
@@ -207,7 +207,7 @@
     },
     {
       "hashid": "x9ozqX7eXb",
-      "label": "今日热卖",
+      "label": "Remai Today",
       "name": "今日热卖",
       "domain": "remai.today",
       "categories": [
@@ -218,7 +218,7 @@
     },
     {
       "hashid": "0MdKam4ow1",
-      "label": "第一财经",
+      "label": "Yicai",
       "name": "第一财经",
       "domain": "yicai.com",
       "categories": [
@@ -240,7 +240,7 @@
     },
     {
       "hashid": "YKd6JOqdaP",
-      "label": "国家统计局 最新数据",
+      "label": "NBS Latest Releases",
       "name": "国家统计局",
       "domain": "stats.gov.cn",
       "categories": [
@@ -262,7 +262,7 @@
     },
     {
       "hashid": "rx9ozj7oXb",
-      "label": "新浪财经",
+      "label": "Sina Finance",
       "name": "新浪财经新闻",
       "domain": "sina.com.cn",
       "categories": [
@@ -284,7 +284,7 @@
     },
     {
       "hashid": "Ywv4J0xePa",
-      "label": "国家统计局 数据解读",
+      "label": "NBS Data Insights",
       "name": "国家统计局",
       "domain": "stats.gov.cn",
       "categories": [
@@ -317,7 +317,7 @@
     },
     {
       "hashid": "VaobJ88oAj",
-      "label": "站酷",
+      "label": "ZCOOL",
       "name": "站酷",
       "domain": "zcool.com.cn",
       "categories": [
@@ -328,7 +328,7 @@
     },
     {
       "hashid": "3QeLX0Ge7k",
-      "label": "创业邦",
+      "label": "CYZone",
       "name": "创业邦",
       "domain": "cyzone.cn",
       "categories": [
@@ -350,7 +350,7 @@
     },
     {
       "hashid": "YqoXVNzdOD",
-      "label": "每日经济新闻",
+      "label": "NBD",
       "name": "每日经济新闻",
       "domain": "nbd.com.cn",
       "categories": [
@@ -361,7 +361,7 @@
     },
     {
       "hashid": "x9oz0gndXb",
-      "label": "南方都市报",
+      "label": "Southern Metropolis Daily",
       "name": "南方都市报",
       "domain": "epaper.oeeee.com",
       "categories": [
@@ -372,7 +372,7 @@
     },
     {
       "hashid": "wkvlPjqvz1",
-      "label": "中国教育报",
+      "label": "China Education Daily",
       "name": "中国教育报",
       "domain": "paper.jyb.cn",
       "categories": [
@@ -383,7 +383,7 @@
     },
     {
       "hashid": "Vaob1JqeAj",
-      "label": "东方财富",
+      "label": "East Money",
       "name": "东方财富网",
       "domain": "data.eastmoney.com",
       "categories": [
