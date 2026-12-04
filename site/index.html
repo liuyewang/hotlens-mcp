@@ -236,6 +236,34 @@
   .links { display: flex; gap: 18px; justify-content: center; font-size: 14px; color: var(--muted); flex-wrap: wrap; }
   .links span { color: #5f646c; }
 
+  .brief-status { min-height: 1.6em; margin: 18px 0 0; color: var(--muted); font-size: 14px; }
+  .brief-platforms { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
+  .brief-platforms button {
+    background: #1a1d21; color: var(--text);
+    border: 1px solid #2a2e33; border-radius: 999px;
+    padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .brief-platforms button[aria-pressed="true"] {
+    border-color: rgba(110,231,183,.45); color: var(--accent);
+    background: rgba(110,231,183,.08);
+  }
+  .brief-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .brief-list li {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 16px 18px;
+  }
+  .brief-list a { font-weight: 600; text-decoration: none; }
+  .brief-list a:hover { color: var(--accent); }
+  .brief-gloss { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  .brief-meta { margin: 18px 0 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .brief-empty { color: var(--muted); font-size: 14.5px; }
+  .brief-app button[type="button"] {
+    background: #1a1d21; color: var(--text);
+    border: 1px solid #2a2e33; border-radius: 8px;
+    padding: 8px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .brief-raw { display: inline-block; margin-top: 16px; font-size: 13.5px; color: var(--accent); }
+
   footer { padding: 34px 0; color: #5f646c; font-size: 13px; }
   .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
@@ -316,6 +344,12 @@
       No account, no API key, no per-user quota. Mornings only, because a brief is written once a day and cannot be backfilled —
       past days live at <code>/brief/YYYY-MM-DD</code>. The covered boards follow the daily watchlist; titles the brief did not cover stay in Chinese.
     </div>
+
+    <p id="brief-status" role="status" aria-live="polite" class="brief-status"></p>
+    <div id="brief-app" class="brief-app"></div>
+    <noscript>
+      <p class="hint"><a href="https://api.hotlens.ai/brief" rel="noopener">Read the raw brief JSON</a> without JavaScript.</p>
+    </noscript>
   </div>
 </section>
 
@@ -511,6 +545,7 @@
   </div>
 </footer>
 
+<script type="module" src="/brief.js"></script>
 <script>
   document.querySelectorAll(".copy").forEach(function (btn) {
     btn.addEventListener("click", function () {
