@@ -148,7 +148,7 @@
     display: flex; align-items: center; justify-content: center;
     color: var(--muted); font-size: 20px;
   }
-  .example-note { font-family: var(--mono); font-size: 11px; color: #5f646c; margin-top: 14px; }
+  .example-note { font-family: var(--mono); font-size: 12px; color: #8b9098; margin-top: 14px; }
 
   .install-box {
     display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
@@ -161,15 +161,16 @@
   code, .mono { font-family: var(--mono); }
   .cmd { font-size: 15px; color: var(--text); overflow-x: auto; white-space: nowrap; }
   .cmd .prompt { color: var(--accent); margin-right: 8px; }
-  .copy {
-    margin-left: auto;
-    background: #1a1d21; color: var(--text);
-    border: 1px solid #2a2e33; border-radius: 8px;
-    padding: 8px 14px; font-size: 13px; cursor: pointer;
-    font-family: var(--mono);
-  }
-  .copy:hover { background: #22262b; }
+  .copy { margin-left: auto; font-family: var(--mono); }
   .hint { color: var(--muted); font-size: 13px; margin-top: 14px; }
+
+  .table-scroll { overflow-x: auto; max-width: 100%; }
+  .table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .table-scroll table { min-width: 720px; }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 7px; font-weight: 600; }
+  .button-primary { background: var(--accent); color: #08090a; }
+  .button-secondary { border: 1px solid var(--line); color: var(--text); }
+  .copy-status { min-height: 20px; color: #8b9098; font-size: 12px; }
 
   h2 {
     font-size: clamp(24px, 3vw, 32px);
@@ -264,7 +265,7 @@
   }
   .brief-raw { display: inline-block; margin-top: 16px; font-size: 13.5px; color: var(--accent); }
 
-  footer { padding: 34px 0; color: #5f646c; font-size: 13px; }
+  footer { padding: 34px 0; color: #8b9098; font-size: 12px; }
   .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
   @media (max-width: 860px) {
@@ -273,7 +274,11 @@
     .tool { grid-template-columns: 1fr; }
     pre { border-left: none; border-top: 1px solid var(--line); }
     section { padding: 68px 0; }
-    .nav-links { display: none; }
+  }
+
+  @media (max-width: 640px) {
+    .topnav { display: flex; gap: 12px; font-size: 13px; }
+    .topnav .nav-secondary { display: none; }
   }
 </style>
 </head>
@@ -282,10 +287,11 @@
 <header>
   <div class="wrap nav">
     <div class="brand"><span class="dot"></span> HotLens</div>
-    <nav class="nav-links">
-      <a href="#tools">Tools</a>
-      <a href="#sources">Sources</a>
-      <a href="#install">Install</a>
+    <nav class="nav-links topnav">
+      <a class="nav-primary" href="#brief">Brief</a>
+      <a class="nav-primary" href="#install">Install</a>
+      <a class="nav-secondary" href="#tools">Tools</a>
+      <a class="nav-secondary" href="#sources">Sources</a>
     </nav>
   </div>
 </header>
@@ -323,8 +329,9 @@
 
     <div class="install-box">
       <code class="cmd"><span class="prompt">$</span>npx -y hotlens-mcp</code>
-      <button class="copy" data-copy="npx -y hotlens-mcp">Copy</button>
+      <button type="button" class="button button-secondary copy" data-copy="npx -y hotlens-mcp">Copy</button>
     </div>
+    <p id="copy-status" role="status" aria-live="polite" class="copy-status"></p>
     <div class="hint">No account, no API key, no per-user quota. 34 boards across 9 verticals — news, tech, entertainment, community, shopping, finance, government, newspapers, general — all free. English headlines come from the daily brief; explanations are opt-in (BYOK).</div>
   </div>
 </section>
@@ -338,7 +345,7 @@
     </p>
     <div class="install-box">
       <code class="cmd"><span class="prompt">$</span>curl https://api.hotlens.ai/brief</code>
-      <button class="copy" data-copy="curl https://api.hotlens.ai/brief">Copy</button>
+      <button type="button" class="button button-secondary copy" data-copy="curl https://api.hotlens.ai/brief">Copy</button>
     </div>
     <div class="hint">
       No account, no API key, no per-user quota. Mornings only, because a brief is written once a day and cannot be backfilled —
@@ -474,6 +481,7 @@
       click one and get nothing — these 34 are the ones with data behind them.
     </p>
 
+    <div class="table-scroll" tabindex="0" role="region" aria-label="HotLens boards by category">
     <table>
       <thead>
         <tr><th>Vertical</th><th>Boards</th><th>Key</th><th>Ask for it with</th></tr>
@@ -492,6 +500,7 @@
 <!-- AUTO:boards:end -->
       </tbody>
     </table>
+    </div>
 
     <p class="note-line">
       Verticals are tags, not drawers. <b>WeChat Official Accounts</b> is filed under
@@ -547,16 +556,29 @@
 
 <script type="module" src="/brief.js"></script>
 <script>
-  document.querySelectorAll(".copy").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var text = btn.getAttribute("data-copy");
-      navigator.clipboard.writeText(text).then(function () {
-        var old = btn.textContent;
-        btn.textContent = "Copied";
-        setTimeout(function () { btn.textContent = old; }, 1400);
-      });
+  const copyStatus = document.querySelector("#copy-status");
+  for (const button of document.querySelectorAll("button[data-copy]")) {
+    button.addEventListener("click", async () => {
+      const text = button.dataset.copy;
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Copied";
+        copyStatus.textContent = "Copied to clipboard.";
+      } catch {
+        const code = button.parentElement.querySelector("code");
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        button.textContent = "Select & copy";
+        copyStatus.textContent = "Automatic copy failed. The text is selected; press Ctrl+C or Command+C.";
+      } finally {
+        setTimeout(() => { button.textContent = "Copy"; }, 2000);
+      }
     });
-  });
+  }
 </script>
 
 </body>
