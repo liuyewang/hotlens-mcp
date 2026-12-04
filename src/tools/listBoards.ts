@@ -3,6 +3,16 @@ import { z } from "zod";
 import { getBoardCatalogue } from "../sources/catalog.js";
 import { FREE_CATEGORIES } from "../sources/freeTier.js";
 
+/**
+ * Narrow curated-board aliases for romanized names the wire catalogue does not
+ * carry. Listed only where the board's own name/domain/display give no
+ * romanized hook; this is not a general alias system and does not touch the
+ * upstream directory.
+ */
+const BOARD_ALIASES: Record<string, readonly string[]> = {
+  ARe1QZ2e7n: ["pinduoduo", "pdd"],
+};
+
 export function registerListBoards(server: McpServer): void {
   server.tool(
     "list_boards",
@@ -41,7 +51,8 @@ export function registerListBoards(server: McpServer): void {
           return (
             board.domain.toLowerCase().includes(needle) ||
             board.name.toLowerCase().includes(needle) ||
-            board.display.toLowerCase().includes(needle)
+            board.display.toLowerCase().includes(needle) ||
+            (BOARD_ALIASES[board.hashid] ?? []).includes(needle)
           );
         });
 

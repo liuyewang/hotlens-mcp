@@ -12,8 +12,8 @@ import { registerListBoards } from "../src/tools/listBoards.js";
 const curated = Array.from({ length: 34 }, (_, index) => ({
   hashid: index === 0 ? "ARe1QZ2e7n" : `board-${index}`,
   name: index === 0 ? "拼多多" : `Board ${index}`,
-  display: index === 0 ? "实时热销榜" : `Display ${index}`,
-  domain: index === 0 ? "p.pinduoduo.com" : `board-${index}.example`,
+  display: index === 0 ? "实时热销" : `Display ${index}`,
+  domain: index === 0 ? "yangkeduo.com" : `board-${index}.example`,
   cid: "-1",
   category: index === 0 ? "shopping" : "general",
   groups: [index === 0 ? "shopping" : "general"],
@@ -80,6 +80,11 @@ test("Pinduoduo discovery returns only the readable curated board", async (t) =>
   assert.equal(payload.total_matching, 1);
   assert.equal(payload.boards[0].hashid, "ARe1QZ2e7n");
   assert.equal(payload.catalogue_source, "network");
+
+  const shorthand = await handler({ query: "pdd", limit: 20 });
+  const shorthandPayload = JSON.parse(shorthand.content[0].text);
+  assert.equal(shorthandPayload.total_matching, 1);
+  assert.equal(shorthandPayload.boards[0].hashid, "ARe1QZ2e7n");
 });
 
 test("a valid version-2 disk cache serves offline without a network call", async (t) => {
