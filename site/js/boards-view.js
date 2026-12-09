@@ -60,8 +60,10 @@ function realInteractions(item) {
  * @param {object} board - normalized board (`ranked`, `status`, `capturedAt`, …)
  * @param {object} item - normalized item
  * @param {number} [index] - position within the board, for unique expand ids
+ * @param {object} [actions] - optional card actions: `isFavorite(url)`,
+ *   `onToggle(item)`, `onShare(item)`. Omitted leaves the card action-free.
  */
-export function renderBoard(documentImpl, board, item, index = 0) {
+export function renderBoard(documentImpl, board, item, index = 0, actions) {
   const card = documentImpl.createElement("article");
   const hasImage = Boolean(item.thumbnail);
   card.className = `board-card ${hasImage ? "media" : "text"}`;
@@ -126,6 +128,8 @@ export function renderBoard(documentImpl, board, item, index = 0) {
     );
   }
 
+  const actionButtons = [];
+
   if (item.description) {
     const panelId = `desc-${board.hashid}-${index}`;
     const panel = documentImpl.createElement("div");
@@ -149,8 +153,35 @@ export function renderBoard(documentImpl, board, item, index = 0) {
       expand.textContent = panel.hidden ? "Expand" : "Collapse";
     });
 
-    body.appendChild(expand);
+    actionButtons.push(expand);
     body.appendChild(panel);
+  }
+
+  if (actions?.onShare) {
+    const share = documentImpl.createElement("button");
+    share.type = "button";
+    share.className = "board-share";
+    share.textContent = "Share / Copy";
+    share.addEventListener("click", () => actions.onShare(item));
+    actionButtons.push(share);
+  }
+
+  if (actions?.onToggle) {
+    const save = documentImpl.createElement("button");
+    save.type = "button";
+    save.className = "board-save";
+    const pressed = actions.isFavorite?.(item.url) ?? false;
+    save.setAttribute("aria-pressed", String(pressed));
+    save.textContent = pressed ? "Saved" : "Save";
+    save.addEventListener("click", () => actions.onToggle(item));
+    actionButtons.push(save);
+  }
+
+  if (actionButtons.length > 0) {
+    const actionsRow = documentImpl.createElement("div");
+    actionsRow.className = "board-actions";
+    for (const button of actionButtons) actionsRow.appendChild(button);
+    body.appendChild(actionsRow);
   }
 
   card.appendChild(body);

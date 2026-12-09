@@ -9,6 +9,8 @@
 
 import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, normalizeSnapshot } from "./boards-api.js";
 import { visibleItems, renderBoard } from "./boards-view.js";
+import { createFavoritesStore } from "./boards-storage.js";
+import { shareOrCopy } from "./boards-share.js";
 
 const DEFAULT_CATEGORY = "ent";
 
@@ -54,7 +56,20 @@ export function createBoardsController(documentImpl, options = {}) {
     heading: documentImpl.getElementById("board-heading"),
     meta: documentImpl.getElementById("board-meta"),
     retryArea: documentImpl.getElementById("board-retry"),
+    favoritesButton: documentImpl.getElementById("board-favorites"),
   };
+
+  const favoritesStore =
+    options.favoritesStore ??
+    createFavoritesStore({
+      storage: options.storage,
+      statusElement: elements.status,
+      confirm: options.confirmImpl,
+    });
+
+  const fallbackRoot = documentImpl.createElement("div");
+  fallbackRoot.className = "board-share-fallback";
+  if (documentImpl.body) documentImpl.body.appendChild(fallbackRoot);
 
   function currentBoards() {
     if (!state.boardHash) return state.boards;
@@ -101,14 +116,18 @@ export function createBoardsController(documentImpl, options = {}) {
   function renderHeading() {
     const selected = currentBoards()[0];
     if (elements.heading) {
-      elements.heading.textContent = selected ? selected.label : "Boards";
+      elements.heading.textContent = state.favoritesOnly
+        ? "Saved on this browser"
+        : selected
+          ? selected.label
+          : "Boards";
     }
     if (elements.meta) {
       elements.meta.replaceChildren();
-      if (selected) {
-        elements.meta.textContent = selected.capturedAt
-          ? `Captured ${selected.capturedAt}`
-          : "";
+      if (state.favoritesOnly) {
+        elements.meta.textContent = "Saved locally on this browser; not synced across devices.";
+      } else if (selected) {
+        elements.meta.textContent = selected.capturedAt ? `Captured ${selected.capturedAt}` : "";
       }
     }
   }
@@ -127,6 +146,11 @@ export function createBoardsController(documentImpl, options = {}) {
 
     if (state.status === "error") {
       renderEmptyMessage(list, "Could not load this category.");
+      return;
+    }
+
+    if (state.favoritesOnly) {
+      renderFavorites(list);
       return;
     }
 
@@ -153,9 +177,64 @@ export function createBoardsController(documentImpl, options = {}) {
     for (const board of boards) {
       const items = visibleItems(board.items, state.query, state.visibleCount);
       items.forEach((item, itemIndex) => {
-        list.appendChild(renderBoard(documentImpl, board, item, itemIndex));
+        list.appendChild(renderBoard(documentImpl, board, item, itemIndex, cardActions(item)));
       });
     }
+  }
+
+  function cardActions(item) {
+    return {
+      isFavorite: (url) => favoritesStore.has(url),
+      onToggle: (snapshot) => {
+        favoritesStore.toggle(snapshot);
+        renderAll();
+      },
+      onShare: (target) => {
+        shareOrCopy(target, {
+          navigatorImpl: options.navigatorImpl ?? globalThis.navigator,
+          statusElement: elements.status,
+          fallbackRoot,
+          documentImpl,
+          selection: options.selection,
+        }).catch(() => {});
+      },
+    };
+  }
+
+  function renderFavorites(list) {
+    const records = favoritesStore.list();
+    if (records.length === 0) {
+      renderEmptyMessage(list, "No saved items on this browser yet.");
+      return;
+    }
+    records.forEach((record, index) => {
+      const displayItem = {
+        ...(record.snapshot ?? {}),
+        title: record.title,
+        url: record.url,
+        platform: record.platform ?? record.snapshot?.platform,
+      };
+      const syntheticBoard = {
+        hashid: `saved-${index}`,
+        label: record.platform ?? "Saved",
+        ranked: false,
+        status: "unknown",
+        capturedAt: record.capturedAt,
+        items: [displayItem],
+      };
+      const card = renderBoard(
+        documentImpl,
+        syntheticBoard,
+        displayItem,
+        index,
+        cardActions(displayItem),
+      );
+      const note = documentImpl.createElement("p");
+      note.className = "board-saved-note";
+      note.textContent = `Saved on this browser · ${record.savedAt}`;
+      card.appendChild(note);
+      list.appendChild(card);
+    });
   }
 
   function renderStatusLine() {
@@ -167,6 +246,9 @@ export function createBoardsController(documentImpl, options = {}) {
       status.textContent = `Could not load the latest snapshot: ${state.error ?? "unknown error"}`;
     } else if (state.status === "empty") {
       status.textContent = "No items in this snapshot";
+    } else if (state.favoritesOnly) {
+      const total = favoritesStore.list().length;
+      status.textContent = `Showing ${total} saved ${total === 1 ? "item" : "items"} on this browser`;
     } else {
       const total = currentBoards().reduce((sum, board) => sum + board.items.length, 0);
       status.textContent = `Showing ${Math.min(state.visibleCount, total)} of ${total} items`;
@@ -207,16 +289,46 @@ export function createBoardsController(documentImpl, options = {}) {
       total,
     ).length;
     const atEnd = state.visibleCount >= visible;
-    const hidden = state.status !== "ready" || atEnd;
+    const hidden = state.favoritesOnly || state.status !== "ready" || atEnd;
     button.hidden = hidden;
     if (hidden) button.setAttribute("hidden", "");
     else button.removeAttribute("hidden");
     button.setAttribute("aria-hidden", String(hidden));
   }
 
+  function renderFavoritesChip() {
+    const button = elements.favoritesButton;
+    if (!button) return;
+    button.setAttribute("aria-pressed", String(state.favoritesOnly));
+    button.textContent = "Favorites";
+  }
+
+  function renderClearSaved() {
+    const parent = elements.categoryRow ?? elements.favoritesButton?.parentElement;
+    if (elements.clearSaved) elements.clearSaved.remove();
+    elements.clearSaved = null;
+    if (!parent || !state.favoritesOnly) return;
+
+    const clear = documentImpl.createElement("button");
+    clear.type = "button";
+    clear.className = "chip board-clear-saved";
+    clear.textContent = "Clear saved";
+    clear.addEventListener("click", () => {
+      const confirmImpl = options.confirmImpl ?? globalThis.confirm;
+      if (confirmImpl("Remove all saved items from this browser?")) {
+        favoritesStore.clear(true);
+        renderAll();
+      }
+    });
+    parent.appendChild(clear);
+    elements.clearSaved = clear;
+  }
+
   function renderAll() {
     renderCategoryChips();
     renderPlatformChips();
+    renderFavoritesChip();
+    renderClearSaved();
     renderHeading();
     renderList();
     renderStatusLine();
@@ -277,6 +389,11 @@ export function createBoardsController(documentImpl, options = {}) {
     renderAll();
   }
 
+  function toggleFavoritesOnly() {
+    state.favoritesOnly = !state.favoritesOnly;
+    renderAll();
+  }
+
   function bindControls() {
     if (elements.search) {
       elements.search.addEventListener("input", (event) => setQuery(event.target?.value ?? ""));
@@ -284,11 +401,24 @@ export function createBoardsController(documentImpl, options = {}) {
     if (elements.loadMore) {
       elements.loadMore.addEventListener("click", loadMore);
     }
+    if (elements.favoritesButton) {
+      elements.favoritesButton.addEventListener("click", toggleFavoritesOnly);
+    }
   }
 
   bindControls();
 
-  return { state, elements, loadCategory, setCategory, selectBoard, setQuery, loadMore, renderAll };
+  return {
+    state,
+    elements,
+    loadCategory,
+    setCategory,
+    selectBoard,
+    setQuery,
+    loadMore,
+    toggleFavoritesOnly,
+    renderAll,
+  };
 }
 
 async function boot() {

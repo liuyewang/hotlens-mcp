@@ -176,6 +176,7 @@ export function makeDocument(ids = [
   "board-heading",
   "board-meta",
   "board-retry",
+  "board-favorites",
 ]) {
   const doc = new FakeDocument();
   for (const id of ids) doc.register(id, new FakeElement("div", doc));

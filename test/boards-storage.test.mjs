@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { FakeElement } from "./helpers/fake-dom.mjs";
+import { createFavoritesStore, FAVORITES_STORAGE_KEY } from "../site/js/boards-storage.js";
+
+function fakeStorage(initial = []) {
+  const map = new Map();
+  if (initial.length) map.set(FAVORITES_STORAGE_KEY, JSON.stringify(initial));
+  return {
+    map,
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)); },
+  };
+}
+
+function savedItem(overrides = {}) {
+  return {
+    title: "Saved headline",
+    url: "https://example.com/saved/1",
+    platform: "bilibili",
+    description: "A saved note",
+    capturedAt: "2026-12-03T02:00:00.000Z",
+    publishedAt: "2026-12-03T01:00:00.000Z",
+    durationSec: 45,
+    interactions: { views: "1.2万" },
+    thumbnail: "https://example.com/cover.webp",
+    accountId: "should-not-persist",
+    ...overrides,
+  };
+}
+
+test("save persists title, link, platform, snapshot, savedAt and Captured; strips account and image fields", () => {
+  const storage = fakeStorage();
+  const status = new FakeElement("p");
+  const store = createFavoritesStore({ storage, statusElement: status });
+
+  assert.equal(store.persistent, true);
+  assert.equal(store.toggle(savedItem()), "saved");
+  assert.equal(store.has("https://example.com/saved/1"), true);
+
+  const persisted = JSON.parse(storage.map.get(FAVORITES_STORAGE_KEY));
+  assert.equal(persisted.length, 1);
+  const record = persisted[0];
+  assert.equal(record.title, "Saved headline");
+  assert.equal(record.url, "https://example.com/saved/1");
+  assert.equal(record.platform, "bilibili");
+  assert.ok(record.snapshot, "item snapshot retained");
+  assert.equal(record.snapshot.capturedAt, "2026-12-03T02:00:00.000Z");
+  assert.ok(record.savedAt, "savedAt stamped on save");
+  assert.equal(record.accountId, undefined);
+  assert.equal(record.snapshot.accountId, undefined);
+  assert.equal(record.snapshot.thumbnail, undefined, "image URL is not persisted");
+});
+
+test("corrupt JSON degrades to session-only favorites without throwing", () => {
+  const storage = fakeStorage();
+  storage.map.set(FAVORITES_STORAGE_KEY, "{not valid json");
+  const status = new FakeElement("p");
+  const store = createFavoritesStore({ storage, statusElement: status });
+
+  assert.equal(store.persistent, false);
+  assert.equal(store.toggle(savedItem()), "saved");
+  assert.equal(store.list().length, 1);
+  assert.match(status.textContent, /Saved for this session only; browser storage is unavailable\./);
+});
+
+test("getItem security throw degrades to memory favorites and announces the session-only warning", () => {
+  const storage = {
+    getItem() { throw Object.assign(new Error("denied"), { name: "SecurityError" }); },
+    setItem() {},
+  };
+  const status = new FakeElement("p");
+  const store = createFavoritesStore({ storage, statusElement: status });
+
+  assert.equal(store.persistent, false);
+  store.toggle(savedItem());
+  assert.equal(store.list().length, 1);
+  assert.match(status.textContent, /session only/i);
+});
+
+test("setItem QuotaExceededError degrades after the first save, memory keeps the favorite", () => {
+  const storage = fakeStorage();
+  storage.setItem = () => { throw Object.assign(new Error("quota full"), { name: "QuotaExceededError" }); };
+  const status = new FakeElement("p");
+  const store = createFavoritesStore({ storage, statusElement: status });
+
+  assert.equal(store.persistent, true, "read succeeded before the quota error");
+  store.toggle(savedItem());
+  assert.equal(store.persistent, false);
+  assert.equal(store.list().length, 1);
+  assert.match(status.textContent, /session only/i);
+});
+
+test("setItem generic security error degrades to session-only memory", () => {
+  const storage = fakeStorage();
+  storage.setItem = () => { throw new Error("security write blocked"); };
+  const status = new FakeElement("p");
+  const store = createFavoritesStore({ storage, statusElement: status });
+
+  store.toggle(savedItem());
+  assert.equal(store.persistent, false);
+  assert.equal(store.list().length, 1);
+  assert.match(status.textContent, /session only/i);
+});
+
+test("clear stays a no-op until explicit confirmation, then removes memory favorites", () => {
+  let calls = 0;
+  const confirmImpl = () => { calls += 1; return calls === 1 ? false : true; };
+  const storage = fakeStorage();
+  const store = createFavoritesStore({ storage, confirm: confirmImpl });
+
+  store.toggle(savedItem());
+  store.clear(false);
+  assert.equal(store.list().length, 1, "unconfirmed clear keeps favorites");
+
+  store.clear(true);
+  assert.equal(store.list().length, 0, "confirmed clear removes favorites");
+});
+
+test("toggle off removes the favorite without restamping a savedAt", () => {
+  const storage = fakeStorage();
+  const store = createFavoritesStore({ storage });
+  store.toggle(savedItem());
+  const savedAt = store.list()[0].savedAt;
+
+  assert.equal(store.toggle(savedItem()), "removed");
+  assert.equal(store.list().length, 0);
+  assert.ok(savedAt, "first save stamped a time");
+  const persisted = JSON.parse(storage.map.get(FAVORITES_STORAGE_KEY));
+  assert.equal(persisted.length, 0);
+});
+
+test("invalid or non-HTTPS URL never enters the favorites map", () => {
+  const storage = fakeStorage();
+  const store = createFavoritesStore({ storage });
+  const result = store.toggle({ title: "Bad", url: "javascript:alert(1)" });
+  assert.equal(result, "invalid");
+  assert.equal(store.list().length, 0);
+});

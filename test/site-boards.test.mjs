@@ -335,11 +335,127 @@ test("URL state persists only category and board, never the search term", async 
   assert.ok(!lastUrl.includes("private search term"), "query term not persisted");
 });
 
+function fakeFavoritesStore(records = []) {
+  const map = new Map(records.map((r) => [r.url, r]));
+  return {
+    persistent: true,
+    list: () => [...map.values()],
+    has: (url) => map.has(url),
+    toggle: (snapshot) => {
+      if (map.has(snapshot.url)) {
+        map.delete(snapshot.url);
+        return "removed";
+      }
+      map.set(snapshot.url, { ...snapshot, savedAt: "2026-12-03T03:00:00.000Z" });
+      return "saved";
+    },
+    clear: (confirmed) => { if (confirmed === true) map.clear(); },
+  };
+}
+
+test("favorites view lists saved snapshots with browser-only labels and no live claim", async () => {
+  const record = {
+    title: "Saved headline",
+    url: "https://example.com/saved/1",
+    platform: "bilibili",
+    snapshot: { description: "A note", capturedAt: "2026-12-03T02:00:00.000Z" },
+    capturedAt: "2026-12-03T02:00:00.000Z",
+    savedAt: "2026-12-03T03:00:00.000Z",
+  };
+  const fetchImpl = async () => ({ ok: true, json: async () => snapshotEnvelope([richBoard()]) });
+  const { controller } = mountedController(fetchImpl, { favoritesStore: fakeFavoritesStore([record]) });
+  await controller.loadCategory();
+
+  controller.toggleFavoritesOnly();
+
+  const cards = controller.elements.list.children;
+  assert.equal(cards.length, 1);
+  const note = cards[0].querySelector(".board-saved-note");
+  assert.ok(note, "saved note present");
+  assert.match(note.textContent, /Saved on this browser/);
+  assert.match(controller.elements.meta.textContent, /not synced across devices/);
+  assert.equal(controller.elements.heading.textContent, "Saved on this browser");
+});
+
+test("Save button toggles the favorite and reflects aria-pressed", async () => {
+  const store = fakeFavoritesStore();
+  const fetchImpl = async () => ({ ok: true, json: async () => snapshotEnvelope([richBoard()]) });
+  const { controller } = mountedController(fetchImpl, { favoritesStore: store });
+  await controller.loadCategory();
+
+  const card = controller.elements.list.children[0];
+  const save = card.querySelector(".board-save");
+  assert.ok(save, "save button present");
+  assert.equal(save.getAttribute("aria-pressed"), "false");
+
+  save.dispatch("click");
+  assert.equal(store.has("https://example.com/video/1"), true);
+
+  controller.renderAll();
+  const saved = controller.elements.list.children[0].querySelector(".board-save");
+  assert.equal(saved.getAttribute("aria-pressed"), "true");
+  assert.equal(saved.textContent, "Saved");
+});
+
+test("Share button hands the original item URL to the share chain", async () => {
+  const seen = [];
+  const navigatorImpl = { share: async (data) => { seen.push(data); } };
+  const fetchImpl = async () => ({ ok: true, json: async () => snapshotEnvelope([richBoard()]) });
+  const { controller } = mountedController(fetchImpl, {
+    favoritesStore: fakeFavoritesStore(),
+    navigatorImpl,
+  });
+  await controller.loadCategory();
+
+  const share = controller.elements.list.children[0].querySelector(".board-share");
+  share.dispatch("click");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, "https://example.com/video/1");
+  assert.ok(!seen[0].url.includes("/boards"));
+});
+
+test("Clear saved keeps favorites on cancel and removes them on confirmation", async () => {
+  const store = fakeFavoritesStore([{ title: "X", url: "https://example.com/saved/1" }]);
+  let confirmCalls = 0;
+  const confirmImpl = () => { confirmCalls += 1; return confirmCalls === 1 ? false : true; };
+  const fetchImpl = async () => ({ ok: true, json: async () => snapshotEnvelope([richBoard()]) });
+  const { controller } = mountedController(fetchImpl, { favoritesStore: store, confirmImpl });
+  await controller.loadCategory();
+  controller.toggleFavoritesOnly();
+
+  let clear = controller.elements.clearSaved;
+  assert.ok(clear, "clear saved button present");
+  clear.dispatch("click");
+  assert.equal(store.list().length, 1, "canceled clear keeps favorites");
+
+  clear = controller.elements.clearSaved;
+  clear.dispatch("click");
+  assert.equal(store.list().length, 0, "confirmed clear removes favorites");
+});
+
+test("degraded local storage does not block loading or browsing items", async () => {
+  const throwingStorage = {
+    getItem() { throw new Error("denied"); },
+    setItem() { throw new Error("denied"); },
+  };
+  const fetchImpl = async () => ({ ok: true, json: async () => snapshotEnvelope([richBoard()]) });
+  const { controller } = mountedController(fetchImpl, { storage: throwingStorage });
+  await controller.loadCategory();
+
+  assert.equal(controller.state.status, "ready");
+  assert.ok(controller.elements.list.children.length >= 1);
+});
+
 test("no dynamic module uses innerHTML", () => {
   const view = read("site/js/boards-view.js");
   const controller = read("site/js/boards.js");
-  assert.doesNotMatch(view, /innerHTML/);
-  assert.doesNotMatch(controller, /innerHTML/);
+  const share = read("site/js/boards-share.js");
+  const storage = read("site/js/boards-storage.js");
+  for (const source of [view, controller, share, storage]) {
+    assert.doesNotMatch(source, /innerHTML/);
+  }
 });
 
 test("manifest remains the public 34 boards / 9 categories contract", () => {
