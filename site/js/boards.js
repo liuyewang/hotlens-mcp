@@ -75,6 +75,7 @@ export function createBoardsController(documentImpl, options = {}) {
     for (const category of manifest.categories ?? []) {
       const button = documentImpl.createElement("button");
       button.type = "button";
+      button.className = "chip";
       button.textContent = category.label;
       button.setAttribute("aria-pressed", String(category.id === state.category));
       button.addEventListener("click", () => setCategory(category.id));
@@ -89,6 +90,7 @@ export function createBoardsController(documentImpl, options = {}) {
     for (const board of state.boards) {
       const button = documentImpl.createElement("button");
       button.type = "button";
+      button.className = "chip";
       button.textContent = board.label;
       button.setAttribute("aria-pressed", String(board.hashid === state.boardHash));
       button.addEventListener("click", () => selectBoard(board.hashid));
@@ -148,8 +150,11 @@ export function createBoardsController(documentImpl, options = {}) {
       return;
     }
 
-    for (const { board, item } of matched) {
-      list.appendChild(renderBoard(documentImpl, board, item, state.boards.indexOf(board)));
+    for (const board of boards) {
+      const items = visibleItems(board.items, state.query, state.visibleCount);
+      items.forEach((item, itemIndex) => {
+        list.appendChild(renderBoard(documentImpl, board, item, itemIndex));
+      });
     }
   }
 

@@ -204,6 +204,7 @@ test("category and platform chips are real buttons with aria-pressed", async () 
   assert.ok(categoryButtons.length >= 5, "category chips rendered");
   for (const button of categoryButtons) {
     assert.equal(button.tagName, "button");
+    assert.equal(button.className, "chip");
     assert.ok(button.getAttribute("aria-pressed") !== null);
   }
 
@@ -212,8 +213,36 @@ test("category and platform chips are real buttons with aria-pressed", async () 
   assert.equal(platformButtons.length, 2);
   for (const button of platformButtons) {
     assert.equal(button.tagName, "button");
+    assert.equal(button.className, "chip");
     assert.ok(button.getAttribute("aria-pressed") !== null);
   }
+});
+
+test("Expand panels in the same board have unique ids and matching aria-controls", async () => {
+  const payload = snapshotEnvelope([
+    richBoard({
+      items: [
+        { title: "One", url: "https://example.com/1", description: "First note" },
+        { title: "Two", url: "https://example.com/2", description: "Second note" },
+      ],
+    }),
+  ]);
+  const fetchImpl = async () => ({ ok: true, json: async () => payload });
+  const { controller } = mountedController(fetchImpl);
+  await controller.loadCategory();
+
+  const cards = controller.elements.list.children;
+  assert.equal(cards.length, 2);
+  const panelIds = [];
+  for (const card of cards) {
+    const expand = card.querySelector(".board-expand");
+    const panel = card.querySelector(".board-desc");
+    assert.ok(expand, "expand button present");
+    assert.ok(panel, "desc panel present");
+    assert.equal(expand.getAttribute("aria-controls"), panel.id);
+    panelIds.push(panel.id);
+  }
+  assert.equal(new Set(panelIds).size, panelIds.length, "panel ids are unique");
 });
 
 test("category switch fetches the chosen vertical and resets the selected board", async () => {
