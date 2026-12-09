@@ -1,0 +1,319 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { FakeDocument, makeDocument } from "./helpers/fake-dom.mjs";
+import { PAGE_SIZE, SNAPSHOT_BASE, normalizeSnapshot } from "../site/js/boards-api.js";
+import { visibleItems, renderBoard, renderStatus } from "../site/js/boards-view.js";
+import { createBoardsController } from "../site/js/boards.js";
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const manifest = JSON.parse(read("site/boards-manifest.json"));
+
+const DOUYIN = "DpQvNABoNE"; // ent, video, ranked: true
+const WECHAT = "WxPub00001"; // ent, publication, ranked: false
+
+function snapshotEnvelope(boards) {
+  return { data: { category: "ent", generated_at: "2026-12-03T02:30:00.000Z", boards } };
+}
+
+function richItem(overrides = {}) {
+  return {
+    title: "<img src=x onerror=alert(1)>",
+    url: "https://example.com/video/1",
+    description: "Beta note",
+    platform: "douyin",
+    publishedAt: "2026-12-03T01:00:00.000Z",
+    capturedAt: "2026-12-03T02:00:00.000Z",
+    durationSec: 60,
+    interactions: { views: "1131万", likes: "3.6万" },
+    thumbnail: "https://example.com/cover.webp",
+    rank: 1,
+    ...overrides,
+  };
+}
+
+function richBoard(overrides = {}) {
+  return {
+    hashid: DOUYIN,
+    label: "Douyin",
+    ranked: true,
+    displayKind: "video",
+    status: "fresh",
+    capturedAt: "2026-12-03T02:00:00.000Z",
+    categories: ["ent"],
+    items: [richItem()],
+    ...overrides,
+  };
+}
+
+test("page shell loads only local CSS/JS and exposes the required controls", () => {
+  const html = read("site/boards.html");
+  assert.match(html, /<link rel="stylesheet" href="\/boards\.css">/);
+  assert.match(html, /<script type="module" src="\/js\/boards\.js"><\/script>/);
+  assert.match(html, /id="board-search" type="search"/);
+  assert.match(html, /id="board-status" role="status" aria-live="polite"/);
+  assert.match(html, /id="load-more"/);
+  assert.match(html, /<noscript>[\s\S]*https:\/\/api\.hotlens\.ai\/v1\/snapshot\/ent/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/hotlens\.ai\/boards">/);
+  assert.match(html, /href="\/#brief"/);
+  assert.match(html, /Favorites/);
+  assert.match(html, /id="board-retry"/);
+  // The module entry is the only script; no remote script source.
+  assert.doesNotMatch(html, /<script[^>]*src="https?:/);
+});
+
+test("visibleItems windows to the larger of PAGE_SIZE and count, after query filtering", () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ title: `Item ${i}` }));
+  assert.equal(visibleItems(items, "", 12).length, 12);
+  assert.equal(visibleItems(items, "", 24).length, 24);
+  assert.equal(visibleItems(items, "Item 29", 12).length, 1);
+  assert.equal(visibleItems(items, "no match", 12).length, 0);
+});
+
+test("body and secondary text meet normal-text contrast in the boards stylesheet", () => {
+  const css = read("site/boards.css");
+  const luminance = (hex) => {
+    const channels = hex.match(/\w\w/g).map((part) => parseInt(part, 16) / 255)
+      .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const contrast = (a, b) => {
+    const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+  const body = css.match(/body\s*\{[^}]*color:\s*(#[0-9a-f]{3,6})/i);
+  const muted = css.match(/\.board-meta\s*\{[^}]*color:\s*(#[0-9a-f]{3,6})/i);
+  assert.ok(body, "body color declared");
+  assert.ok(muted, "meta color declared");
+  assert.ok(contrast(body[1], "#08090a") >= 4.5, `body contrast ${body[1]}`);
+  assert.ok(contrast(muted[1], "#08090a") >= 4.5, `meta contrast ${muted[1]}`);
+});
+
+test("rich media card renders lazy no-referrer empty-alt image, real rank and 01:00 duration", () => {
+  const doc = new FakeDocument();
+  const board = richBoard();
+  const card = renderBoard(doc, board, richItem(), 0);
+
+  const img = card.querySelector("img");
+  assert.ok(img, "image present");
+  assert.equal(img.getAttribute("loading"), "lazy");
+  assert.equal(img.getAttribute("referrerpolicy"), "no-referrer");
+  assert.equal(img.getAttribute("alt"), "");
+  assert.equal(img.getAttribute("src"), "https://example.com/cover.webp");
+
+  const rank = card.querySelector(".board-rank");
+  assert.ok(rank, "rank present for ranked board");
+  assert.equal(rank.textContent, "#1");
+
+  const duration = card.querySelector(".board-duration");
+  assert.ok(duration, "duration present");
+  assert.equal(duration.textContent, "01:00");
+
+  const link = card.querySelector(".board-title");
+  assert.equal(link.getAttribute("href"), "https://example.com/video/1");
+  assert.equal(link.getAttribute("target"), "_blank");
+  assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(link.textContent, "<img src=x onerror=alert(1)>");
+
+  const expand = card.querySelector(".board-expand");
+  assert.ok(expand, "expand button present with description");
+  assert.equal(expand.getAttribute("aria-expanded"), "false");
+  assert.ok(expand.getAttribute("aria-controls"), "aria-controls set");
+
+  // The malicious title string must never reach an attribute value.
+  for (const element of [card, ...card.querySelectorAll("*")]) {
+    for (const value of Object.values(element.attributes ?? {})) {
+      assert.ok(!value.includes("<img"), "no markup injected into attributes");
+    }
+  }
+});
+
+test("an image card without a duration omits the duration element", () => {
+  const doc = new FakeDocument();
+  const board = richBoard({ displayKind: "news" });
+  const item = richItem({ durationSec: undefined });
+  const card = renderBoard(doc, board, item, 0);
+  assert.equal(card.querySelector(".board-duration"), null);
+  const img = card.querySelector("img");
+  assert.ok(img, "image still present");
+});
+
+test("a row without description has no Expand button", () => {
+  const doc = new FakeDocument();
+  const board = richBoard();
+  const item = richItem({ description: undefined });
+  const card = renderBoard(doc, board, item, 0);
+  assert.equal(card.querySelector(".board-expand"), null);
+});
+
+test("a non-ranked publication carries no rank number", () => {
+  const doc = new FakeDocument();
+  const board = richBoard({ hashid: WECHAT, label: "WeChat", ranked: false, displayKind: "publication" });
+  const item = richItem({ rank: 7, thumbnail: undefined });
+  const card = renderBoard(doc, board, item, 0);
+  assert.equal(card.querySelector(".board-rank"), null);
+});
+
+test("image error removes only the image and keeps the title link", () => {
+  const doc = new FakeDocument();
+  const board = richBoard();
+  const card = renderBoard(doc, board, richItem(), 0);
+  const img = card.querySelector("img");
+  const before = card.querySelector(".board-title");
+  assert.ok(before);
+
+  img.dispatch("error");
+
+  assert.equal(card.querySelector("img"), null);
+  const after = card.querySelector(".board-title");
+  assert.ok(after, "title link remains");
+  assert.equal(after.getAttribute("href"), "https://example.com/video/1");
+});
+
+test("renderStatus maps freshness to the four neutral labels only", () => {
+  const doc = new FakeDocument();
+  assert.equal(renderStatus(doc, "fresh").textContent, "Fresh");
+  assert.equal(renderStatus(doc, "stale").textContent, "Stale");
+  assert.equal(renderStatus(doc, "degraded").textContent, "Degraded");
+  assert.equal(renderStatus(doc, "unknown").textContent, "Freshness unknown");
+  assert.equal(renderStatus(doc, "something-else").textContent, "Freshness unknown");
+});
+
+function mountedController(fetchImpl, options = {}) {
+  const doc = makeDocument();
+  const controller = createBoardsController(doc, { manifest, fetchImpl, ...options });
+  return { doc, controller };
+}
+
+test("category and platform chips are real buttons with aria-pressed", async () => {
+  const payload = snapshotEnvelope([
+    richBoard(),
+    {
+      hashid: WECHAT,
+      source_fetched_at: "2026-12-03T02:00:00.000Z",
+      items: [{ title: "WeChat post", url: "https://example.com/wechat/1" }],
+    },
+  ]);
+  const fetchImpl = async () => ({ ok: true, json: async () => payload });
+  const { controller } = mountedController(fetchImpl);
+  await controller.loadCategory();
+
+  const categoryRow = controller.elements.categoryRow;
+  const categoryButtons = categoryRow.querySelectorAll("button");
+  assert.ok(categoryButtons.length >= 5, "category chips rendered");
+  for (const button of categoryButtons) {
+    assert.equal(button.tagName, "button");
+    assert.ok(button.getAttribute("aria-pressed") !== null);
+  }
+
+  const platformRow = controller.elements.platformRow;
+  const platformButtons = platformRow.querySelectorAll("button");
+  assert.equal(platformButtons.length, 2);
+  for (const button of platformButtons) {
+    assert.equal(button.tagName, "button");
+    assert.ok(button.getAttribute("aria-pressed") !== null);
+  }
+});
+
+test("category switch fetches the chosen vertical and resets the selected board", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    return { ok: true, json: async () => snapshotEnvelope([richBoard()]) };
+  };
+  const { controller } = mountedController(fetchImpl, { category: "ent" });
+  await controller.loadCategory();
+
+  await controller.setCategory("news");
+
+  assert.equal(controller.state.category, "news");
+  assert.equal(controller.state.boardHash, null);
+  assert.match(calls.at(-1), /\/snapshot\/news\?boards=50/);
+});
+
+test("search and load more reset windows, append 12, and hide at the filtered end", async () => {
+  const boards = Array.from({ length: 25 }, (_, i) => ({
+    hashid: DOUYIN,
+    source_fetched_at: "2026-12-03T02:00:00.000Z",
+    items: [{ title: `Item ${i}`, url: `https://example.com/${i}` }],
+  }));
+  const fetchImpl = async () => ({ ok: true, json: async () => snapshotEnvelope(boards) });
+  const { controller } = mountedController(fetchImpl);
+  await controller.loadCategory();
+
+  assert.equal(controller.state.visibleCount, PAGE_SIZE);
+  controller.loadMore();
+  assert.equal(controller.state.visibleCount, PAGE_SIZE * 2);
+
+  controller.setQuery("Item 3");
+  assert.equal(controller.state.visibleCount, PAGE_SIZE, "search resets window");
+
+  // No more results after the filtered end: the button hides itself.
+  controller.setQuery("");
+  while (controller.state.visibleCount < 30) controller.loadMore();
+  assert.equal(controller.elements.loadMore.hasAttribute("hidden"), true);
+});
+
+test("error state shows concrete message, Retry and raw API without prior rows", async () => {
+  const failOnce = async () => { throw new Error("Snapshot request failed: HTTP 503"); };
+  const { controller } = mountedController(failOnce);
+  await controller.loadCategory();
+
+  assert.equal(controller.state.status, "error");
+  const retryArea = controller.elements.retryArea;
+  assert.match(retryArea.textContent, /HTTP 503/);
+  const retry = retryArea.querySelector("button");
+  assert.ok(retry, "Retry button present");
+  const raw = retryArea.querySelector("a");
+  assert.equal(raw.getAttribute("href"), `${SNAPSHOT_BASE}/ent?boards=50`);
+
+  // The previous (nonexistent) category rows are never substituted in.
+  assert.equal(controller.state.boards.length, 0);
+});
+
+test("superseded request aborts are ignored and do not flip to error", async () => {
+  let firstFetch = true;
+  const fetchImpl = (_url, options) => new Promise((resolve, reject) => {
+    if (firstFetch) {
+      firstFetch = false;
+      options.signal.addEventListener("abort", () => reject(new Error("The operation was aborted")));
+    } else {
+      resolve({ ok: true, json: async () => snapshotEnvelope([richBoard()]) });
+    }
+  });
+  const { controller } = mountedController(fetchImpl);
+  await controller.loadCategory();
+  await controller.loadCategory();
+  assert.equal(controller.state.status, "ready");
+  assert.equal(controller.state.error, null);
+});
+
+test("URL state persists only category and board, never the search term", async () => {
+  const recorded = [];
+  const historyImpl = { replaceState: (_state, _unused, url) => recorded.push(url) };
+  const fetchImpl = async () => ({ ok: true, json: async () => snapshotEnvelope([richBoard()]) });
+  const { controller } = mountedController(fetchImpl, { history: historyImpl, category: "ent" });
+  await controller.loadCategory();
+
+  controller.setQuery("private search term");
+  controller.selectBoard(DOUYIN);
+
+  assert.ok(recorded.length > 0);
+  const lastUrl = recorded.at(-1);
+  assert.match(lastUrl, /category=ent/);
+  assert.match(lastUrl, /board=/);
+  assert.ok(!lastUrl.includes("private search term"), "query term not persisted");
+});
+
+test("no dynamic module uses innerHTML", () => {
+  const view = read("site/js/boards-view.js");
+  const controller = read("site/js/boards.js");
+  assert.doesNotMatch(view, /innerHTML/);
+  assert.doesNotMatch(controller, /innerHTML/);
+});
+
+test("manifest remains the public 34 boards / 9 categories contract", () => {
+  assert.equal(manifest.categories.length, 9);
+  assert.equal(manifest.boards.length, 34);
+});

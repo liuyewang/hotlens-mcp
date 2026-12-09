@@ -1,0 +1,158 @@
+/**
+ * Safe DOM rendering for the independent /boards page.
+ *
+ * All dynamic content goes through `createElement` and `textContent`; snapshot
+ * strings are never injected as parsed markup. Cards render only
+ * fields that the normalization layer kept: missing description, duration,
+ * interactions, thumbnail, or rank are omitted rather than filled with
+ * placeholders.
+ */
+
+import { PAGE_SIZE, filterItems } from "./boards-api.js";
+
+const STATUS_LABELS = {
+  fresh: "Fresh",
+  stale: "Stale",
+  degraded: "Degraded",
+};
+
+/**
+ * Window the already-fetched, already-filtered items. The count is floored at
+ * PAGE_SIZE so a caller can never ask for a sub-page window smaller than the
+ * first screen.
+ */
+export function visibleItems(items, query, count) {
+  return filterItems(items, query).slice(0, Math.max(PAGE_SIZE, count));
+}
+
+function setText(documentImpl, tag, className, value) {
+  const element = documentImpl.createElement(tag);
+  element.className = className;
+  element.textContent = value;
+  return element;
+}
+
+/** Map a normalized freshness status to one of the four neutral public labels. */
+export function renderStatus(documentImpl, status) {
+  const span = documentImpl.createElement("span");
+  span.className = "board-freshness";
+  span.textContent = STATUS_LABELS[status] ?? "Freshness unknown";
+  return span;
+}
+
+function formatDuration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+}
+
+function realInteractions(item) {
+  if (!item.interactions || typeof item.interactions !== "object") return [];
+  return Object.entries(item.interactions).filter(
+    ([, value]) => typeof value === "string" && value.trim(),
+  );
+}
+
+/**
+ * Render one item card for a board.
+ *
+ * @param {Document} documentImpl
+ * @param {object} board - normalized board (`ranked`, `status`, `capturedAt`, …)
+ * @param {object} item - normalized item
+ * @param {number} [index] - position within the board, for unique expand ids
+ */
+export function renderBoard(documentImpl, board, item, index = 0) {
+  const card = documentImpl.createElement("article");
+  const hasImage = Boolean(item.thumbnail);
+  card.className = `board-card ${hasImage ? "media" : "text"}`;
+
+  if (hasImage) {
+    const img = documentImpl.createElement("img");
+    img.className = "board-media";
+    img.setAttribute("loading", "lazy");
+    img.setAttribute("referrerpolicy", "no-referrer");
+    img.setAttribute("alt", "");
+    img.setAttribute("src", item.thumbnail);
+    img.addEventListener("error", () => img.remove());
+    card.appendChild(img);
+  }
+
+  const body = documentImpl.createElement("div");
+  body.className = "board-body";
+
+  const head = documentImpl.createElement("div");
+  head.className = "board-head";
+
+  if (board.ranked && item.rank != null) {
+    head.appendChild(setText(documentImpl, "span", "board-rank", `#${item.rank}`));
+  }
+
+  const link = documentImpl.createElement("a");
+  link.className = "board-title";
+  link.setAttribute("href", item.url);
+  link.setAttribute("target", "_blank");
+  link.setAttribute("rel", "noopener noreferrer");
+  link.textContent = item.title;
+  head.appendChild(link);
+  body.appendChild(head);
+
+  const meta = documentImpl.createElement("div");
+  meta.className = "board-meta";
+
+  const metaParts = [];
+  if (item.platform) metaParts.push(item.platform);
+  if (item.publishedAt) metaParts.push(`Published ${item.publishedAt}`);
+  const capturedAt = item.capturedAt ?? board.capturedAt;
+  if (capturedAt) metaParts.push(`Captured ${capturedAt}`);
+  metaParts.forEach((part) => meta.appendChild(setText(documentImpl, "span", "board-meta-part", part)));
+  meta.appendChild(renderStatus(documentImpl, board.status));
+  body.appendChild(meta);
+
+  const interactions = realInteractions(item);
+  if (interactions.length > 0) {
+    const list = documentImpl.createElement("ul");
+    list.className = "board-interactions";
+    for (const [label, value] of interactions) {
+      const row = documentImpl.createElement("li");
+      row.textContent = `${label}: ${value}`;
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+  }
+
+  if (Number.isFinite(item.durationSec) && item.durationSec > 0) {
+    body.appendChild(
+      setText(documentImpl, "span", "board-duration", formatDuration(item.durationSec)),
+    );
+  }
+
+  if (item.description) {
+    const panelId = `desc-${board.hashid}-${index}`;
+    const panel = documentImpl.createElement("div");
+    panel.className = "board-desc";
+    panel.id = panelId;
+    panel.hidden = true;
+    panel.textContent = item.description;
+    if (item.extra) {
+      panel.appendChild(setText(documentImpl, "p", "board-extra", item.extra));
+    }
+
+    const expand = documentImpl.createElement("button");
+    expand.type = "button";
+    expand.className = "board-expand";
+    expand.setAttribute("aria-expanded", "false");
+    expand.setAttribute("aria-controls", panelId);
+    expand.textContent = "Expand";
+    expand.addEventListener("click", () => {
+      panel.hidden = !panel.hidden;
+      expand.setAttribute("aria-expanded", String(!panel.hidden));
+      expand.textContent = panel.hidden ? "Expand" : "Collapse";
+    });
+
+    body.appendChild(expand);
+    body.appendChild(panel);
+  }
+
+  card.appendChild(body);
+  return card;
+}
