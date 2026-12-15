@@ -5,7 +5,7 @@
 - 基线：Task 10 独立评审结论 **APPROVED（静态 / 非视觉）**；Task 11 独立发布复核 **PASS（非视觉 / 静态）**。
 - 范围：运行时 `$HOME/.hotlens` 同步、一份真实快照发布、`main` 推送与 Pages 部署、非视觉线上校验、ego 真实浏览器桌面 + 390px 模拟视口验收、回滚归档准备。
 - 边界遵守：未读取、修改、暂存或提交 `海外用户体验报告-2026-12-03.md`；未执行 `wrangler deploy`、`npm publish`、新建 tag、Registry 发布、停用 Webhook 或新采集架构；未删除 R2/KV 快照，未远程清除浏览器 localStorage。
-- 状态：本报告为 Task 12 草稿，**尚未 commit / push**；git diff 留待控制器独立审查后统一提交。
+- 状态：Task 12 与 chips follow-up 均已提交并推送；最新 Pages 部署与线上非视觉复核见 §15。物理设备、完整无障碍和其他未实测项不作通过声明。
 
 ## 1. 提交基线（写入 / 部署前留存）
 
@@ -221,7 +221,7 @@
 
 ## 12. 观察到的次要问题（记录，不在 Task 12 扩大前端修复）
 
-1. **平台 chips 重复公开标签（O-2；follow-up 已在源码修复，待下次部署生效）**：Task12 线上 manifest 存在两对重复标签——`36Kr` ×2（`Q1Vd5Ko85R`、`qndgNRZvLl`，tech）；`Taobao/Tmall` ×2（`yjvQDpjobg`、`7Gdab3peQy`，shopping）。follow-up 已在 `scripts/boards-meta.json` 改为描述性唯一名，并在 manifest 构建器加同垂类标签唯一守卫；线上在下次部署前仍展示旧标签。
+1. **平台 chips 重复公开标签（O-2；follow-up 已修复并上线）**：Task12 当时线上 manifest 存在两对重复标签——`36Kr` ×2（`Q1Vd5Ko85R`、`qndgNRZvLl`，tech）；`Taobao/Tmall` ×2（`yjvQDpjobg`、`7Gdab3peQy`，shopping）。follow-up 已改为描述性唯一名并增加同垂类唯一守卫；最新线上证据见 §15。
 2. **chips 滚出视口后的命中（follow-up 纠正，非 CSS 拦截 bug）**：Task12 记录 `y=-25.4` 指针被拦截；复测确认按钮滚出视口后 `elementFromPoint` 返回 `null` / 被覆盖，`scrollIntoView` 回到视口内后真实 pointer 点击正常激活。根因为测试流程，未改 CSS；sticky header 未压住 chip（header 高 54.6px，chip 复位后 y=88.6px）。
 3. **空 description 保留为空串键**（沿用 Task 11 review M-4）：展示层不渲染空文案；数据卫生小瑕疵，非伪造字段。
 4. **Brief 时间戳偏旧**：`generated_at=2026-12-14T01:10:23.369Z`；Task 11 未补发 Brief，是否随榜单调度刷新属后续排期。
@@ -230,13 +230,23 @@
 
 完整日志见 `.superpowers/sdd/2026-12-04-hotlens-independent-boards/task-12-followup-report.md`。
 
-- **重复标签（代码已改，待部署）**：`Q1Vd5Ko85R` → `36Kr 24-Hour Hot List`；`qndgNRZvLl` → `36Kr Most Saved`；`yjvQDpjobg` → `Taobao/Tmall Best Sellers`；`7Gdab3peQy` → `Taobao/Tmall Daily Deals`。34 榜 / ids / categories / 注册表原始 name 不变；生成产物（README、index.html、boards-manifest.json）已同步；manifest 构建器新增同垂类标签唯一守卫，重名直接报错。
+- **重复标签（已修复并部署）**：`Q1Vd5Ko85R` → `36Kr 24-Hour Hot List`；`qndgNRZvLl` → `36Kr Most Saved`；`yjvQDpjobg` → `Taobao/Tmall Best Sellers`；`7Gdab3peQy` → `Taobao/Tmall Daily Deals`。34 榜 / ids / categories / 注册表原始 name 不变；生成产物（README、index.html、boards-manifest.json）已同步；manifest 构建器新增同垂类标签唯一守卫，重名直接报错。最新部署证据见 §15。
 - **指针命中根因**：复测为 off-viewport 测试流程假象，非产品 / CSS bug；未改前端样式。真机触摸、键盘 Tab/Enter/Space、AT 复测仍未验证。
 - **未做**：未 npm publish / 打 tag / 发 Registry / `wrangler deploy` / 停 Webhook；采集架构与 Worker 未动。
 
 ## 14. 边界遵守核对
 
 - 受保护报告 `海外用户体验报告-2026-12-03.md`：全程未读内容、未修改、未暂存、未提交；SHA-256 实测一致。
-- 未改采集架构 / Worker，未发布 npm；站点仅同步四个公开显示名及对应生成文案，尚未再次部署；未删 R2/KV 快照；未远程清浏览器 localStorage。
+- 未改采集架构 / Worker，未发布 npm；站点仅同步四个公开显示名及对应生成文案。原 Task 12 未再部署；chips follow-up 的 Pages 部署见 §15。未删 R2/KV 快照；未远程清浏览器 localStorage。
 - 未伪造物理设备、系统分享、真实剪贴板授权或读屏结果。
-- 报告不声称真实浏览器 / 物理设备 / 完整无障碍验收通过。
+- 报告不声称物理设备 / 完整无障碍验收通过；真实 Chromium 仅覆盖明确记录的桌面与模拟视口行为。
+
+## 15. Chips follow-up 部署与线上复核（2026-12-15）
+
+- 独立审查：`task-12-followup-review.md` 最终 **APPROVED（可部署）**；focused 37/37、全量 216/216、build / Worker typecheck / registry / 生成检查通过。当前 `0.10.1` smoke 仍按 §6/§8 记为 NOT MET，不作为本次 Pages 标签修复的通过项。
+- 审查并部署的 source：`267ad24`；实际标签/生成修复 commit：`f5f2062`。
+- 最新 Deployment ID：`17664b02-9b49-4e99-844c-68c2c96c8b36`；部署 URL：`https://17664b02.hotlens.pages.dev`；生产页：`https://hotlens.ai/boards`。
+- 线上 manifest 与本地 `site/boards-manifest.json` 深度相等，34 榜不变；四个 hashid 分别返回上述四个唯一名称。
+- `/boards.html` 实测 HTTP 308 → `/boards` HTTP 200；首页 `brief-app` 与 `/boards` 入口仍在；`/boards` 双 CSP 头保持独立严格块，`img-src 'self' data:`，无远程 https 通配；公开 HTML/manifest 未出现内部聚合、delivery 或 ledger 标识。
+- 本轮专属回滚归档：`/var/folders/wv/5d7cdnsj03x9rvtdb420qm2c0000gn/T/hotlens-boards-chips-rollback.xJOf4L`，来自 `git archive 730e14a site`，保留上一版 `/boards`；**prepared only，未执行回滚**。原 `e17d0e6` 全站回滚点仍按 §10 保留。
+- 未重新运行真实浏览器：上线核验为 curl + Node 断言，不冒充视觉、真机或 AT 通过；pointer 的真实 Chromium 证据沿用 §14，未做无依据 CSS 改动。
