@@ -2,7 +2,8 @@
  * 内部认证 HTTP 接口（Task 3）：任务轮询、claim、ack。
  *
  * 边界：
- * - 认证走 `Authorization: Bearer <HOTLENS_POLL_SECRET>`，常量时间比较；
+ * - 认证按角色拆分：tasks 列表/详情、claims 校验 `HOTLENS_POLL_SECRET`；acks 校验
+ *   `HOTLENS_INGEST_SECRET`；常量时间比较，交叉 secret 一律 401，未配置返回 503；
  * - 校验复用规格 §6.1 口径（信封 / 归属 / 条目 / 尺寸 / 时间）；
  * - 成功 ack 的 R2 写入顺序：先写不可变快照（未被 current 引用），再由 DO 原子
  *   校验 fencing 并落 succeeded，最后写 current；current 写失败保留旧 last-good，

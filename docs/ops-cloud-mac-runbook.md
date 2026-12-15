@@ -12,7 +12,7 @@
 |---|---|---|---|
 | `TOPHUB_KEY` | 云端 Worker 调 tophubdata 上游聚合接口的 key | Worker 侧 secret；本机 `~/.hotlens/cf.env` 仅历史/回退保留 | 否 |
 | `HOTLENS_POLL_SECRET` | Mac → Worker：`GET /internal/tasks`、`GET /internal/tasks/:job_id`、`POST /internal/claims` 认证 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
-| `HOTLENS_INGEST_SECRET` | Worker → Mac 结果写：`POST /internal/acks` 认证；与 POLL 角色独立、互不复用 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
+| `HOTLENS_INGEST_SECRET` | Mac → Worker 结果写：`POST /internal/acks` 认证；与 POLL 角色独立、互不复用 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
 | `HOTLENS_INGEST_URL` | 消费者访问 Worker 的 base URL（非密钥） | 本机 `~/.hotlens/cf.env` | 否 |
 | `CF_TOKEN` | legacy 回退：本机脚本写 Cloudflare KV / R2 时使用 | 本机 `~/.hotlens/cf.env`（0600） | 否 |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare 部署与 API 调用 token；本机 `~/.zprofile` 注入，launchd 不读 `.zprofile`，脚本需显式 source | 本机环境，不进仓库 | 否 |
@@ -53,7 +53,7 @@
 
 - 回滚只关闭调度：Worker 侧 `triggers.crons: []` 移除云端定时；本机 `launchctl bootout gui/$(id -u)/ai.hotlens.ego-consumer` 并移除对应 plist。DO 中未完成任务按保留期留存，不做数据迁移。
 - **绝不恢复上游 Webhook**：不重新注册回调、不重新启用 webhook secret 分支；回滚后若上游仍残留旧订阅，可能继续投递，该残留风险官方文档无处置说明（未验证），退役前需在外部侧确认取消。
-- Webhook 当前尚未停用；退役清单先行：先停 webhook 路由与处理器、移除 webhook secret 绑定，再将 `v2/webhook/...` 转只读归档。
+- Webhook 当前尚未停用；退役清单先行，五阶段顺序（双跑观察 → 覆盖门实测 → 外部取消订阅 → Worker 移除路由/处理器/secret → 保留内部写 API）见 `docs/reports/hotlens-webhook-decommission-checklist-2026-12-09.md`；清单状态按当前事实记录，不提前勾选完成。
 
 ## 7. 安全约束
 

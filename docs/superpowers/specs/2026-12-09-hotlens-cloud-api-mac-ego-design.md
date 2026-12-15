@@ -224,7 +224,7 @@ TaskRecord {
 |---|---|---|---|
 | GET | `/internal/tasks?source=&status=eligible&limit=` | 列出可 claim 任务（pending/过期、未到 next_attempt_at 过滤后） | Bearer poll secret |
 | POST | `/internal/claims` | 批量原子 claim；body `{consumer_id, source, job_ids[], lease_ms}`；响应 `{claims:[{job_id, fencing_token, lease_deadline, attempts, next_attempt_at}]}` | Bearer poll secret |
-| POST | `/internal/acks` | 单任务结果上报；body `{consumer_id, fencing_token, job_id, status, schema_version, run_id, boards[], last_error?}`；成功写 R2 | Bearer poll secret |
+| POST | `/internal/acks` | 单任务结果上报；body `{consumer_id, fencing_token, job_id, status, schema_version, run_id, boards[], last_error?}`；成功写 R2 | Bearer ingest secret |
 | GET | `/internal/tasks/:job_id` | 单任务状态查询（调试/健康检查） | Bearer poll secret |
 
 - 所有内部接口不暴露给公开 CORS 读路径；`/internal/*` 不在 `/v1/*` 公开目录清单内。
