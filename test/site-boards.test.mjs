@@ -484,3 +484,55 @@ test("manifest remains the public 34 boards / 9 categories contract", () => {
   assert.equal(manifest.categories.length, 9);
   assert.equal(manifest.boards.length, 34);
 });
+
+test("/boards serves an isolated minimum CSP with no remote image wildcard", () => {
+  const headers = read("site/_headers");
+  const [before, boardsBlock] = headers.split("/boards\n");
+  assert.ok(before !== undefined && boardsBlock, "/boards route block present");
+  const cspLine = boardsBlock.split("\n").find((line) => line.includes("Content-Security-Policy"));
+  assert.ok(cspLine, "/boards CSP directive present");
+
+  assert.match(cspLine, /default-src 'self'/);
+  assert.match(cspLine, /connect-src 'self' https:\/\/api\.hotlens\.ai/);
+  assert.match(cspLine, /script-src 'self'; style-src 'self'/);
+  assert.match(cspLine, /base-uri 'none'/);
+  assert.match(cspLine, /object-src 'none'/);
+  assert.match(cspLine, /form-action 'none'/);
+  assert.match(cspLine, /frame-ancestors 'none'/);
+  assert.match(cspLine, /upgrade-insecure-requests/);
+
+  // Images: no `https:` fallback, no `*`, and no thumbnail CDN host in the
+  // global block that applies to `/` and `#brief`.
+  const imgSrc = cspLine.match(/img-src ([^;]+)/)[1];
+  assert.doesNotMatch(imgSrc, /https:|\*/);
+  assert.doesNotMatch(before, /douyinpic|hdslb|xiaohongshu|xhslink|rebang/i);
+});
+
+test("/boards image allowlist matches the data-gate decision exactly", () => {
+  const report = read("docs/reports/HotLens-boards-data-gate-2026-12-04.md");
+  const enabled = report.match(/^IMAGE_ENABLED=(true|false)$/m)?.[1] === "true";
+  const gateHosts = enabled
+    ? JSON.parse(report.match(/^IMAGE_HOSTS=(\[.*\])$/m)?.[1] ?? "[]")
+    : [];
+
+  const headers = read("site/_headers");
+  const boardsBlock = headers.split("/boards\n")[1];
+  assert.ok(boardsBlock, "/boards route block present");
+  const imgSrc = boardsBlock.match(/img-src ([^;]+)/)[1];
+  const committed = imgSrc.split(/\s+/).filter((token) => token && token !== "'self'" && token !== "data:");
+  assert.deepEqual(committed.sort(), [...gateHosts].sort());
+});
+
+test("boards public sources never expose aggregator, account, internal paths or pipeline", () => {
+  const sources = [
+    read("site/boards.html"),
+    read("site/js/boards-api.js"),
+    read("site/js/boards-view.js"),
+    read("site/js/boards.js"),
+    read("site/js/boards-share.js"),
+    read("site/js/boards-storage.js"),
+  ];
+  for (const source of sources) {
+    assert.doesNotMatch(source, /tophub|rebang|delivery_id|ledger|snapshot:rebang|ops\/ego/i);
+  }
+});

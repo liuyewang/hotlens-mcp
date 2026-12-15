@@ -10,3 +10,11 @@
 
 /
   Cache-Control: public, max-age=300, must-revalidate
+
+/boards
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: geolocation=(), microphone=(), camera=()
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://api.hotlens.ai; img-src 'self' data:; script-src 'self'; style-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  Cache-Control: public, max-age=300, must-revalidate

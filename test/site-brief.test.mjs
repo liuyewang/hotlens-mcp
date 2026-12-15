@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import { fetchBrief, normalizeBrief, BRIEF_URL } from "../site/brief.js";
 
 const generatedAt = "2026-12-03T01:10:30.000Z";
@@ -116,6 +117,24 @@ test("deployment CSP allows the brief API origin for browser fetches", () => {
   const csp = headers.split("\n").find((line) => line.includes("Content-Security-Policy"));
   assert.ok(csp, "CSP directive present in _headers");
   assert.match(csp, /connect-src 'self' https:\/\/api\.hotlens\.ai/);
+});
+
+test("brief tail links to all boards; brief.js stays byte-identical to e17d0e6", () => {
+  const site = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
+  const tailAnchor = site.match(/href="\/boards"[^>]*>Browse all boards<\/a>/);
+  assert.ok(tailAnchor, "tail anchor to all boards present");
+  // The tail anchor sits after the existing explanatory hint and before #brief-status;
+  // the curl box, hint, status, app and noscript blocks keep their place.
+  const hintIdx = site.indexOf("titles the brief did not cover stay in Chinese");
+  const boardsIdx = tailAnchor.index;
+  const statusIdx = site.indexOf('id="brief-status"');
+  assert.ok(hintIdx !== -1 && statusIdx !== -1);
+  assert.ok(hintIdx < boardsIdx && boardsIdx < statusIdx);
+
+  const git = spawnSync("git", ["diff", "--exit-code", "e17d0e6", "--", "site/brief.js"], {
+    encoding: "utf8",
+  });
+  assert.equal(git.status, 0, "site/brief.js has zero diff vs e17d0e6");
 });
 
 test("rejects explicit ok:false and an unparseable generated_at", () => {

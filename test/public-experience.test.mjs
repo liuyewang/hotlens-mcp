@@ -32,6 +32,19 @@ test("first-run navigation and table semantics survive narrow screens", () => {
   assert.match(site, /id="copy-status" role="status" aria-live="polite"/);
 });
 
+test("homepage exposes a boards entry in primary nav and lists it in the sitemap", () => {
+  const site = read("site/index.html");
+  const sitemap = read("site/sitemap.xml");
+  assert.match(site, /<a class="nav-primary" href="\/boards">Browse boards<\/a>/);
+  // Existing Brief and Install nav anchors keep their order; the boards entry sits between them.
+  const briefIdx = site.indexOf('href="#brief"');
+  const boardsIdx = site.indexOf('href="/boards"');
+  const installIdx = site.indexOf('href="#install"');
+  assert.ok(briefIdx !== -1 && installIdx !== -1);
+  assert.ok(briefIdx < boardsIdx && boardsIdx < installIdx);
+  assert.match(sitemap, /<loc>https:\/\/hotlens\.ai\/boards<\/loc>/);
+});
+
 function luminance(hex) {
   const channels = hex.match(/\w\w/g).map((part) => parseInt(part, 16) / 255)
     .map((part) => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
