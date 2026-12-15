@@ -12,6 +12,13 @@
 An MCP server that lists Chinese trending topics an agent can read alongside the source. Raw headlines like `孙颖莎11比0后笑了` mean nothing to a model without Chinese internet knowledge. The free feed keeps original Chinese titles with source links and `fetched_at`; the daily brief attaches an English headline and one-sentence gloss to the boards it covered that morning; optional BYOK `explain_topic` adds the background, the reason it matters, entities, and a confidence score.
 
 Website: **https://hotlens.ai**
+Public board browse page: **https://hotlens.ai/boards**
+
+The browse page keeps original Chinese titles with source links, freshness and captured time. Its current limits, stated plainly:
+
+- English headline and gloss appear only on items the morning brief already covered (exact-title match); an item without them is untranslated, not failed.
+- Covers are not promised: the image data gate is closed, so cards may render without a thumbnail.
+- Favorites are saved in this browser's own storage only — no account, no cloud sync, no cross-device persistence.
 
 ---
 

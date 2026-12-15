@@ -9,6 +9,7 @@
 
 ## 报告索引
 
+- [HotLens-boards-data-gate-2026-12-04.md](HotLens-boards-data-gate-2026-12-04.md) — 独立榜单 Task 1：小红书 RSC 提取与真实图片 CDN 数据门（2026-12-04）。门判定未通过：`IMAGE_ENABLED=false`、`IMAGE_HOSTS=[]`，相对封面不写入快照；404 根因未验证。
 - [HotLens-双路径UX优化验收-2026-12-04.md](HotLens-双路径UX优化验收-2026-12-04.md) — 可信首访目录、官网真实简报与文档归档的发布后验收（当前 latest `0.10.1` 通过；不可变 `0.10.0` 残留偏差见报告 §8）。
 - [HotLens-项目接手评审与技术说明书-2026-12-03.md](HotLens-项目接手评审与技术说明书-2026-12-03.md)
 - [HotLens-R2迁移验收报告-2026-12-03.md](HotLens-R2迁移验收报告-2026-12-03.md)
