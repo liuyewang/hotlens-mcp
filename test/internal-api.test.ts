@@ -446,4 +446,50 @@ test("success ack merges into existing current without wiping other last-good bo
   const other = current.boards.find((b) => b.hashid === "Jb0vmloB1G")!;
   assert.deepEqual(other.items, [{ rank: 1, title: "old-b", url: "https://old.b" }]);
   assert.equal(other.source_fetched_at, "2026-12-01T00:00:00.000Z");
+  const target = current.boards.find((b) => b.hashid === "KqndgxeLl9")!;
+  assert.ok(target.source_fetched_at && Number.isFinite(Date.parse(String(target.source_fetched_at))));
+  assert.ok(target.last_success_at && Number.isFinite(Date.parse(String(target.last_success_at))));
+  const snapshot = await (await env.SNAPSHOTS!.get("v2/snapshots/watch/watch-1.json"))!
+    .json() as { boards: Array<Record<string, unknown>> };
+  const snapTarget = snapshot.boards.find((b) => b.hashid === "KqndgxeLl9")!;
+  assert.equal(snapTarget.source_fetched_at, target.source_fetched_at);
+  assert.equal(snapTarget.last_success_at, target.last_success_at);
+});
+
+test("board with invalid source time returns 422 and writes no R2", async () => {
+  const { env } = makeEnv("poll-secret");
+  const res = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: {
+        ...validAckBody,
+        boards: [{ hashid: "KqndgxeLl9", items: [{ rank: 1, title: "x", url: "https://x" }], source_fetched_at: "not-a-date" }],
+      },
+    }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(res.status, 422);
+  assert.deepEqual(env.SNAPSHOTS!.fixtures, {});
+});
+
+test("legacy ack without board times backfills parseable timestamps", async () => {
+  const { env } = makeEnv("poll-secret");
+  const taskDO = memoryDO();
+  await taskDO.createTask({ job_id: "s1:watch:KqndgxeLl9", source: "watch", hashid: "KqndgxeLl9" });
+  const res = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: validAckBody,
+    }),
+    env,
+    taskDO,
+  );
+  assert.equal(res.status, 200);
+  const current = await (await env.SNAPSHOTS!.get("v2/sources/watch/current.json"))!
+    .json() as { boards: Array<Record<string, unknown>> };
+  const board = current.boards.find((b) => b.hashid === "KqndgxeLl9")!;
+  assert.ok(board.source_fetched_at && Number.isFinite(Date.parse(String(board.source_fetched_at))));
+  assert.ok(board.last_success_at && Number.isFinite(Date.parse(String(board.last_success_at))));
+  assert.ok(board.last_attempt_at && Number.isFinite(Date.parse(String(board.last_attempt_at))));
 });

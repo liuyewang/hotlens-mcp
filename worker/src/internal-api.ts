@@ -26,6 +26,8 @@ export class ValidationError extends Error {
 export interface AckBoardInput {
   hashid: string;
   items: Array<{ rank: number; title: string; url: string }>;
+  source_fetched_at?: string;
+  last_success_at?: string;
 }
 
 export interface AckPayload {
@@ -38,6 +40,8 @@ export interface AckPayload {
   category: string;
   run_id: string;
   boards: AckBoardInput[];
+  source_fetched_at?: string;
+  attempted_at?: string;
   last_error?: string;
 }
 
@@ -80,6 +84,16 @@ async function sha256Hex(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function validIsoTime(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) && Date.parse(value) <= Date.now();
+}
+
+function requireBoardTime(board: AckBoardInput, field: "source_fetched_at" | "last_success_at"): void {
+  const value = board[field];
+  if (value === undefined || value === null) return;
+  if (!validIsoTime(value)) throw new ValidationError(`board ${board.hashid} ${field} must be a valid non-future ISO string`);
+}
+
 /** 校验 ack 信封、归属、条目与时间；失败抛 ValidationError（422）。 */
 export function validateAckPayload(json: unknown): AckPayload {
   if (typeof json !== "object" || json === null) {
@@ -120,14 +134,15 @@ export function validateAckPayload(json: unknown): AckPayload {
         throw new ValidationError(`board ${board.hashid} contains an invalid item`);
       }
     }
+    requireBoardTime(board, "source_fetched_at");
+    requireBoardTime(board, "last_success_at");
   }
 
   const optionalTime = body.source_fetched_at ?? body.attempted_at;
-  if (optionalTime !== undefined && optionalTime !== null) {
-    if (typeof optionalTime !== "string" || !Number.isFinite(Date.parse(optionalTime))) {
+  if (!validIsoTime(optionalTime)) {
+    if (optionalTime !== undefined && optionalTime !== null) {
       throw new ValidationError("source time must be a valid ISO string");
     }
-    if (Date.parse(optionalTime) > Date.now()) throw new ValidationError("source time is in the future");
   }
 
   return {
@@ -140,6 +155,8 @@ export function validateAckPayload(json: unknown): AckPayload {
     category: String(body.category),
     run_id: body.run_id,
     boards: body.boards as AckBoardInput[],
+    source_fetched_at: typeof body.source_fetched_at === "string" ? body.source_fetched_at : undefined,
+    attempted_at: typeof body.attempted_at === "string" ? body.attempted_at : undefined,
     last_error: typeof body.last_error === "string" ? body.last_error : undefined,
   };
 }
@@ -266,6 +283,8 @@ export async function handleInternalAcks(
 
   // 1. 先写不可变快照键（尚未被 current 引用）。
   const snapshotKey = `v2/snapshots/${payload.source}/${payload.run_id}.json`;
+  const processingNow = new Date().toISOString();
+  const fallbackTime = payload.source_fetched_at ?? payload.attempted_at ?? processingNow;
   const snapshotPayload = {
     schema_version: "2.0",
     category: payload.category,
@@ -273,6 +292,7 @@ export async function handleInternalAcks(
     boards: await Promise.all(
       payload.boards.map(async (board) => {
         const registered = REGISTRY_BY_ID[board.hashid];
+        const sourceFetchedAt = board.source_fetched_at ?? fallbackTime;
         return {
           hashid: board.hashid,
           name: registered.name,
@@ -280,10 +300,13 @@ export async function handleInternalAcks(
           domain: registered.domain,
           items: board.items,
           content_hash: await sha256Hex(JSON.stringify(board.items)),
+          source_fetched_at: sourceFetchedAt,
+          last_success_at: board.last_success_at ?? board.source_fetched_at ?? fallbackTime,
+          last_attempt_at: processingNow,
         };
       }),
     ),
-    received_at: new Date().toISOString(),
+    received_at: processingNow,
   };
   try {
     await env.SNAPSHOTS.put(snapshotKey, JSON.stringify(snapshotPayload), {

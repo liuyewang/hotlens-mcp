@@ -87,6 +87,10 @@ test("only claimed tasks are executed and acked", async () => {
   assert.deepEqual(executed, ["L4MdA5ldxD"]);
   assert.equal(acks.length, 1);
   assert.equal(acks[0].job_id, "j1");
+  const ackedBoard = acks[0].boards[0];
+  assert.ok(ackedBoard.source_fetched_at && Number.isFinite(Date.parse(ackedBoard.source_fetched_at)));
+  assert.ok(ackedBoard.last_success_at && Number.isFinite(Date.parse(ackedBoard.last_success_at)));
+  assert.equal(ackedBoard.items[0].url, "https://example.com/item");
 });
 
 test("ego failure acks failed with last_error while other tasks continue", async () => {

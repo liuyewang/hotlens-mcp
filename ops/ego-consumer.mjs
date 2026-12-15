@@ -167,7 +167,13 @@ async function runOnce({ env, fetchImpl, execImpl, home, logs, onAck }) {
       if (!target) throw new Error(`no configured target for ${task?.hashid}`);
       const raw = runEgoFetch(target, env.EGO_BIN ?? EGO_BIN_DEFAULT, home, execImpl);
       validateBoard(raw);
-      ackBody.boards = [{ hashid: target.hashid, items: raw.items }];
+      const completedAt = new Date().toISOString();
+      ackBody.boards = [{
+        hashid: target.hashid,
+        items: raw.items,
+        source_fetched_at: typeof raw.source_fetched_at === "string" ? raw.source_fetched_at : completedAt,
+        last_success_at: typeof raw.last_success_at === "string" ? raw.last_success_at : completedAt,
+      }];
       await ackResult(base, pollSecret, ackBody, fetchImpl);
       onAck?.(ackBody);
       logs.push(`[consumer] ${target.hashid}: ${raw.items.length} items acked`);
