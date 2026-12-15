@@ -13,7 +13,7 @@ import { safeHttpsUrl } from "./boards-api.js";
 
 export const FAVORITES_STORAGE_KEY = "hotlens.boards.favorites.v1";
 
-const SESSION_ONLY_MESSAGE = "Saved for this session only; browser storage is unavailable.";
+export const SESSION_ONLY_MESSAGE = "Saved for this session only; browser storage is unavailable.";
 
 const SNAPSHOT_FIELDS = [
   "description",
@@ -27,14 +27,43 @@ const SNAPSHOT_FIELDS = [
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 
-function snapshotFrom(snapshot) {
+function snapshotFrom(source) {
+  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
   const out = {};
   for (const field of SNAPSHOT_FIELDS) {
-    const value = snapshot?.[field];
+    const value = source[field];
     if (value == null || value === "") continue;
     out[field] = value;
   }
   return out;
+}
+
+/**
+ * Whitelist one raw record for both hydration and new saves. Only approved
+ * fields survive; missing/invalid title or URL drops the record. Hydration
+ * additionally requires a savedAt; a non-object snapshot sanitizes to `{}`.
+ */
+function sanitizeRecord(raw, { requireSavedAt }) {
+  const url = safeHttpsUrl(raw?.url);
+  const title = text(raw?.title);
+  if (!url || !title) return undefined;
+
+  const savedAt = text(raw?.savedAt) || undefined;
+  if (requireSavedAt && !savedAt) return undefined;
+
+  const nested =
+    raw?.snapshot && typeof raw.snapshot === "object" && !Array.isArray(raw.snapshot)
+      ? raw.snapshot
+      : null;
+  const record = {
+    title,
+    url,
+    ...(text(raw?.platform) ? { platform: text(raw.platform) } : {}),
+    snapshot: snapshotFrom(nested ?? raw),
+  };
+  if (savedAt) record.savedAt = savedAt;
+  if (raw?.capturedAt) record.capturedAt = raw.capturedAt;
+  return record;
 }
 
 export function createFavoritesStore(deps = {}) {
@@ -69,9 +98,8 @@ export function createFavoritesStore(deps = {}) {
     }
 
     for (const record of records) {
-      const url = safeHttpsUrl(record?.url);
-      if (!url) continue;
-      map.set(url, { ...record, url });
+      const sanitized = sanitizeRecord(record, { requireSavedAt: true });
+      if (sanitized) map.set(sanitized.url, sanitized);
     }
   }
 
@@ -89,18 +117,9 @@ export function createFavoritesStore(deps = {}) {
   }
 
   function buildRecord(snapshot) {
-    const url = safeHttpsUrl(snapshot?.url);
-    const title = text(snapshot?.title);
-    if (!url || !title) return undefined;
-
-    const record = {
-      title,
-      url,
-      ...(text(snapshot?.platform) ? { platform: text(snapshot.platform) } : {}),
-      snapshot: snapshotFrom(snapshot),
-      savedAt: clock(),
-    };
-    if (snapshot?.capturedAt) record.capturedAt = snapshot.capturedAt;
+    const record = sanitizeRecord(snapshot, { requireSavedAt: false });
+    if (!record) return undefined;
+    record.savedAt = clock();
     return record;
   }
 

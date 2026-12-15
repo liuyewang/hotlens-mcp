@@ -3,10 +3,14 @@
  *
  * Order: native Web Share → `clipboard.writeText` → Range/Selection select →
  * visible manual link. A user-cancelled share (`AbortError`) never falls
- * through to the clipboard; any other share failure does. Every branch
- * announces through the caller-supplied status element. No third-party share
- * SDK, no toast animation.
+ * through to the clipboard; any other share failure does. The entry validates
+ * the URL with the same HTTPS/no-credential guard as the snapshot layer; an
+ * invalid URL returns `invalid` without touching share, clipboard, selection,
+ * or rendering a clickable href. Every branch announces through the caller-
+ * supplied status element. No third-party share SDK, no toast animation.
  */
+
+import { safeHttpsUrl } from "./boards-api.js";
 
 export async function shareOrCopy(item, deps = {}) {
   const {
@@ -21,8 +25,13 @@ export async function shareOrCopy(item, deps = {}) {
     if (statusElement) statusElement.textContent = message;
   };
 
-  const url = item?.url;
+  const url = safeHttpsUrl(item?.url);
   const title = item?.title ?? "";
+
+  if (!url) {
+    announce("No valid link to share.");
+    return "invalid";
+  }
 
   if (navigatorImpl?.share) {
     try {

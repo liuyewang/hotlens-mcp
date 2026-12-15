@@ -134,3 +134,71 @@ test("missing clipboard API falls through to the manual original link", async ()
   assert.equal(result, "manual");
   assert.ok(root.textContent.includes(item.url));
 });
+
+test("malicious scheme URL is rejected before share, clipboard, selection or href", async () => {
+  let shareCalled = false;
+  let clipboardCalled = false;
+  const navigatorImpl = {
+    share: async () => { shareCalled = true; },
+    clipboard: { writeText: async () => { clipboardCalled = true; } },
+  };
+  const doc = new FakeDocument();
+  const selection = { removeAllRanges() {}, addRange() {} };
+  const status = statusElement();
+  const root = fallbackRoot();
+
+  const result = await shareOrCopy(
+    { title: "Bad", url: "javascript:alert(1)" },
+    { navigatorImpl, statusElement: status, fallbackRoot: root, documentImpl: doc, selection },
+  );
+
+  assert.equal(result, "invalid");
+  assert.equal(shareCalled, false, "share must not be called for a bad scheme");
+  assert.equal(clipboardCalled, false, "clipboard must not be called for a bad scheme");
+  assert.equal(root.querySelector("a"), null, "no executable anchor rendered");
+  assert.equal(root.querySelector("code"), null, "no fallback code rendered");
+  assert.match(status.textContent, /no valid link/i);
+});
+
+test("credentialed HTTPS URL is rejected at the share boundary", async () => {
+  let shareCalled = false;
+  let clipboardCalled = false;
+  const navigatorImpl = {
+    share: async () => { shareCalled = true; },
+    clipboard: { writeText: async () => { clipboardCalled = true; } },
+  };
+  const status = statusElement();
+  const root = fallbackRoot();
+
+  const result = await shareOrCopy(
+    { title: "Creds", url: "https://user:pass@example.com/private" },
+    { navigatorImpl, statusElement: status, fallbackRoot: root },
+  );
+
+  assert.equal(result, "invalid");
+  assert.equal(shareCalled, false);
+  assert.equal(clipboardCalled, false);
+  assert.equal(root.querySelector("a"), null);
+});
+
+test("missing URL is rejected without touching the share chain", async () => {
+  let shareCalled = false;
+  let clipboardCalled = false;
+  const navigatorImpl = {
+    share: async () => { shareCalled = true; },
+    clipboard: { writeText: async () => { clipboardCalled = true; } },
+  };
+  const status = statusElement();
+  const root = fallbackRoot();
+
+  const result = await shareOrCopy({ title: "No link" }, {
+    navigatorImpl,
+    statusElement: status,
+    fallbackRoot: root,
+  });
+
+  assert.equal(result, "invalid");
+  assert.equal(shareCalled, false);
+  assert.equal(clipboardCalled, false);
+  assert.equal(root.textContent, "");
+});

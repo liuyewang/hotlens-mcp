@@ -137,3 +137,63 @@ test("invalid or non-HTTPS URL never enters the favorites map", () => {
   assert.equal(result, "invalid");
   assert.equal(store.list().length, 0);
 });
+
+test("hydrated records are sanitized with the same whitelist and never write back stripped fields", () => {
+  const polluted = {
+    title: "Legacy headline",
+    url: "https://example.com/legacy/1",
+    platform: "weibo",
+    accountId: "leak-123",
+    thumbnail: "https://example.com/old-cover.webp",
+    snapshot: { description: "Legacy note", accountId: "nested-leak", thumbnail: "https://example.com/nested.webp" },
+    savedAt: "2026-12-03T03:00:00.000Z",
+    capturedAt: "2026-12-03T02:00:00.000Z",
+  };
+  const storage = fakeStorage([polluted]);
+  const store = createFavoritesStore({ storage });
+
+  const record = store.list()[0];
+  assert.ok(record, "valid legacy record kept");
+  assert.equal(record.title, "Legacy headline");
+  assert.equal(record.accountId, undefined);
+  assert.equal(record.snapshot.accountId, undefined);
+  assert.equal(record.snapshot.thumbnail, undefined);
+
+  // Trigger a write-back; stripped fields must not return to storage.
+  store.toggle({ title: "Second", url: "https://example.com/legacy/2" });
+  const persisted = JSON.parse(storage.map.get(FAVORITES_STORAGE_KEY));
+  for (const entry of persisted) {
+    assert.equal(entry.accountId, undefined);
+    assert.equal(entry.snapshot.accountId, undefined);
+    assert.equal(entry.snapshot.thumbnail, undefined);
+  }
+});
+
+test("hydrated record missing a valid title is discarded", () => {
+  const storage = fakeStorage([{ url: "https://example.com/1", savedAt: "2026-12-03T03:00:00.000Z" }]);
+  const store = createFavoritesStore({ storage });
+  assert.equal(store.list().length, 0);
+});
+
+test("hydrated record missing savedAt is discarded", () => {
+  const storage = fakeStorage([{ title: "No time", url: "https://example.com/1" }]);
+  const store = createFavoritesStore({ storage });
+  assert.equal(store.list().length, 0);
+});
+
+test("hydrated record with non-object snapshot is kept but snapshot sanitized to empty", () => {
+  const storage = fakeStorage([
+    { title: "X", url: "https://example.com/1", savedAt: "2026-12-03T03:00:00.000Z", snapshot: "corrupt" },
+  ]);
+  const store = createFavoritesStore({ storage });
+  assert.equal(store.list().length, 1);
+  assert.deepEqual(store.list()[0].snapshot, {});
+});
+
+test("hydrated non-HTTPS record is discarded", () => {
+  const storage = fakeStorage([
+    { title: "Bad", url: "javascript:alert(1)", savedAt: "2026-12-03T03:00:00.000Z" },
+  ]);
+  const store = createFavoritesStore({ storage });
+  assert.equal(store.list().length, 0);
+});

@@ -448,6 +448,28 @@ test("degraded local storage does not block loading or browsing items", async ()
   assert.ok(controller.elements.list.children.length >= 1);
 });
 
+test("storage degradation warning stays visible after loadCategory and re-renders", async () => {
+  const throwingStorage = {
+    getItem() { throw new Error("denied"); },
+    setItem() { throw new Error("denied"); },
+  };
+  const fetchImpl = async () => ({ ok: true, json: async () => snapshotEnvelope([richBoard()]) });
+  const { controller } = mountedController(fetchImpl, { storage: throwingStorage });
+  await controller.loadCategory();
+
+  assert.match(
+    controller.elements.status.textContent,
+    /Saved for this session only; browser storage is unavailable\./,
+  );
+
+  // Another re-render must not overwrite the persistent degradation warning.
+  controller.renderAll();
+  assert.match(
+    controller.elements.status.textContent,
+    /Saved for this session only; browser storage is unavailable\./,
+  );
+});
+
 test("no dynamic module uses innerHTML", () => {
   const view = read("site/js/boards-view.js");
   const controller = read("site/js/boards.js");

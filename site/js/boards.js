@@ -9,7 +9,7 @@
 
 import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, normalizeSnapshot } from "./boards-api.js";
 import { visibleItems, renderBoard } from "./boards-view.js";
-import { createFavoritesStore } from "./boards-storage.js";
+import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js";
 import { shareOrCopy } from "./boards-share.js";
 
 const DEFAULT_CATEGORY = "ent";
@@ -240,6 +240,10 @@ export function createBoardsController(documentImpl, options = {}) {
   function renderStatusLine() {
     const status = elements.status;
     if (!status) return;
+    if (!favoritesStore.persistent) {
+      status.textContent = SESSION_ONLY_MESSAGE;
+      return;
+    }
     if (state.status === "loading") {
       status.textContent = "Loading trending boards…";
     } else if (state.status === "error") {
