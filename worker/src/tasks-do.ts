@@ -104,11 +104,25 @@ function backoffDelayMs(attempts: number): number {
   return Math.round(capped * jitter);
 }
 
-/** 错误落库前清洗：剥离疑似密钥赋值片段；DO 与记录永不保存任何 secret 值。 */
+/**
+ * 错误落库前清洗：剥离实际日志/错误输出中常见的密钥形态（Bearer 头、JSON 字段、
+ * URL query、env 导出/赋值）；DO 与记录永不保存任何 secret 值。
+ */
 function sanitizeError(message?: string | null): string | null {
   if (message === null || message === undefined) return null;
   return String(message)
-    .replace(/(secret|token|key|password)\s*=\s*\S+/gi, "$1=[redacted]")
+    // Authorization: Bearer <token> / 裸 Bearer <token>
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
+    // JSON 字段："token": "value" / "key": "value" / "secret": "value"
+    .replace(/"(secret|token|key|password)"\s*:\s*"[^"]*"/gi, '"$1": "[redacted]"')
+    // URL query：?key=value / &token=value / &secret=value
+    .replace(/([?&](?:secret|token|key|password)=)[^&\s"']*/gi, "$1[redacted]")
+    // env 导出/赋值：export TOPHUB_KEY=value、SECRET=value
+    .replace(/\b(?:export\s+)?[A-Za-z0-9_]*(?:SECRET|TOKEN|KEY|PASSWORD)[A-Za-z0-9_]*\s*=\s*\S+/gi, (match) =>
+      match.replace(/=\S+$/, "=[redacted]"),
+    )
+    // 普通词赋值：token=value / secret=value
+    .replace(/\b(secret|token|key|password)\s*=\s*\S+/gi, "$1=[redacted]")
     .slice(0, 500);
 }
 
@@ -174,6 +188,10 @@ export class HotlensTaskDO {
         Date.parse(record.lease_deadline) > input.now;
       if (leaseLive) continue;
 
+      const backoffPending =
+        record.next_attempt_at !== null && Date.parse(record.next_attempt_at) > input.now;
+      if (backoffPending) continue;
+
       record.fencing_version += 1;
       record.attempts += 1;
       record.owner_id = input.consumer_id;
@@ -198,30 +216,40 @@ export class HotlensTaskDO {
 
   /**
    * ack：fencing 校验不匹配抛 FencingError（409 语义，Task 3 映射 HTTP）。
-   * 成功幂等：已 succeeded 记录重复 ack 不重写 result_ref / content_hash。
+   * 终态保护：failed (dead) 拒绝任何迟到 ack，不得被复活；succeeded 重复 ack
+   * 幂等返回原结果，不重写 last-good。终态记录释放 owner 与 lease。
    */
   async ack(input: AckInput): Promise<TaskRecord> {
     const record = await this.storage.get<TaskRecord>(taskKey(input.job_id));
     if (!record) throw new Error(`task not found: ${input.job_id}`);
+
+    // 终态 dead：迟到的成功/失败 ack 一律拒绝（409），防止旧 owner 回写复活。
+    if (record.status === "failed") {
+      throw new FencingError("terminal failed task cannot be acked");
+    }
+
+    // 成功幂等先于 fencing：已 succeeded 记录重复 ack 返回原结果，不重写 result_ref。
+    if (record.status === "succeeded") return record;
 
     const expectedToken = `${record.owner_id ?? ""}:${record.fencing_version}`;
     if (record.owner_id !== input.consumer_id || input.fencing_token !== expectedToken) {
       throw new FencingError("fencing token mismatch");
     }
 
-    if (record.status === "succeeded") return record;
-
     const now = Date.now();
     if (input.status === "succeeded") {
       record.status = "succeeded";
+      record.owner_id = null;
+      record.lease_deadline = null;
       record.result_ref = input.result_ref ?? record.result_ref;
       record.content_hash = input.content_hash ?? record.content_hash;
       record.finished_at = toIso(now);
-      record.lease_deadline = null;
     } else {
       record.last_error = sanitizeError(input.last_error);
       if (record.attempts >= record.max_attempts) {
         record.status = "failed";
+        record.owner_id = null;
+        record.lease_deadline = null;
         record.finished_at = toIso(now);
       } else {
         record.status = "pending";

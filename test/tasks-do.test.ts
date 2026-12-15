@@ -118,8 +118,9 @@ test("backoff after a failed attempt stays within ±20% jitter around the capped
 test("max attempts exhausted transitions to failed and is never reclaimed", async () => {
   const do_ = makeDO();
   await do_.createTask({ job_id: "s1:watch:B", ...baseCreate, hashid: "B" });
+  const reclaimAt = Date.now() + 60 * 60_000; // past every pending backoff window
   for (let i = 1; i <= 5; i += 1) {
-    await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["s1:watch:B"], lease_ms: 300_000, now: NOW });
+    await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["s1:watch:B"], lease_ms: 300_000, now: reclaimAt });
     await do_.ack({ consumer_id: "c1", fencing_token: `c1:${i}`, job_id: "s1:watch:B", status: "failed", last_error: `flaky ${i}` });
   }
   const record = await do_.getTask("s1:watch:B");
@@ -183,4 +184,81 @@ test("alarm releases expired leases: under max returns to pending with backoff",
   assert.equal(record?.status, "pending");
   assert.equal(record?.owner_id, null);
   assert.ok(record?.next_attempt_at);
+});
+
+test("claim honors the backoff gate even when job_ids are passed explicitly", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "slot:watch:F", ...baseCreate, hashid: "F" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:F"], lease_ms: 300_000, now: NOW });
+  await do_.ack({ consumer_id: "c1", fencing_token: "c1:1", job_id: "slot:watch:F", status: "failed", last_error: "x" });
+  const retry = await do_.claim({
+    consumer_id: "c2",
+    source: "watch",
+    job_ids: ["slot:watch:F"],
+    lease_ms: 300_000,
+    now: NOW,
+  });
+  assert.equal(retry.length, 0);
+});
+
+test("terminal failed rejects a late succeeded ack and releases owner/lease", async () => {
+  const do_ = makeDO({ TASK_MAX_ATTEMPTS: 2 });
+  await do_.createTask({ job_id: "slot:watch:G", ...baseCreate, hashid: "G" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:G"], lease_ms: 300_000, now: NOW });
+  await do_.ack({ consumer_id: "c1", fencing_token: "c1:1", job_id: "slot:watch:G", status: "failed", last_error: "flaky 1" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:G"], lease_ms: 300_000, now: Date.now() + 60_000 });
+  await do_.ack({ consumer_id: "c1", fencing_token: "c1:2", job_id: "slot:watch:G", status: "failed", last_error: "flaky 2" });
+  const dead = await do_.getTask("slot:watch:G");
+  assert.equal(dead?.status, "failed");
+  assert.equal(dead?.owner_id, null);
+  assert.equal(dead?.lease_deadline, null);
+  await assert.rejects(
+    () =>
+      do_.ack({
+        consumer_id: "c1",
+        fencing_token: "c1:2",
+        job_id: "slot:watch:G",
+        status: "succeeded",
+        result_ref: "late-r",
+      }),
+    (err: unknown) => err instanceof FencingError && err.status === 409,
+  );
+  assert.equal((await do_.getTask("slot:watch:G"))?.result_ref, null);
+});
+
+test("succeeded terminal releases owner/lease; a late ack cannot rewrite the last-good result", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "slot:watch:H", ...baseCreate, hashid: "H" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:H"], lease_ms: 300_000, now: NOW });
+  await do_.ack({ consumer_id: "c1", fencing_token: "c1:1", job_id: "slot:watch:H", status: "succeeded", result_ref: "r1" });
+  const done = await do_.getTask("slot:watch:H");
+  assert.equal(done?.owner_id, null);
+  assert.equal(done?.lease_deadline, null);
+  await do_.ack({ consumer_id: "c2", fencing_token: "c2:1", job_id: "slot:watch:H", status: "succeeded", result_ref: "r2" });
+  const after = await do_.getTask("slot:watch:H");
+  assert.equal(after?.status, "succeeded");
+  assert.equal(after?.result_ref, "r1");
+});
+
+test("stored last_error redacts bearer, JSON, query, and env-export secret forms", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "slot:watch:I", ...baseCreate, hashid: "I" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:I"], lease_ms: 300_000, now: NOW });
+  await do_.ack({
+    consumer_id: "c1",
+    fencing_token: "c1:1",
+    job_id: "slot:watch:I",
+    status: "failed",
+    last_error: [
+      "Authorization: Bearer sk-abcd1234efgh",
+      'upstream returned {"token":"tkn-xyz789"}',
+      "GET https://api.example.com/?key=qwerty123&tab=x",
+      "env export TOPHUB_KEY=top-secret-999",
+    ].join(" | "),
+  });
+  const stored = (await do_.getTask("slot:watch:I"))?.last_error ?? "";
+  for (const leak of ["sk-abcd1234efgh", "tkn-xyz789", "qwerty123", "top-secret-999"]) {
+    assert.ok(!stored.includes(leak), `secret leaked: ${leak}`);
+  }
+  assert.match(stored, /\[redacted\]/);
 });
