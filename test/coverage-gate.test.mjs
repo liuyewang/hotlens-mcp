@@ -51,3 +51,13 @@ test("no fabricated URL or secret in reasons", () => {
     assert.doesNotMatch(row.reason, /key|secret|token/i);
   }
 });
+
+test("buildCoverage fails fast on non-array registry input", () => {
+  assert.throws(() => buildCoverage(null, [], []), /registry must be an array/);
+  assert.throws(() => buildCoverage({}, [], []), /registry must be an array/);
+});
+
+test("gateBuckets fails fast on non-array rows input", () => {
+  assert.throws(() => gateBuckets(null), /rows must be an array/);
+  assert.throws(() => gateBuckets({}), /rows must be an array/);
+});

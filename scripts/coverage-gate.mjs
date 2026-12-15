@@ -44,6 +44,7 @@ export function loadRegistry(boards) {
  * @returns {CoverageRow[]}
  */
 export function buildCoverage(registry, watchlist, targets) {
+  if (!Array.isArray(registry)) throw new TypeError("registry must be an array");
   const watchlistSet = new Set(
     (Array.isArray(watchlist) ? watchlist : [])
       .filter((w) => w && typeof w.hashid === "string")
@@ -88,6 +89,7 @@ export function buildCoverage(registry, watchlist, targets) {
  * @param {CoverageRow[]} rows
  */
 export function gateBuckets(rows) {
+  if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
   const met = [];
   const notMet = [];
   const blocked = [];
