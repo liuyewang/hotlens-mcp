@@ -24,6 +24,11 @@ const EGO_BIN_DEFAULT = `${homedir()}/.local/bin/ego-browser`;
 const LEASE_MS = 300_000;
 const EGO_TIMEOUT_MS = 240_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+const RETRYABLE_POLL_ERRORS = new Set(["UND_ERR_SOCKET", "ECONNRESET", "UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT", "TimeoutError"]);
+const PUBLIC_ERROR_CODES = new Set([
+  ...RETRYABLE_POLL_ERRORS, "ENETUNREACH", "EHOSTUNREACH", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN",
+  "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
 
 /** 读取或创建持久化 consumer-id（`~/.hotlens/consumer-id`）。 */
 export function loadOrCreateConsumerId(home) {
@@ -138,11 +143,21 @@ async function runOnce({ env, fetchImpl, execImpl, home, logs, onAck }) {
   const ingestSecret = env.HOTLENS_INGEST_SECRET;
 
   let eligible;
-  try {
-    eligible = await fetchEligible(base, pollSecret, "rebang", fetchImpl);
-  } catch (error) {
-    logs.push(`[consumer] poll failed: ${sanitizeError(error, env)}`);
-    return { exitCode: 1 };
+  // 仅重试一次只读轮询。领取和回写遇到断线时，服务端可能已经完成写入。
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      eligible = await fetchEligible(base, pollSecret, "rebang", fetchImpl);
+      break;
+    } catch (error) {
+      const code = error?.name === "TimeoutError" ? error.name : error?.cause?.code;
+      if (attempt === 1 && RETRYABLE_POLL_ERRORS.has(code)) {
+        logs.push(`[consumer] poll failed (${code}), retrying GET once`);
+        continue;
+      }
+      const detail = PUBLIC_ERROR_CODES.has(code) ? ` (${code})` : "";
+      logs.push(`[consumer] poll failed${detail}: ${sanitizeError(error, env)}`);
+      return { exitCode: 1 };
+    }
   }
   if (eligible.length === 0) {
     logs.push("[consumer] no eligible rebang tasks");

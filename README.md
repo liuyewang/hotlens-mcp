@@ -1,43 +1,33 @@
 # HotLens MCP
 
 [![npm version](https://img.shields.io/npm/v/hotlens-mcp.svg)](https://www.npmjs.com/package/hotlens-mcp)
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.liuyewang%2Fhotlens--mcp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=hotlens)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.liuyewang%2Fhotlens--mcp-blue)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.liuyewang%2Fhotlens-mcp/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Glama MCP listing](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp/badge)](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp)
 
-**What China is talking about right now — and why it matters.**
+**Follow Chinese trending topics in English and check the original sources.**
 
-34 Chinese boards, a free English daily brief, and optional BYOK explanations. No account, no API key, no per-user quota.
+34 Chinese boards, a free English daily brief, and optional BYOK explanations.
 
-An MCP server that lists Chinese trending topics an agent can read alongside the source. Raw headlines like `孙颖莎11比0后笑了` mean nothing to a model without Chinese internet knowledge. The free feed keeps original Chinese titles with source links and `fetched_at`; the daily brief attaches an English headline and one-sentence gloss to the boards it covered that morning; optional BYOK `explain_topic` adds the background, the reason it matters, entities, and a confidence score.
-
-Website: **https://hotlens.ai**
-Public board browse page: **https://hotlens.ai/boards**
-
-The browse page keeps original Chinese titles with source links, freshness and captured time. Its current limits, stated plainly:
-
-- English headline and gloss appear only on items the morning brief already covered (exact-title match); an item without them is untranslated, not failed.
-- Covers are not promised: the image data gate is closed, so cards may render without a thumbnail.
-- Favorites are saved in this browser's own storage only — no account, no cloud sync, no cross-device persistence.
-
----
+[Read the latest English brief](https://hotlens.ai/#brief) · [Browse original headlines](https://hotlens.ai/boards) · [Get the brief as JSON](https://api.hotlens.ai/brief)
 
 ## Try it before installing
 
+Pick a headline from the **English brief** and follow its source link. Each selected story has an English headline, a short AI-generated explanation and a link to the original source. Check the edition date before quoting it. The latest edition may be from an earlier day.
+
+Use **Browse** to compare the original headlines and capture times across boards. Favorites stay in this browser. The brief covers a selection of stories, so many board items have no English text.
+
+For a first research task, give a web-enabled assistant this prompt.
+
+```text
+Read https://api.hotlens.ai/brief and tell me the edition date.
+Pick three Weibo stories and give me each rank, English headline,
+one sentence of context and the source link. If Weibo is missing, say so.
+```
+
+Public reads need no account or key. To use the five MCP tools locally, follow the steps below. You can also inspect the [Glama listing](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp).
+
 [![HotLens on Glama](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp/badge)](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp)
-
-The [Glama listing](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp) shows the server's quality score and its five
-tools, and lets you test it online through MCP Inspector without installing anything.
-
----
-
-## The problem
-
-There are already MCP servers that list Chinese hot searches. They all return the same thing: raw Chinese titles.
-
-That is a data feed, not context. An agent that receives `捡14万戒指女生拿到剩余5000酬金` still cannot tell a reader whether this is a crime story, a feel-good story, or a controversy.
-
-HotLens adds the layer that is actually missing: **interpretation**.
 
 ---
 
@@ -58,19 +48,22 @@ Add this to your MCP client config:
 }
 ```
 
-First prompt:
+Try this in your MCP client.
 
 ```text
-Use HotLens to list the top 5 current Weibo topics. Keep the original Chinese titles and include source links and fetched_at.
+Use HotLens to list the top 5 current Weibo topics with lang="en".
+Keep each rank, original Chinese title, source link and fetched_at.
+Flag stale results and warnings. Include English text only when returned.
+Do not call explain_topic.
 ```
 
-Five tools appear after the client restarts. **No account, no API key, no per-user quota.**
+This query works without a HotLens account or model key. A new installation may return only Chinese titles. For English coverage without local setup, use the [public brief](https://hotlens.ai/#brief). On-demand `explain_topic` uses your own model key and may incur provider charges.
 
 ---
 
 ## What you get
 
-Coverage is deliberately narrow. Thirty-four boards, chosen because they are the ones people actually read — not a mirror of a 4,000-board directory where most entries go stale.
+The [public catalogue](https://api.hotlens.ai/v1/categories) groups 34 boards into nine categories.
 
 <!-- AUTO:boards:start -->
 | Vertical | Boards |
@@ -86,11 +79,9 @@ Coverage is deliberately narrow. Thirty-four boards, chosen because they are the
 | General 综合 | **WeChat Official Accounts*** · Xiaohongshu* |
 <!-- AUTO:boards:end -->
 
-A `*` marks a board that belongs to several verticals, so it appears in more than one row above — `*` is one board listed twice, not two boards. Verticals are **tags, not drawers**. A mixed board is listed under every vertical it belongs to and carries a `primary` marker: WeChat Official Accounts is tagged `ent`, `general`, `news` and `tech`, because its front page runs roughly 60% technology, finance and politics despite being filed under entertainment. `list_hot_topics({category: "tech"})` returns it; `list_hot_topics({category: "general"})` returns the mixed boards as a group.
+An asterisk marks a board listed under multiple categories. Count each `hashid` once. Government separates National Bureau of Statistics releases from analysis. Newspapers list headlines by page, without a popularity score.
 
-Two verticals need a word of explanation. **Government** holds the National Bureau of Statistics: one board is its data releases, the other is its read-outs, kept apart from Finance because a reader looking for an official number should not have to sift through stock commentary. **Newspapers** are not rankings at all — no rank, no heat score, each item is a page headline from that day's edition (`GA01` front page, `GA02` editorial). They answer "what is on tomorrow's front page", which is a different question from "what is trending", so they get their own row rather than being passed off as a chart.
-
-Freshness: **real-time webhook pushes are the primary path; a daily watchlist snapshot is the floor.** Every response carries `source` (`webhook` or `snapshot`) and `generated_at`, so a caller can always tell how old an answer is.
+**Check freshness before citing a ranking.** Each board can have a different capture time. On the [Weibo board API](https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=3), read `data.source_fetched_at`, `data.stale` and `data.degraded`. An MCP response's top-level `fetched_at` may reflect when the client retrieved the data.
 
 ---
 
@@ -98,31 +89,30 @@ Freshness: **real-time webhook pushes are the primary path; a daily watchlist sn
 
 ### `list_hot_topics`
 
-What is trending right now, by vertical or by board.
+Query a category, a platform or a specific board.
 
 ```
-list_hot_topics({ category: "finance", limit: 10 })    // Xueqiu + 第一财经 + 东方财富
-list_hot_topics({ category: "shopping", limit: 10 })   // Taobao + Pinduoduo
-list_hot_topics({ platform: "weibo", limit: 10 })
-list_hot_topics({ lang: "en", limit: 20 })             // attach English where the brief covers it
+list_hot_topics({ category: "finance", limit: 10 })
+list_hot_topics({ category: "shopping", boards: 4, limit: 10 })
+list_hot_topics({ platform: "weibo", lang: "en", limit: 5 })
 ```
 
-`category` takes `news`, `tech`, `ent`, `community`, `shopping` or `finance` and merges every board in that vertical.
+`category` accepts `news`, `tech`, `ent`, `community`, `shopping`, `finance`, `government`, `newspaper` or `general`. It combines up to three available boards by default. Set `boards` to sample more.
 
-Returns `rank`, `title`, `url`, `heat`, `platform`, `fetched_at` per item, plus a `warnings` array for any source that failed.
+Items include `title`, `url`, `platform` and `fetched_at`, with rank and heat where available. Check `warnings` and `stale` before reporting results.
 
-With `lang: "en"`, every item whose headline the morning brief already saw gains `title_en` and `gloss`, matched by exact title — free, and never a model call. An item without them was not in the brief; that means untranslated, not failed.
+On platform and category queries, `lang: "en"` looks for an exact platform and title match in the latest **local** brief. Matches gain `title_en` and `gloss` without a model call. A named `board` query skips this step.
 
 ### `list_boards`
 
-The catalogue of what exists. Now short and honest: 34 boards, every one of them readable.
+Find a board by category or search term.
 
 ```
 list_boards({ category: "finance", limit: 20 })
 list_boards({ query: "pinduoduo" })
 ```
 
-No account, no API key, no per-user quota. Returns `hashid` and `domain` for each board — pass either to `list_hot_topics` as `board`.
+Pass a returned `hashid` or `domain` to `list_hot_topics` as `board`.
 
 Why this exists: a general feed answers "what is China talking about", but not "what are Chinese *retail investors* arguing about". Those are different boards.
 
@@ -192,37 +182,29 @@ Listing and cross-platform work with no configuration at all. Only `explain_topi
 
 Without a key, `list_hot_topics`, `list_boards` and `cross_platform_view` still work fully. Only `explain_topic` degrades.
 
-**There is no `HOTLENS_TOPHUB_KEY` any more.** Earlier versions accepted it to reach boards outside a small free tier. That tier is gone: everything the service covers is free, so the variable would only be a way to spend money by accident.
+The public examples below need no aggregator key.
 
 ---
 
 ## Where the data comes from
 
-Three paths, in order of freshness:
+The public board API chooses the newest usable capture for each board from webhook updates and scheduled snapshots. If a refresh fails, an earlier capture may remain available. Xiaohongshu, Pinduoduo and WeChat Official Accounts use a separate collection path via `rebang.today`.
 
-1. **Webhook.** The upstream aggregator pushes a board to us when it changes. Stored in the edge cache, served immediately.
-2. **Snapshot.** A daily watchlist job re-fetches the boards once a day. This is the floor, not the ceiling: if a push is missed, the answer is at most a day old, never months.
-3. **Direct scrape.** Xiaohongshu, Pinduoduo and WeChat Official Accounts are parsed from `rebang.today`. The first two stopped updating upstream — its `/nodes` still answers, but with a cache weeks old. WeChat Official Accounts never had an upstream board at all, so there is nothing to inherit.
-
-Some boards are also fetched from their own public endpoints at call time (Weibo, Douyin, Baidu, Bilibili, Juejin, Hacker News). Those fail independently: one 403 does not take down the others, and `warnings` names which one broke.
-
-Weibo and Douyin both return 403 to a client that looks like a bare script. With a browser User-Agent and the matching Referer they answer with full JSON and need no login cookie — as of 2026-12-02 that is enough.
+The MCP client can also query individual platforms directly, including Weibo, Douyin, Baidu, Bilibili, Juejin and Hacker News. Different sources can update at different times.
 
 ---
 
 ## The public API
 
-The MCP server is a client of `https://api.hotlens.ai`, which is open to anyone with the same terms: no account, no API key, no per-user quota.
-
-Paths are byte-compatible with `api.tophubdata.com`, so existing code only needs its hostname changed:
+Try these read-only requests without installing the MCP server.
 
 ```bash
-curl 'https://api.hotlens.ai/nodes/KqndgxeLl9?limit=20'   # same shape as upstream
-curl 'https://api.hotlens.ai/v1/snapshot/finance?boards=10'
-curl 'https://api.hotlens.ai/v1/catalogue'
+curl 'https://api.hotlens.ai/brief'
+curl 'https://api.hotlens.ai/v1/categories'
+curl 'https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=3'
 ```
 
-`/search`, `/hot`, `/calendar/*`, `/historys` and `/nodes/:hashid/historys` return **501** rather than a result. They each bill per call upstream, and this service has no billing path at all — a 501 with an explanation is better than a charge nobody expected.
+Check `date` and `age_days` on the brief. To read another board, replace `KqndgxeLl9` with its `hashid` from the catalogue. Keep the original URL and platform with any English summary.
 
 ---
 

@@ -76,7 +76,7 @@ test("copy controls are real buttons with a 44px target and a manual-copy fallba
 
 test("hero carries two real CTA anchors to the brief and install sections", () => {
   const site = read("site/index.html");
-  assert.match(site, /<a class="button button-primary" href="#brief">Read today's brief<\/a>/);
+  assert.match(site, /<a class="button button-primary" href="#brief">Read the latest brief<\/a>/);
   assert.match(site, /<a class="button button-secondary" href="#install">Add to your agent<\/a>/);
   assert.match(site, /stdio MCP server/i);
   assert.match(site, /client configuration/i);

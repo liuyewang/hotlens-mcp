@@ -1,0 +1,21 @@
+# HotLens
+
+> HotLens provides Chinese trending topics with source links and an English brief for selected stories. Public reads require no account or API key. Check the date of each capture before describing what is trending.
+
+## Read in English
+
+- [Latest English brief](https://hotlens.ai/#brief) for readers.
+- [English brief JSON](https://api.hotlens.ai/brief) for agents. Check `date` and `age_days` first. Each covered board includes English headlines, short explanations and source URLs. The latest available edition may be from an earlier day.
+
+## Check original sources
+
+- [Browse Chinese boards](https://hotlens.ai/boards) for original headlines and capture times.
+- [Board catalogue by category](https://api.hotlens.ai/v1/categories) for board identifiers. Count each `hashid` once across categories.
+- [Weibo board JSON](https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=3) for an example. Replace the board identifier to query another board. Report `data.source_fetched_at` and flag `data.stale` or `data.degraded`. The capture time describes the ranking, not when an event occurred.
+
+Keep the platform, rank and original URL with each citation. Attribute an English explanation to the brief when available. Label any translation you add yourself.
+
+## Use an MCP client
+
+- [Local installation](https://hotlens.ai/#install) for Node.js clients.
+- [MCP tool reference](https://github.com/liuyewang/hotlens-mcp) for examples and optional model configuration. On-demand explanations require a model key and may incur charges.

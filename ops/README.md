@@ -38,6 +38,7 @@ ops/install.sh         # 写入（旧的备份成 .bak）
 | 变量 | 在哪 | 说明 |
 |---|---|---|
 | `CF_TOKEN` | `~/.hotlens/cf.env` | Cloudflare API token，`chmod 600`。定时任务优先读它 |
+| `CLOUDFLARE_ACCOUNT_ID` | 同上 | 定时简报发布与 `CF_TOKEN` 配对。项目 `.env` 不需要 Cloudflare 凭据 |
 | `TOPHUB_KEY` | 同上 | 上游 tophubdata 的 key |
 | `HOTLENS_HOME` | 可选 | 覆盖运行时目录，默认 `~/.hotlens` |
 | `HOTLENS_PROJECT` | 可选 | 覆盖项目根路径，默认 `~/Documents/ChatGPT/热榜2英文MCP` |
@@ -54,7 +55,7 @@ ops/install.sh         # 写入（旧的备份成 .bak）
 
 | 用途 | 文件 | 说明 |
 | --- | --- | --- |
-| Cloudflare 部署与 KV 读写 | `~/.hotlens/cf.env` | 变量名 `CF_TOKEN`，chmod 600 |
+| Cloudflare 部署与 KV 读写 | `~/.hotlens/cf.env` | `CF_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，chmod 600 |
 | 上游定时采集 | Worker secret 与 `~/.hotlens/cf.env` | `TOPHUB_KEY` |
 | npm 发布 | `~/.npmrc` | 账号 `dahua666`（GitHub 是 `liuyewang`，别混） |
 | 上面这些的位置索引 | `~/.hotlens/CREDENTIALS.md` | 只写"在哪"不写值，所以也没入 git |

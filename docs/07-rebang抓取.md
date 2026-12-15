@@ -161,13 +161,13 @@ DOM 结构以 `group/item-card` 为卡片分隔。**只依赖两个语义属性*
 
 ```
 # 试运行，只解析不上传
-CF_TOKEN=... node ~/.hotlens/rebang-fetch.mjs --dry
+node ~/.hotlens/rebang-fetch.mjs --dry
 
-# 正式
-CF_TOKEN=... node ~/.hotlens/rebang-fetch.mjs
+# 正式执行前确认写入范围，沿用运行脚本配置
+~/.hotlens/rebang-daily.sh
 ```
 
-`CF_TOKEN`：`/Users/guan/Documents/ChatGPT/热榜2英文MCP/.env` 里的 `CLOUDFLARE_API_TOKEN`。
+运行脚本从 `~/.hotlens/cf.env` 读取 `CF_TOKEN`，文件权限为 `0600`。项目 `.env` 无需保存 Cloudflare 凭据。
 
 耗时实测约 **6 秒**（两个页面）。
 

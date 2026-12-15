@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
 import { fetchBrief, normalizeBrief, BRIEF_URL } from "../site/brief.js";
 
 const generatedAt = "2026-12-03T01:10:30.000Z";
@@ -119,22 +118,13 @@ test("deployment CSP allows the brief API origin for browser fetches", () => {
   assert.match(csp, /connect-src 'self' https:\/\/api\.hotlens\.ai/);
 });
 
-test("brief tail links to all boards; brief.js stays byte-identical to e17d0e6", () => {
+test("the brief opens on the reading experience and keeps the board and API paths", () => {
   const site = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
-  const tailAnchor = site.match(/href="\/boards"[^>]*>Browse all boards<\/a>/);
-  assert.ok(tailAnchor, "tail anchor to all boards present");
-  // The tail anchor sits after the existing explanatory hint and before #brief-status;
-  // the curl box, hint, status, app and noscript blocks keep their place.
-  const hintIdx = site.indexOf("titles the brief did not cover stay in Chinese");
-  const boardsIdx = tailAnchor.index;
-  const statusIdx = site.indexOf('id="brief-status"');
-  assert.ok(hintIdx !== -1 && statusIdx !== -1);
-  assert.ok(hintIdx < boardsIdx && boardsIdx < statusIdx);
-
-  const git = spawnSync("git", ["diff", "--exit-code", "e17d0e6", "--", "site/brief.js"], {
-    encoding: "utf8",
-  });
-  assert.equal(git.status, 0, "site/brief.js has zero diff vs e17d0e6");
+  const section = site.match(/<section id="brief">([\s\S]*?)<\/section>/)[1];
+  const app = section.indexOf('id="brief-app"');
+  assert.ok(app > 0 && app < section.indexOf("curl https://api.hotlens.ai/brief"));
+  assert.match(section, /href="\/boards"[^>]*>Browse all boards<\/a>/);
+  assert.match(section, /<noscript>[\s\S]*href="https:\/\/api\.hotlens\.ai\/brief"/);
 });
 
 test("rejects explicit ok:false and an unparseable generated_at", () => {
@@ -187,6 +177,7 @@ class FakeElement {
     this.className = "";
     this.textContent = "";
   }
+  select() { this.selected = true; }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = [...nodes]; }
@@ -229,10 +220,10 @@ test("initLiveBrief renders the real brief: tabs, list, source link, AI caveat",
   const fetchImpl = async () => Response.json(flatBrief);
   await initLiveBrief(root, { fetchImpl, now: Date.parse(generatedAt) + 1000 });
 
-  assert.match(status.textContent, /Latest brief loaded/);
+  assert.match(status.textContent, /Latest brief · Dec 3, 2026.*09:10 Beijing time/);
   const meta = root.find((el) => el.className === "brief-meta");
   assert.ok(meta, "meta paragraph with generated time and AI caveat");
-  assert.match(meta.textContent, new RegExp(generatedAt.replace(/[.:]/g, "\\$&")));
+  assert.match(meta.title, new RegExp(generatedAt.replace(/[.:]/g, "\\$&")));
   assert.match(meta.textContent, /AI-generated|verify the source/i);
 
   const tabs = root.find((el) => el.className === "brief-platforms");
@@ -304,4 +295,85 @@ test("initLiveBrief renders an empty state with Retry, never fabricated rows", a
   assert.ok(retry, "Retry rendered from the empty state");
   assert.equal(root.find((el) => el.className === "brief-list"), null);
   delete globalThis.document;
+});
+
+const mixedBrief = {
+  generated_at: generatedAt,
+  boards: [
+    { platform: "weibo", platform_en: "Weibo", items: [item(1), item(2), item(3)] },
+    { platform: "douyin", platform_en: "Douyin", items: [item(1), item(4)] },
+    { platform: "zhihu", platform_en: "Zhihu", items: [
+      { ...item(5), gloss: " " }, { ...item(6), title_en: "Story 1" }, item(7),
+    ] },
+  ],
+};
+
+async function mountBrief(t, options = {}) {
+  const { initLiveBrief } = await import("../site/brief.js");
+  const status = new FakeElement("p");
+  installFakeDocument(status);
+  t.after(() => { delete globalThis.document; });
+  const root = new FakeElement("div");
+  await initLiveBrief(root, { fetchImpl: async () => Response.json(mixedBrief), now: Date.parse(generatedAt) + 1, ...options });
+  return { root, status };
+}
+
+test("a quick read takes one sourced story per board, with real ranks and board views", async t => {
+  let requests = 0;
+  const { root, status } = await mountBrief(t, {
+    fetchImpl: async () => { requests++; return Response.json(mixedBrief); },
+    now: Date.parse(generatedAt) + 37 * 60 * 60 * 1000,
+  });
+  assert.match(status.textContent, /This brief may be stale/);
+  assert.match(status.textContent, /Dec 3, 2026/);
+  const tabs = root.find(el => el.className === "brief-platforms").children;
+  assert.deepEqual(tabs.map(button => button.textContent), ["Quick read", "Weibo", "Douyin", "Zhihu"]);
+  const list = root.find(el => el.className === "brief-list");
+  const titles = () => list.children.map(row => row.find(el => el.tag === "a").textContent);
+  assert.deepEqual(titles(), ["Story 1", "Story 4", "Story 7"]);
+  assert.equal(list.children[1].find(el => el.className === "brief-source").textContent, "Douyin · #4 · example.com");
+  tabs[3].fire("click");
+  assert.deepEqual(titles(), ["Story 5", "Story 1", "Story 7"]);
+  assert.equal(tabs[3].attributes["aria-pressed"], "true");
+  assert.equal(tabs[0].attributes["aria-pressed"], "false");
+  tabs[0].fire("click");
+  assert.deepEqual(titles(), ["Story 1", "Story 4", "Story 7"]);
+  assert.equal(requests, 1);
+});
+
+test("copy includes the displayed headlines, original links, context and actual generation time", async t => {
+  const copies = [];
+  const { root } = await mountBrief(t, { clipboard: { writeText: async text => copies.push(text) } });
+  const copy = root.find(el => el.textContent === "Copy 3 stories with links");
+  assert.ok(copy);
+  copy.fire("click");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(copies[0], /HotLens.*2026-12-03T01:10:30.000Z/);
+  assert.match(copies[0], /AI-generated/);
+  assert.match(copies[0], /Story 4\nContext 4\nDouyin · #4 · example.com\nhttps:\/\/example.com\/4/);
+  assert.doesNotMatch(copies[0], /Story 2/);
+  assert.ok(root.find(el => el.attributes?.role === "status" && /Copied/.test(el.textContent)));
+  root.find(el => el.textContent === "Weibo").fire("click");
+  copy.fire("click");
+  assert.match(copies[1], /Story 2/);
+  assert.doesNotMatch(copies[1], /Douyin/);
+});
+
+test("denied clipboard access offers a selectable text copy, cleared on board change", async t => {
+  const { root } = await mountBrief(t, {
+    clipboard: { writeText: async () => { throw new Error("denied"); } },
+    now: Date.parse(generatedAt) + 48 * 60 * 60 * 1000,
+  });
+  const copy = root.find(el => el.textContent === "Copy 3 stories with links");
+  assert.ok(copy);
+  copy.fire("click");
+  await new Promise(resolve => setImmediate(resolve));
+  const manual = root.find(el => el.tag === "textarea");
+  assert.equal(manual.hidden, false);
+  assert.equal(manual.readOnly, true);
+  assert.equal(manual.selected, true);
+  assert.match(manual.value, /This brief may be stale/);
+  assert.match(manual.value, /https:\/\/example.com\/7/);
+  root.find(el => el.textContent === "Weibo").fire("click");
+  assert.equal(manual.hidden, true);
 });

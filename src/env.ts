@@ -16,15 +16,22 @@ export function loadDotEnv(fileName = ".env"): void {
     return;
   }
 
+  for (const [key, value] of envEntries(raw)) {
+    if (!(key in process.env)) process.env[key] = value;
+  }
+}
+
+/** Parse simple assignments only. Never evaluate shell commands. */
+export function* envEntries(raw: string): Generator<[string, string]> {
   for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
+    const trimmed = line.trim().replace(/^export\s+/, "");
     if (!trimmed || trimmed.startsWith("#")) continue;
 
     const eq = trimmed.indexOf("=");
     if (eq === -1) continue;
 
     const key = trimmed.slice(0, eq).trim();
-    if (!key || key in process.env) continue;
+    if (!key) continue;
 
     let value = trimmed.slice(eq + 1).trim();
     if (
@@ -33,6 +40,6 @@ export function loadDotEnv(fileName = ".env"): void {
     ) {
       value = value.slice(1, -1);
     }
-    process.env[key] = value;
+    yield [key, value];
   }
 }

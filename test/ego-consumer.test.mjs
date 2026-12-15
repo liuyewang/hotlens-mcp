@@ -260,6 +260,48 @@ for (const [label, receipt] of [
   });
 }
 
+test("a socket closed mid-poll gets one new GET and the first error remains visible", async () => {
+  const methods = [];
+  const { exitCode, logs } = await runConsumer({
+    env: BASE_ENV,
+    fetchImpl: async (_url, options) => {
+      methods.push(options.method);
+      if (methods.length === 1) {
+        throw new TypeError("fetch failed", { cause: { code: "UND_ERR_SOCKET", message: "private detail" } });
+      }
+      return Response.json({ tasks: [] });
+    },
+    execImpl: fakeExec,
+  });
+  assert.equal(exitCode, 0);
+  assert.deepEqual(methods, ["GET", "GET"]);
+  assert.match(logs.join("\n"), /UND_ERR_SOCKET/);
+  assert.match(logs.join("\n"), /no eligible/);
+  assert.doesNotMatch(logs.join("\n"), /private detail/);
+});
+
+test("poll logs only known transport codes; offline, TLS and HTTP errors are not retried", async () => {
+  for (const [code, expected] of [
+    ["UND_ERR_CONNECT_TIMEOUT", 2], ["ENETUNREACH", 1], ["EAI_AGAIN", 1],
+    ["CERT_HAS_EXPIRED", 1], ["PRIVATE_CODE", 1], ["503", 1],
+  ]) {
+    let attempts = 0;
+    const { exitCode, logs } = await runConsumer({
+      env: BASE_ENV,
+      fetchImpl: async () => {
+        attempts++;
+        if (code === "503") return { ok: false, status: 503 };
+        throw new TypeError("fetch failed", { cause: { code, message: "private detail" } });
+      },
+      execImpl: fakeExec,
+    });
+    assert.equal(attempts, expected, code);
+    assert.equal(exitCode, 1);
+    assert.doesNotMatch(logs.join("\n"), /private detail|PRIVATE_CODE|no eligible/);
+    if (code !== "PRIVATE_CODE") assert.ok(logs.at(-1).includes(code), code);
+  }
+});
+
 test("offline poll rejects: no ack, non-zero exit, no retry storm", async () => {
   let pollCount = 0;
   const { exitCode } = await runConsumer({

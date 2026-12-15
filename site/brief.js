@@ -111,12 +111,36 @@ export async function fetchBrief({ fetchImpl = globalThis.fetch, timeoutMs = 800
   }
 }
 
+// Preserve platform order and avoid claiming a cross-platform popularity rank.
+function readingViews(boards) {
+  const views = boards.map(board => ({
+    label: board.label,
+    items: board.items.map(item => ({ ...item, source: board.label })),
+  }));
+  if (views.length < 2) return views;
+
+  const quick = [];
+  for (const board of views) {
+    const pick = board.items.find(item => item.gloss.trim() &&
+      !quick.some(earlier => earlier.url === item.url || earlier.title === item.title));
+    if (pick) quick.push(pick);
+    if (quick.length === 3) break;
+  }
+  if (quick.length >= 2) views.unshift({ label: "Quick read", items: quick, quick: true });
+  return views;
+}
+
+function sourceLabel(item) {
+  const rank = Number.isInteger(item.rank) && item.rank > 0 ? `#${item.rank} · ` : "";
+  return `${item.source} · ${rank}${new URL(item.url).hostname}`;
+}
+
 /**
  * Mount the live brief component. `load` is bound to the Retry button so a
  * failed or empty state can be re-requested without a page reload.
  *
  * @param {HTMLElement} root
- * @param {{fetchImpl?: typeof fetch, timeoutMs?: number, now?: number}} [options]
+ * @param {{fetchImpl?: typeof fetch, timeoutMs?: number, now?: number, clipboard?: Clipboard}} [options]
  */
 export async function initLiveBrief(root, options = {}) {
   const status = document.querySelector("#brief-status");
@@ -127,12 +151,19 @@ export async function initLiveBrief(root, options = {}) {
     root.replaceChildren();
     try {
       const view = await fetchBrief(options);
-      status.textContent = view.stale ? "This brief may be stale" : "Latest brief loaded";
+      const generated = new Date(view.generatedAt);
+      const timestamp = generated.toLocaleString("en-US", {
+        timeZone: "Asia/Shanghai", month: "short", day: "numeric", year: "numeric",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      });
+      status.textContent = `${view.stale ? "This brief may be stale" : "Latest brief"} · ${timestamp} Beijing time`;
+      status.setAttribute("data-stale", String(view.stale));
       root.replaceChildren();
 
       const meta = document.createElement("p");
       meta.className = "brief-meta";
-      meta.textContent = `Generated ${new Date(view.generatedAt).toISOString()} · AI-generated English context; verify the source.`;
+      meta.textContent = "AI-generated English context. Open a headline to check the original source.";
+      meta.title = `Generated ${generated.toISOString()}`;
       root.append(meta);
 
       if (view.boards.length === 0) {
@@ -147,17 +178,52 @@ export async function initLiveBrief(root, options = {}) {
         return;
       }
 
+      const views = readingViews(view.boards);
       const tabs = document.createElement("div");
       tabs.className = "brief-platforms";
       const list = document.createElement("ol");
       list.className = "brief-list";
 
+      const copy = document.createElement("button");
+      copy.type = "button";
+      const feedback = document.createElement("span");
+      feedback.setAttribute("role", "status");
+      const manual = document.createElement("textarea");
+      manual.setAttribute("aria-label", "Stories and source links to copy");
+      manual.readOnly = true;
+      manual.rows = 8;
+      copy.addEventListener("click", async () => {
+        const current = views[activeBoard];
+        const text = [
+          `HotLens · Generated ${generated.toISOString()}`,
+          `AI-generated English context. Verify the sources.${view.stale ? " This brief may be stale." : ""}`,
+          ...current.items.map(item => [item.title, item.gloss.trim(), sourceLabel(item), item.url].filter(Boolean).join("\n")),
+        ].join("\n\n");
+        try {
+          await (options.clipboard ?? navigator.clipboard).writeText(text);
+          if (current !== views[activeBoard]) return;
+          feedback.textContent = "Copied with sources.";
+          manual.hidden = true;
+        } catch {
+          if (current !== views[activeBoard]) return;
+          feedback.textContent = "Clipboard unavailable. Copy the text below.";
+          manual.value = text;
+          manual.hidden = false;
+          manual.select();
+        }
+      });
+
       const renderBoard = () => {
         for (const [index, button] of [...tabs.children].entries()) {
           button.setAttribute("aria-pressed", String(index === activeBoard));
         }
+        const { items, quick } = views[activeBoard];
+        feedback.textContent = "";
+        manual.hidden = true;
+        copy.textContent = items.length === 1 ? "Copy story with link" : `Copy ${items.length} stories with links`;
+        list.setAttribute("data-quick", String(!!quick));
         list.replaceChildren();
-        for (const entry of view.boards[activeBoard].items) {
+        for (const entry of items) {
           const row = document.createElement("li");
           const link = document.createElement("a");
           link.href = entry.url;
@@ -167,12 +233,17 @@ export async function initLiveBrief(root, options = {}) {
           const gloss = document.createElement("p");
           gloss.className = "brief-gloss";
           gloss.textContent = entry.gloss;
-          row.append(link, gloss);
+          const source = document.createElement("p");
+          source.className = "brief-source";
+          source.textContent = sourceLabel(entry);
+          row.append(link);
+          if (entry.gloss.trim()) row.append(gloss);
+          row.append(source);
           list.append(row);
         }
       };
 
-      view.boards.forEach((board, index) => {
+      views.forEach((board, index) => {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = board.label;
@@ -188,7 +259,10 @@ export async function initLiveBrief(root, options = {}) {
       raw.className = "brief-raw";
       raw.href = BRIEF_URL;
       raw.textContent = "Read the complete brief JSON";
-      root.append(tabs, list, raw);
+      const actions = document.createElement("div");
+      actions.className = "brief-actions";
+      actions.append(copy, feedback, raw);
+      root.append(tabs, list, actions, manual);
       renderBoard();
     } catch (error) {
       status.textContent = `Could not load the live brief: ${error instanceof Error ? error.message : String(error)}`;

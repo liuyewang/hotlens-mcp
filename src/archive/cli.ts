@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { publishBrief } from "./publish.js";
 import { loadDotEnv } from "../env.js";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
 import { archiveStats, saveDay, todayLocal } from "./store.js";
@@ -28,7 +29,7 @@ const SERVICE_BOARDS: Record<string, string> = {
   bilibili: "74KvxwokxM",
 };
 
-/** Read boards from the service. No credits: the Worker only touches KV. */
+/** Read boards from the service. No paid upstream requests. */
 async function fetchFromService(limit: number): Promise<{ items: HotItem[]; failed: string[] }> {
   const items: HotItem[] = [];
   const failed: string[] = [];
@@ -52,15 +53,15 @@ async function fetchFromService(limit: number): Promise<{ items: HotItem[]; fail
 }
 
 async function main(): Promise<void> {
-  // A cron job's working directory is not necessarily the project, so the .env
-  // next to the installed package is what gets read.
+  // launchd sets the project cwd for local model settings. KV credentials
+  // are resolved only at publication time by publishBrief.
   loadDotEnv();
 
   /**
    * Two ways in.
    *
    * `--from-api` reads api.hotlens.ai, which serves the watchlist shard out of
-   * KV: no upstream call, no credits. That is now the default path for cron,
+   * storage: no upstream call, no credits. That is now the default path for cron,
    * because the old one re-fetched every enabled platform once a day (~¥17.6
    * at 1u a board) to rebuild data the snapshot already held.
    *
@@ -160,38 +161,6 @@ async function main(): Promise<void> {
 
   const stats = archiveStats();
   console.log(`[hotlens archive] archive now holds ${stats.days} day(s), ${stats.oldest} → ${stats.newest}`);
-}
-
-/**
- * Push the brief to the Worker's KV so api.hotlens.ai/brief can serve it.
- *
- * Optional on purpose: the archive is useful without it, and a machine that
- * has no Cloudflare token should still produce a brief rather than fail.
- */
-async function publishBrief(day: { date: string; generated_at: string; model: string; boards: unknown[] }): Promise<void> {
-  const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
-  const namespace = process.env.HOTLENS_BRIEF_KV_ID?.trim() || "21ecc4bba8ce4154af601fa04a694239";
-
-  if (!token || !account) {
-    console.log("[hotlens brief] not published: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set");
-    return;
-  }
-
-  const res = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${account}/storage/kv/namespaces/${namespace}/values/${encodeURIComponent(`brief:${day.date}`)}`,
-    {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "text/plain" },
-      body: JSON.stringify(day),
-    },
-  );
-
-  if (!res.ok) {
-    console.error(`[hotlens brief] publish failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
-    return;
-  }
-  console.log(`[hotlens brief] published brief:${day.date} to KV`);
 }
 
 main().catch((err) => {

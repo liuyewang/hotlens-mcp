@@ -4,7 +4,7 @@
 
 ## 1. 范围
 
-覆盖云端 Worker 定时调度、本机 launchd 消费者轮询/claim/ack 这条内部链路的凭证、轮换、健康检查与失败分类。既有公开阅读层级（`/brief`、`/boards`、manifest）与 Webhook 读取仲裁边界不在本文修订范围内。
+覆盖云端 Worker 定时调度、本机 launchd 消费者轮询、领取和回执，并列出定时简报的发布凭据。既有公开阅读层级（`/brief`、`/boards`、manifest）与 Webhook 读取仲裁边界不在本文修订范围内。
 
 ## 2. 凭证矩阵
 
@@ -14,14 +14,15 @@
 | `HOTLENS_POLL_SECRET` | Mac → Worker：`GET /internal/tasks`、`GET /internal/tasks/:job_id`、`POST /internal/claims` 认证 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
 | `HOTLENS_INGEST_SECRET` | Mac → Worker 结果写：`POST /internal/acks` 认证；与 POLL 角色独立、互不复用 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
 | `HOTLENS_INGEST_URL` | 消费者访问 Worker 的 base URL（非密钥） | 本机 `~/.hotlens/cf.env` | 否 |
-| `CF_TOKEN` | legacy 回退：本机脚本写 Cloudflare KV / R2 时使用 | 本机 `~/.hotlens/cf.env`（0600） | 否 |
+| `CF_TOKEN` | 每日简报发布到 KV、原采集脚本及授权部署 | 本机 `~/.hotlens/cf.env`（0600） | 否 |
+| `CLOUDFLARE_ACCOUNT_ID` | 与本机 `CF_TOKEN` 成对指定发布账号 | 本机 `~/.hotlens/cf.env`（0600），不在项目 `.env` 重复保留 | 否 |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare 部署与 API 调用 token；本机 `~/.zprofile` 注入，launchd 不读 `.zprofile`，脚本需显式 source | 本机环境，不进仓库 | 否 |
 | `HOTLENS_WEBHOOK_SECRET` / `HOTLENS_WEBHOOK_URL_SECRET` | 上游 Webhook 校验；属退役阶段待移除项，当前链路尚未停用 | Worker 侧 secret | 否 |
 
 ## 3. 凭证轮换
 
 1. 本机：更新 `~/.hotlens/cf.env` 中对应变量，保持文件 mode `600`；`set -a` source 后再启动消费者。
-2. 云端：在 Cloudflare Worker secret 侧同步更新同一变量名。
+2. 仅限两端共用的密钥，按上表在 Cloudflare Worker secret 侧同步更新。`CF_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 和部署用的 `CLOUDFLARE_API_TOKEN` 不写入 Worker。
 3. **只改一端会静默 401**：poll/claim/detail 不匹配 `HOTLENS_POLL_SECRET`，ack 不匹配 `HOTLENS_INGEST_SECRET`；失败不回显 secret，日志只记 hashid、条目数与失败类别。
 4. 轮换后按下节健康检查确认链路恢复；不要在仓库、日志、R2 记录或产物文件中粘贴真值。
 
@@ -39,6 +40,7 @@
 - 消费者本机：
   - 标准输出 `~/.hotlens/consumer-out.log`，标准错误 `~/.hotlens/consumer-err.log`。
   - 退出码：`0` 正常一轮（含空 eligible）；`2` 凭证缺失，不发起请求；`1` 轮询、领取或回执异常。
+  - 轮询 GET 在连接重置、套接字中断或超时时最多补试一次。认证拒绝、离线和 DNS 错误等待下个周期。领取与回执 POST 遇到中断先查询任务状态，不直接重复写入。
   - consumer-id 持久化在 `~/.hotlens/consumer-id`（0600）。
 
 ## 5. 常见失败分类对照
