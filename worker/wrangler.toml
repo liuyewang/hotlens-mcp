@@ -22,6 +22,20 @@ id = "21ecc4bba8ce4154af601fa04a694239"
 binding = "SNAPSHOTS"
 bucket_name = "hotlens-data"
 
+# Task 2/4: task coordination Durable Object. The DO class is re-exported from
+# src/index.ts; the legacy key-value storage backend matches the DO storage surface.
+[[durable_objects.bindings]]
+name = "TASK_DO"
+class_name = "HotlensTaskDO"
+
+[[migrations]]
+tag = "hotlens-v1"
+new_classes = [ "HotlensTaskDO" ]
+
+# Cloud cron: two UTC slots per day. The worker does not catch up missed slots.
+[triggers]
+crons = [ "0 0 * * *", "0 12 * * *" ]
+
 # Optional future real-time metrics. The supported public ledger is rebuilt
 # from immutable R2 deliveries by ops/webhook-stats.mjs, not from this binding.
 # [[analytics_engine_datasets]]

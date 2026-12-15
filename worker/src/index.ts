@@ -12,7 +12,12 @@
 
 import { BOARD_REGISTRY, REGISTRY_BY_ID } from "./registry";
 import { handleInternalAcks, handleInternalClaims, handleInternalTasksGet } from "./internal-api";
-import type { HotlensTaskDO } from "./tasks-do";
+import { dispatchScheduled, liveUpstreamFetch } from "./tasks-dispatcher";
+import { HotlensTaskDO } from "./tasks-do";
+import type { HotlensTaskDO as HotlensTaskDOType } from "./tasks-do";
+
+// Durable Object class must be reachable from the entry module for DO bindings.
+export { HotlensTaskDO };
 
 declare global {
   interface CacheStorage {
@@ -91,6 +96,10 @@ interface Env {
   WH_METRICS?: {
     writeDataPoint(p: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
   };
+  /** Upstream tophub API key; sent raw (no Bearer) on cloud cron fetches. */
+  TOPHUB_KEY?: string;
+  /** Task coordination Durable Object binding (Task 2/4). */
+  TASK_DO?: HotlensTaskDOType;
 }
 
 
@@ -1249,5 +1258,14 @@ export default {
         msg: storage ? "A snapshot storage dependency is unavailable. Retry shortly; no empty board has been substituted." : "The request could not be completed.",
       }, 503, { "cache-control": "no-store" });
     }
+  },
+  async scheduled(
+    _controller: unknown,
+    env: Env,
+    ctx: { waitUntil(p: Promise<unknown>): void },
+  ): Promise<void> {
+    ctx.waitUntil(
+      dispatchScheduled(env, Date.now(), (hashid) => liveUpstreamFetch(env.TOPHUB_KEY ?? "", hashid)),
+    );
   },
 };
