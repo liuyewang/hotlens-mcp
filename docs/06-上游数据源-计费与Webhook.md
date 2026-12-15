@@ -1,6 +1,6 @@
 # 上游数据源：计费、套餐与 Webhook
 
-> 定价信息时点：2026-12-02；架构、订阅与账本更新：2026-12-03
+> 定价信息时点：2026-12-02；订阅与账本记录：2026-12-03；架构更新：2026-12-15
 > 来源：`https://www.tophubdata.com/pricing`、`/documentation` 实测原文 + 本项目实测
 > 一句话：**¥1 = 100u，一个榜一次 1u，无数据不扣费。Webhook 也是 1u/次，按节点配置，属企业版能力。**
 
@@ -98,7 +98,11 @@
 ## 六、当前架构（R2 双源 + 每日聚合账本）
 
 ```
-本机 Mac launchd
+云端定时（UTC+8 08:00、20:00）
+  watch：每次最多 31 次付费请求，同一时段去重，不自动付费重试
+  rebang：每次三个任务，由 Mac 逐榜领取并回写
+
+本机 Mac launchd（双跑时保留）
   watchlist：31 个 tophub 榜，每天 1 次 ─► 认证 ingest ─► R2 watch current + 不可变快照
   rebang：3 个 rebang 来源，每天 4 次 ─────────────► 认证 ingest ─► R2 rebang current + 不可变快照
 

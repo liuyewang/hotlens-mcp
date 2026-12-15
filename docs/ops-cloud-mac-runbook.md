@@ -10,7 +10,7 @@
 
 | 变量名 | 用途 | 落点 | 是否入库 |
 |---|---|---|---|
-| `TOPHUB_KEY` | 云端 Worker 调 tophubdata 上游聚合接口的 key | Worker 侧 secret；本机 `~/.hotlens/cf.env` 仅历史/回退保留 | 否 |
+| `TOPHUB_KEY` | 云端 Worker 调 tophubdata 上游聚合接口的 key | Worker 侧 secret；双跑时旧 watchlist 仍用本机 `~/.hotlens/cf.env` | 否 |
 | `HOTLENS_POLL_SECRET` | Mac → Worker：`GET /internal/tasks`、`GET /internal/tasks/:job_id`、`POST /internal/claims` 认证 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
 | `HOTLENS_INGEST_SECRET` | Mac → Worker 结果写：`POST /internal/acks` 认证；与 POLL 角色独立、互不复用 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
 | `HOTLENS_INGEST_URL` | 消费者访问 Worker 的 base URL（非密钥） | 本机 `~/.hotlens/cf.env` | 否 |
@@ -27,18 +27,25 @@
 
 ## 4. 健康检查口径
 
+2026-12-15 起双跑。每天 08:00 和 20:00（UTC+8），云端按计划时间取得 `YYYY-MM-DD-0800` 或 `YYYY-MM-DD-2000` 时段。任务协调对象先登记时段，重复或更早时段不再执行。若登记后中断，不自动补扣费，需查当轮证据。Worker 上游请求仅来自定时入口。
+
+- 每时段创建三个 rebang 任务。Mac 每 300 秒查询一次，逐个领取，租约 5 分钟，单次浏览器超时 240 秒。失联后只领取最新时段的有效任务，有效期最多 12 小时，默认最多尝试 5 次。回执先校验归属和租约，R2 发布成功后才登记成功。旧采集和新采集并行时使用条件写，按真实采集时间逐榜合并。
+- 31 个 watch 榜独立采集，失败保留旧内容及采集时间，记为 failed，下一时段再采，不会交给没有目标网址的 Ego。外部错误码可能被归入 http，单凭分类不能断定余额或 IP 原因。
+- 核实时段时查 `v2/snapshots/watch/cloud-<时段>.json` 的 counts 和每榜时间，再查 `GET /internal/tasks/<时段>:rebang:<hashid>` 的 status、attempts 与 result_ref。只用既有凭据和只读命令。旧采集会更新 current，不能靠 current 或 HTTP 200 推断具体时段全部通过。
+- 双跑保留原有四个本机任务和 Webhook。安装消费者需核对 plist 中的绝对路径，复制 `ops/ego-consumer.plist` 到 `~/Library/LaunchAgents/ai.hotlens.ego-consumer.plist` 后通过 launchctl bootstrap 加载。`ops/install.sh` 只做文件同步，不负责加载。
+
 - 存活：`GET /health/ready`（另有人工 `GET /health`）。
-- 任务队列：`GET /internal/tasks?source=rebang&status=eligible`，返回可 claim 任务计数；单任务 `GET /internal/tasks/:job_id` 查状态。
+- 任务队列：`GET /internal/tasks?source=rebang&status=eligible`，返回可领取任务列表；单任务 `GET /internal/tasks/:job_id` 查状态。
 - 消费者本机：
   - 标准输出 `~/.hotlens/consumer-out.log`，标准错误 `~/.hotlens/consumer-err.log`。
-  - 退出码：`0` 正常一轮（含空 eligible）；`2` 凭证缺失，不发起请求；`1` poll/claim 网络或上游失败。
+  - 退出码：`0` 正常一轮（含空 eligible）；`2` 凭证缺失，不发起请求；`1` 轮询、领取或回执异常。
   - consumer-id 持久化在 `~/.hotlens/consumer-id`（0600）。
 
 ## 5. 常见失败分类对照
 
 | 分类 | 触发情形 | 处置口径 |
 |---|---|---|
-| `network` | 本机/云端出口网络不可达、连接被拒 | 不重试风暴；下一轮 launchd 周期再试；记录 `last_error` 类别 |
+| `network` | 本机/云端出口网络不可达、连接被拒 | Mac 轮询下个周期再试，云端 watch 失败等下个时段 |
 | `http` | 上游返回 5xx / 4xx 非条目错误 | 同上；按上游状态码归类 |
 | `timeout` | 单任务 Ego 240s 超时或上游请求超时 | 记 failed ack，其他任务继续 |
 | `schema` | 归一后条目缺失/非法、信封或归属校验不过 | 不落 good 榜；不补假数据 |

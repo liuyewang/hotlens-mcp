@@ -1,18 +1,19 @@
 # ops — 定时任务与本机运维脚本
 
-> 这一层跑在**本机**，不在 Cloudflare 上。所有会花钱的调用都在这里。
+> 这一层跑在**本机**，不在 Cloudflare 上。云端采集与本机任务并行，详见[运维手册](../docs/ops-cloud-mac-runbook.md)。
 
 ## 为什么单独一层
 
-Worker 里没有任何能花钱的代码路径（见 `../docs/08` 第四章）。抓取、上传、归档这些要花上游额度的动作，全部由本机 launchd 触发，凭据放在本机 `~/.hotlens/cf.env`（`chmod 600`），不上 Cloudflare。
+2026-12-15 起，Worker 每天两次主动采集 31 个榜并派发 3 个浏览器任务。Mac 保留旧任务并运行消费者。保管本机 `~/.hotlens/cf.env`（0600），云端凭据通过 Worker secret 单独配置。公开读取不触发上游付费请求。
 
 ## 文件
 
 | 文件 | 干什么 | 谁调用 |
 |---|---|---|
-| `snapshot-watchlist.mjs` | 读 `watchlist.json` → 抓 33 个订阅榜 → 写 `snapshot:watch:0` → 重建 `snapshot:index` | `watchlist-daily.sh` |
-| `watchlist.json` | **榜单清单本身**：hashid / 名称 / group / 来源。加榜减榜只改它 | 上面那个脚本 |
-| `rebang-fetch.mjs` | 跑 ego 抓三个自建榜（小红书、拼多多、微信公众号），写 `snapshot:rebang:0` | `rebang-daily.sh` |
+| `snapshot-watchlist.mjs` | 读 `watchlist.json` → 抓 31 个榜 → 认证写入 R2 watch | `watchlist-daily.sh` |
+| `watchlist.json` | **榜单清单本身**：hashid / 名称 / group / 来源。从 registry 同步 | 上面那个脚本 |
+| `rebang-fetch.mjs` | 跑 ego 抓三个自建榜（小红书、拼多多、微信公众号），认证写入 R2 rebang | `rebang-daily.sh` |
+| `ego-consumer.mjs` | 每 5 分钟轮询，使用 `ego/consumer-fetch.js` 逐个采集并回写 | `ai.hotlens.ego-consumer` |
 | `ego/fetch-rebang.js` | 浏览器侧的抓取器，被上一个脚本以子进程调用 | `rebang-fetch.mjs` |
 | `rebuild-index.mjs` | 从分片全量重建 `snapshot:index` | 手动，排障时 |
 | `link-rebang-index.mjs` | 把自建榜补挂回索引 | 手动，排障时 |
@@ -41,7 +42,7 @@ ops/install.sh         # 写入（旧的备份成 .bak）
 | `HOTLENS_HOME` | 可选 | 覆盖运行时目录，默认 `~/.hotlens` |
 | `HOTLENS_PROJECT` | 可选 | 覆盖项目根路径，默认 `~/Documents/ChatGPT/热榜2英文MCP` |
 
-**token 轮换要改两份**：`~/.hotlens/cf.env` 和项目 `.env`。漏改会让定时任务静默失败（写 401 而不是报错退出），轮换后必须 `tail ~/.hotlens/rebang/cron.log` 确认 `exit=0`。
+各凭据按[凭证矩阵](../docs/ops-cloud-mac-runbook.md)分角色轮换。轮换后分别验证读取和写入权限。
 
 ## 一条不能破的规矩
 
@@ -54,7 +55,7 @@ ops/install.sh         # 写入（旧的备份成 .bak）
 | 用途 | 文件 | 说明 |
 | --- | --- | --- |
 | Cloudflare 部署与 KV 读写 | `~/.hotlens/cf.env` | 变量名 `CF_TOKEN`，chmod 600 |
-| 上游 tophub 额度 | 项目根 `.env` | `tophub_data_key`，`.env` 已在 gitignore |
+| 上游定时采集 | Worker secret 与 `~/.hotlens/cf.env` | `TOPHUB_KEY` |
 | npm 发布 | `~/.npmrc` | 账号 `dahua666`（GitHub 是 `liuyewang`，别混） |
 | 上面这些的位置索引 | `~/.hotlens/CREDENTIALS.md` | 只写"在哪"不写值，所以也没入 git |
 

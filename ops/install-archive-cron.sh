@@ -50,6 +50,7 @@ cat > "$PLIST" <<PLIST_EOF
   <array>
     <string>$NODE_BIN</string>
     <string>$APP_DIR/dist/archive/cli.js</string>
+    <string>--from-api</string>
   </array>
   <key>WorkingDirectory</key><string>$APP_DIR</string>
   <key>StartCalendarInterval</key>

@@ -4,6 +4,7 @@ import {
   classifyUpstream,
   deriveRunSlot,
   dispatchScheduled,
+  liveUpstreamFetch,
   type DispatchEnv,
   type UpstreamResult,
 } from "../worker/src/tasks-dispatcher.ts";
@@ -16,10 +17,12 @@ function memoryR2() {
   return {
     fixtures,
     async get(key: string) {
-      return fixtures[key] ? { json: async () => structuredClone(fixtures[key]) } : null;
+      return fixtures[key] ? { etag: "test-etag", json: async () => structuredClone(fixtures[key]) } : null;
     },
-    async put(key: string, value: string) {
+    async put(key: string, value: string, options?: { onlyIf?: { etagDoesNotMatch?: string } }) {
+      if (options?.onlyIf?.etagDoesNotMatch === "*" && key in fixtures) return null;
       fixtures[key] = JSON.parse(value);
+      return {};
     },
     async delete(key: string) {
       delete fixtures[key];
@@ -28,15 +31,12 @@ function memoryR2() {
 }
 
 function memoryDO() {
-  const tasks = new Map<string, unknown>();
+  type NewTask = Parameters<NonNullable<DispatchEnv["TASK_DO"]>["createTask"]>[0];
+  const tasks = new Map<string, NewTask>();
   return {
-    async createTask(input: unknown) {
-      const t = input as { job_id: string };
-      if (!tasks.has(t.job_id)) tasks.set(t.job_id, structuredClone(input));
-      return tasks.get(t.job_id);
-    },
-    async getTask(job_id: string) {
-      return tasks.get(job_id) ?? null;
+    async createTask(input: NewTask) {
+      if (!tasks.has(input.job_id)) tasks.set(input.job_id, structuredClone(input));
+      return tasks.get(input.job_id);
     },
     tasks,
   };
@@ -81,7 +81,67 @@ test("insufficient-funds upstream error is not an empty success", () => {
   assert.notEqual(classifyUpstream(result), null);
 });
 
+test("live fetch respects upstream error flags even on HTTP 200; transport failures stay distinct", async (t) => {
+  const responses = [
+    { error: true, status: 100300, data: { items: [] } },
+    { error: true, status: 100202, data: { items: [OK_ITEM] } },
+  ];
+  t.mock.method(globalThis, "fetch", async () => {
+    const body = responses.shift();
+    if (!body) throw new TypeError("network down");
+    return Response.json(body);
+  });
+  for (const expected of ["http", "http", "network"]) {
+    assert.equal(classifyUpstream(await liveUpstreamFetch("test", "KqndgxeLl9")), expected);
+  }
+});
+
+test("cloud snapshots keep watchlist item shape and the time of collection", async (t) => {
+  const { env, r2 } = makeEnv();
+  const start = Date.now();
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    error: false,
+    data: { items: [{ ...OK_ITEM, rank: 0, description: "detail", raw: "private field" }] },
+  }));
+  await dispatchScheduled(env, 0, (hashid) => liveUpstreamFetch("test", hashid));
+  const snapshot = r2.fixtures["v2/sources/watch/current.json"] as { boards: Array<{
+    hashid: string; items: unknown[]; groups: string[]; group: string;
+    source_fetched_at: string; last_success_at: string; last_attempt_at: string;
+  }> };
+  const weibo = snapshot.boards.find((board) => board.hashid === "KqndgxeLl9")!;
+  assert.deepEqual(weibo.items, [{ ...OK_ITEM, extra: "", description: "detail" }]);
+  assert.deepEqual(weibo.groups, ["news"]);
+  assert.equal(weibo.group, "news");
+  assert.ok(Date.parse(weibo.source_fetched_at) >= start);
+  assert.equal(weibo.last_success_at, weibo.source_fetched_at);
+  assert.equal(weibo.last_attempt_at, "1970-01-01T00:00:00.000Z");
+});
+
 // --- dispatch -----------------------------------------------------------------
+
+test("each slot schedules exactly the three configured rebang targets independently of watch", async () => {
+  const { env, taskDO } = makeEnv();
+  const fetched: string[] = [];
+  const fetchOk = async (hashid: string) => {
+    fetched.push(hashid);
+    return { status: 200, items: [OK_ITEM] };
+  };
+  const morning = Date.parse("2026-12-09T00:00:00Z");
+  const evening = Date.parse("2026-12-09T12:00:00Z");
+  await dispatchScheduled(env, morning, fetchOk);
+  await dispatchScheduled({ ...env, TOPHUB_KEY: undefined }, evening, fetchOk);
+  await dispatchScheduled({ ...env, TOPHUB_KEY: undefined }, evening, fetchOk);
+
+  const targets = ["L4MdA5ldxD", "ARe1QZ2e7n", "WxPub00001"];
+  assert.equal(fetched.length, 31);
+  assert.ok(targets.every((id) => !fetched.includes(id)));
+  const jobs = [...taskDO.tasks.values()].filter((job) => job.source === "rebang");
+  assert.deepEqual(new Set(jobs), new Set(["2026-12-09-0800", "2026-12-09-2000"].flatMap((slot) =>
+    targets.map((hashid) => ({
+      job_id: `${slot}:rebang:${hashid}`, source: "rebang", hashid, run_slot: slot, failure_class: null,
+    })),
+  )));
+});
 
 test("dispatch writes ok boards and creates DO fallback tasks for failures", async () => {
   const { env, taskDO } = makeEnv();
@@ -102,15 +162,11 @@ test("dispatch writes ok boards and creates DO fallback tasks for failures", asy
   assert.equal(fallbackByHash["mproPpoq6O"], "network");
 
   // Fallback tasks land in the DO with the right source and failure class.
-  const fallbacks = [...taskDO.tasks.values()] as Array<{
-    source: string;
-    hashid: string;
-    failure_class: string;
-  }>;
+  const fallbacks = [...taskDO.tasks.values()].filter((job) => job.source === "watch");
   assert.equal(fallbacks.length, 2);
   for (const f of fallbacks) {
     assert.equal(f.source, "watch");
-    assert.ok(["http", "network"].includes(f.failure_class));
+    assert.ok(f.failure_class === "http" || f.failure_class === "network");
   }
   // Out-of-registry boards are never reached upstream.
   assert.ok(!seen.includes("L4MdA5ldxD"));
@@ -186,7 +242,57 @@ test("missing TOPHUB_KEY fails explicitly and falls back without calling upstrea
   assert.equal(report.succeeded, 0);
   assert.equal(report.fallback.length, report.attempted);
   for (const fallback of report.fallback) assert.equal(fallback.failure_class, "network");
-  assert.equal(taskDO.tasks.size, report.attempted);
+  assert.equal(taskDO.tasks.size, report.attempted + 3);
+});
+
+test("missing task or storage bindings prevent paid fetches", async () => {
+  for (const override of [{ TASK_DO: undefined }, { SNAPSHOTS: undefined }]) {
+    const { env } = makeEnv(override);
+    let calls = 0;
+    await assert.rejects(dispatchScheduled(env, 0, async () => {
+      calls++;
+      return { status: 200, items: [OK_ITEM] };
+    }), /binding/);
+    assert.equal(calls, 0);
+  }
+});
+
+test("an unreadable current snapshot cannot be replaced by a successful fragment", async () => {
+  const { env, r2 } = makeEnv();
+  r2.get = async () => ({ etag: "broken", json: async () => { throw new Error("broken snapshot"); } });
+  await assert.rejects(dispatchScheduled(env, 0, async (id) =>
+    id === "KqndgxeLl9" ? { status: 200, items: [OK_ITEM] } : { status: 500 },
+  ), /broken snapshot/);
+  assert.deepEqual(r2.fixtures, {});
+});
+
+test("a failed watch run marks last-good stale without advancing its collection time", async () => {
+  const { env, r2 } = makeEnv();
+  const current = "v2/sources/watch/current.json";
+  const previous = {
+    hashid: "KqndgxeLl9", items: [OK_ITEM], source_fetched_at: "2026-12-08T12:00:00.000Z",
+  };
+  r2.fixtures[current] = { boards: [previous] };
+  const attempted = "2026-12-09T00:00:00.000Z";
+  await dispatchScheduled(env, Date.parse(attempted), async () => ({ status: 500 }));
+  const snapshot = r2.fixtures[current] as { boards: unknown[] };
+  assert.deepEqual(snapshot.boards, [{
+    ...previous, last_attempt_at: attempted, stale: true, degraded: true, last_error: "http",
+  }]);
+});
+
+test("delayed watch successes and failures cannot replace or downgrade newer boards", async () => {
+  const { env, r2 } = makeEnv();
+  const current = "v2/sources/watch/current.json";
+  const newer = ["KqndgxeLl9", "Jb0vmloB1G"].map((hashid) => ({
+    hashid, items: [OK_ITEM], source_fetched_at: "2025-12-09T12:00:00.000Z",
+  }));
+  r2.fixtures[current] = { boards: newer };
+  await dispatchScheduled(env, Date.parse("2025-12-09T00:00:00Z"), async (hashid) =>
+    hashid === "KqndgxeLl9" ? { status: 200, items: [{ ...OK_ITEM, title: "older" }] } : { status: 500 },
+  );
+  const snapshot = r2.fixtures[current] as { boards: unknown[] };
+  assert.deepEqual(snapshot.boards, newer);
 });
 
 test("scheduled wraps the dispatch promise in ctx.waitUntil", async () => {
@@ -221,24 +327,34 @@ test("fallback task job_id follows slot:source:hashid and run_slot matches", asy
     Date.parse("2026-12-09T00:00:00.000Z"),
     async () => ({ status: 500 }),
   );
-  const records = [...taskDO.tasks.values()] as Array<{
-    job_id: string;
-    source: string;
-    hashid: string;
-    run_slot: string;
-  }>;
+  const records = [...taskDO.tasks.values()];
   assert.ok(records.length > 0);
   for (const record of records) {
-    assert.equal(record.job_id, `${record.run_slot}:watch:${record.hashid}`);
+    assert.equal(record.job_id, `${record.run_slot}:${record.source}:${record.hashid}`);
     assert.equal(record.run_slot, "2026-12-09-0800");
   }
 });
 
-test("snapshot run_id is stable for the same slot across two dispatches", async () => {
+test("repeated dispatch cannot overwrite an immutable snapshot for the same slot", async () => {
   const { env, r2 } = makeEnv();
   const okFetch = async () => ({ status: 200, data: { items: [OK_ITEM] } });
   await dispatchScheduled(env, Date.parse("2026-12-09T00:00:00.000Z"), okFetch);
   await dispatchScheduled(env, Date.parse("2026-12-09T00:05:00.000Z"), okFetch);
   const snapshots = Object.keys(r2.fixtures).filter((k) => k.startsWith("v2/snapshots/"));
   assert.equal(snapshots.length, 1);
+  assert.equal((r2.fixtures[snapshots[0]] as { attempted_at: string }).attempted_at, "2026-12-09T00:00:00.000Z");
+});
+
+test("failure ledger outage cannot discard already collected paid results", async () => {
+  const { env, taskDO, r2 } = makeEnv();
+  const create = taskDO.createTask;
+  taskDO.createTask = async input => {
+    if (input.source === "watch") throw new Error("failure ledger unavailable");
+    return create(input);
+  };
+  await assert.rejects(dispatchScheduled(env, 0, async hashid =>
+    hashid === "KqndgxeLl9" ? { status: 500 } : { status: 200, items: [OK_ITEM] }
+  ), /failure ledger unavailable/);
+  const current = r2.fixtures["v2/sources/watch/current.json"] as { boards: unknown[] };
+  assert.equal(current?.boards.length, 30);
 });

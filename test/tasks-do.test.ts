@@ -336,3 +336,28 @@ test("bare prose secret value is redacted in both stored and returned records", 
   // Plain prose must not be over-redacted.
   assert.match(stored, /key point stays readable/);
 });
+
+test("a Mac waking after one 12-hour collection cycle cannot claim obsolete work", async () => {
+  const tasks = makeDO();
+  const job_id = "old:rebang:A";
+  const task = await tasks.createTask({ ...baseCreate, job_id, source: "rebang", failure_class: null });
+  const now = Date.parse(task.created_at) + 12 * 60 * 60 * 1000;
+  assert.deepEqual(await tasks.listEligible("rebang", 10, now), []);
+  assert.deepEqual(await tasks.claim({ job_ids: [job_id], source: "rebang", consumer_id: "mac", lease_ms: 300000, now }), []);
+  assert.equal((await tasks.getTask(job_id))?.status, "expired");
+});
+
+test("lease expiry cannot exceed retry cap or keep waking an idle coordinator", async () => {
+  const state = memoryState();
+  let alarms = 0;
+  state.storage.setAlarm = () => { alarms++; };
+  const tasks = new HotlensTaskDO(state, { TASK_MAX_ATTEMPTS: 1 });
+  const job_id = "one:rebang:A";
+  await tasks.createTask({ ...baseCreate, job_id, source: "rebang", failure_class: null });
+  const claim = { consumer_id: "mac", source: "rebang", job_ids: [job_id], lease_ms: 5000, now: Date.now() };
+  assert.equal((await tasks.claim(claim)).length, 1);
+  assert.equal((await tasks.claim({ ...claim, now: claim.now + 5001 })).length, 0);
+  await tasks.alarm(claim.now + 6000);
+  assert.equal((await tasks.getTask(job_id))?.status, "failed");
+  assert.equal(alarms, 1);
+});

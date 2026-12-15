@@ -10,12 +10,10 @@ you bring your own key and pay per call. Two things changed.
 
 **It stopped being free for us to be generous.** Serving all 3,993 upstream
 boards twice a day cost about ¥1,055/month for data nobody read. The catalogue
-is now the 34 boards we actually watch, and the cost is around ¥42/month.
+covers 34 boards. See the [operating guide](../docs/08-项目总览与运维手册.md) for cost assumptions.
 
-**It stopped forwarding.** The Worker holds no upstream key, and no caller's
-request ever reaches upstream. Everything served here is read from KV or the
-Cache API, written by jobs running on the owner's machine. There is no code path
-here that can spend money.
+**Public requests read stored data.** Only scheduled collection uses the upstream
+secret. Browser-only boards are assigned to the authenticated Mac consumer.
 
 What survived is the shape: `/nodes` and `/nodes/:hashid` still answer with
 upstream's field names, so code written against
@@ -79,17 +77,11 @@ not a promise. On 2026-12-03 it returned four.
 
 ## How data gets here
 
-```
-upstream webhook ──► Cache API ─┐
-                                ├──► Worker reads: webhook wins, snapshot is the floor
-local cron ──► KV (snapshot) ───┘
-rebang scrape ──► KV (same shard)
-```
-
-`source` in every response says which one answered. Cache API is per-colo, so
-two readers asking at the same moment may see different ages. That is acceptable
-for something that is not a tick-by-tick feed, and `generated_at` makes it
-visible rather than hidden.
+As of 2026-12-15 the Worker schedules collection at 00:00 and 12:00 UTC.
+The 31 API boards use cloud snapshots. A Durable Object coordinates the three
+browser boards. Local snapshot jobs and the webhook receiver remain in place
+during verification. R2 holds history and current data. Reads choose the newest
+valid source per board. See the [runbook](../docs/ops-cloud-mac-runbook.md).
 
 ## Develop
 
@@ -111,7 +103,7 @@ write may not be visible immediately — wait, do not retry.
 
 ## What this layer deliberately does not do
 
-- **Spend money.** No upstream key, no forwarding, no per-request billing.
+- **Forward public requests to metered services.** Paid reads are scheduled separately.
 - **Rank by heat.** Boards come back in the platform's original order. Re-sorting
   would be inventing a judgement the platform did not make.
 - **Translate on request.** Only the morning brief is translated, and it is

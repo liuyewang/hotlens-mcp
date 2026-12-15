@@ -11,13 +11,10 @@
  */
 
 import { BOARD_REGISTRY, REGISTRY_BY_ID } from "./registry";
-import { handleInternalAcks, handleInternalClaims, handleInternalTasksGet } from "./internal-api";
-import { dispatchScheduled, liveUpstreamFetch } from "./tasks-dispatcher";
-import { HotlensTaskDO } from "./tasks-do";
-import type { HotlensTaskDO as HotlensTaskDOType } from "./tasks-do";
-
-// Durable Object class must be reachable from the entry module for DO bindings.
-export { HotlensTaskDO };
+import { reserveSlot, routeTaskRequest, schedulerTasks, type TaskNamespace } from "./task-binding";
+import { deriveRunSlot, dispatchScheduled, liveUpstreamFetch } from "./tasks-dispatcher";
+import { mergePublishedShard, updateCurrent, type MergeBoard, type MergeCurrentPayload, type SnapshotBucket } from "./source-current-merge";
+export { HotlensTaskDO } from "./task-binding";
 
 declare global {
   interface CacheStorage {
@@ -61,13 +58,7 @@ const CATEGORY_LABELS: Record<string, { en: string; zh: string }> = {
   newspaper: { en: "Newspapers", zh: "报纸" },
 };
 
-interface R2ObjectLike {
-  json(): Promise<unknown>;
-}
-
-interface R2BucketLike {
-  get(key: string): Promise<R2ObjectLike | null>;
-  put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+interface R2BucketLike extends SnapshotBucket {
   delete(key: string): Promise<unknown>;
   list(options: { prefix: string; cursor?: string; limit?: number }): Promise<{
     objects: Array<{ key: string; uploaded: Date | string }>;
@@ -99,7 +90,8 @@ interface Env {
   /** Upstream tophub API key; sent raw (no Bearer) on cloud cron fetches. */
   TOPHUB_KEY?: string;
   /** Task coordination Durable Object binding (Task 2/4). */
-  TASK_DO?: HotlensTaskDOType;
+  TASK_DO?: TaskNamespace;
+  HOTLENS_POLL_SECRET?: string;
 }
 
 
@@ -256,7 +248,7 @@ const CATEGORY_ALIASES: Record<string, string> = {
   rebang: "rebang",
 };
 
-interface SnapshotBoard {
+interface SnapshotBoard extends MergeBoard {
   hashid: string;
   name: string;
   display: string;
@@ -293,7 +285,7 @@ interface WebhookBoard {
   content_hash?: string;
 }
 
-interface ShardPayload {
+interface ShardPayload extends MergeCurrentPayload {
   schema_version?: string;
   category: string;
   shard: number;
@@ -892,8 +884,21 @@ async function handleSnapshotIngest(request: Request, env: Env, source: string):
   }
   try {
     const serialized = JSON.stringify(payload);
-    await env.SNAPSHOTS.put(`v2/snapshots/${source}/${payload.run_id}.json`, serialized, { httpMetadata: { contentType: "application/json" } });
-    await env.SNAPSHOTS.put(`v2/sources/${source}/current.json`, serialized, { httpMetadata: { contentType: "application/json" } });
+    const key = `v2/snapshots/${source}/${payload.run_id}.json`;
+    const created = await env.SNAPSHOTS.put(key, serialized, {
+      httpMetadata: { contentType: "application/json" },
+      onlyIf: { etagDoesNotMatch: "*" },
+    });
+    if (created === null) {
+      const stored = await env.SNAPSHOTS.get(key);
+      if (!stored) throw new Error("Snapshot not readable");
+      if (JSON.stringify(await stored.json()) !== serialized) {
+        return json({ error: true, status: 409, stored: false, msg: "Snapshot run_id already used." }, 409);
+      }
+    }
+    await updateCurrent(env.SNAPSHOTS, `v2/sources/${source}/current.json`, (current) =>
+      mergePublishedShard(current, payload)
+    );
   } catch (error) {
     return json({ error: true, status: 503, stored: false, msg: error instanceof Error ? error.message : String(error) }, 503);
   }
@@ -997,16 +1002,7 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
     // Internal consumer API: poll, claim, ack. Routed after admin ingest and
     // before the public webhook intake; existing branch order is unchanged.
     if (url.pathname.startsWith("/internal/")) {
-      const taskDO = (env as unknown as { TASK_DO?: HotlensTaskDO }).TASK_DO;
-      if (!taskDO) {
-        return json({ error: true, status: 503, msg: "Task DO binding unavailable." }, 503);
-      }
-      if (url.pathname === "/internal/tasks" || /^\/internal\/tasks\//.test(url.pathname)) {
-        return handleInternalTasksGet(request, env, taskDO);
-      }
-      if (url.pathname === "/internal/claims") return handleInternalClaims(request, env, taskDO);
-      if (url.pathname === "/internal/acks") return handleInternalAcks(request, env, taskDO);
-      return json({ error: true, status: 404, msg: "Unknown internal route." }, 404);
+      return routeTaskRequest(request, env);
     }
 
     // Must precede the GET-only guard: tophub POSTs here, and every retry of a
@@ -1260,12 +1256,20 @@ export default {
     }
   },
   async scheduled(
-    _controller: unknown,
+    controller: { scheduledTime?: number },
     env: Env,
     ctx: { waitUntil(p: Promise<unknown>): void },
   ): Promise<void> {
-    ctx.waitUntil(
-      dispatchScheduled(env, Date.now(), (hashid) => liveUpstreamFetch(env.TOPHUB_KEY ?? "", hashid)),
-    );
+    ctx.waitUntil((async () => {
+      if (!env.TASK_DO || !env.SNAPSHOTS) throw new Error("Missing collection bindings");
+      const now = controller.scheduledTime ?? Date.now();
+      const slot = deriveRunSlot(now);
+      if (!await reserveSlot(env.TASK_DO, slot)) return;
+      const report = await dispatchScheduled(
+        { ...env, TASK_DO: schedulerTasks(env.TASK_DO) }, now,
+        (hashid) => liveUpstreamFetch(env.TOPHUB_KEY ?? "", hashid),
+      );
+      console.info("HotLens collection", JSON.stringify({ slot, ...report }));
+    })());
   },
 };

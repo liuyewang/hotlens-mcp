@@ -3,17 +3,16 @@
 // 与 ops/ego/fetch-rebang.js 同一套选择器与等待口径：优先完整表头表格列，
 // 回退 article 卡片；不在此重复实现第二份解析规则。
 //
-// 输出：$HOTLENS_HOME/consumer/consumer-latest.json
+// HOME 与 TARGETS 由调用方直接写入脚本，不依赖 shell 环境变量。
+// 输出：${HOME}/consumer/consumer-latest.json
 //   { attempted_at, fetched_at, boards: [{ hashid, name, display, domain, group, items, error? }] }
 //
 // 生命周期：主体 try/catch，finally 一定 await task.finish({ keep: [] })；
-// 成功、解析失败、子进程超时都必须收尾，不留残留 task space。
+// 成功与脚本内错误均走 finally，外部强制终止后的空间回收须另行实测。
 
-const HOME = process.env.HOTLENS_HOME ?? `${(await import("node:os")).homedir()}/.hotlens`;
 const OUT = `${HOME}/consumer/consumer-latest.json`;
 
-const { readFileSync, writeFileSync, mkdirSync } = await import("node:fs");
-const TARGETS = JSON.parse(readFileSync(`${HOME}/ego/rebang-targets.json`, "utf8"));
+const { writeFileSync, mkdirSync } = await import("node:fs");
 const { extractXhsItems, mapXhsItem } = await import(`file://${HOME}/lib/xhs-item.mjs`);
 const canonical = (value) => {
   try {
@@ -41,12 +40,11 @@ function priceExtra(text) {
 }
 
 const task = await taskSpace("hotlens consumer " + Date.now());
-const page = task.page("p1");
 const boards = [];
 
 try {
+  const page = task.page("p1");
   for (const target of TARGETS) {
-    if (process.env.HOTLENS_TARGET && target.hashid !== process.env.HOTLENS_TARGET) continue;
     try {
       await page.goto(target.url, { timeout: 45000 });
       await page.waitForSelector(target.waitFor, { timeout: 40000 });

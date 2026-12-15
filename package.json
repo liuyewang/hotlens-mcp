@@ -83,6 +83,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261129.0-beta",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "wrangler": "4.170.0"

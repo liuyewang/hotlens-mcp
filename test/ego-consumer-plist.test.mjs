@@ -78,3 +78,8 @@ test("install.sh copies consumer closure and leaves existing four tasks intact",
   assert.match(install, /launchctl bootout/);
   assert.doesNotMatch(install, /^\s*launchctl (bootstrap|load)\b/m);
 });
+
+test("reinstalling the daily brief keeps the existing read-only API source", () => {
+  const archive = read("install-archive-cron.sh");
+  assert.match(archive, /dist\/archive\/cli\.js<\/string>\s*<string>--from-api<\/string>/);
+});

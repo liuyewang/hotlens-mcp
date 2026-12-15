@@ -21,7 +21,8 @@ function r2(fixtures: Record<string, unknown>, writes: Array<{ key: string; valu
   return {
     async get(key: string) {
       if (!(key in fixtures)) return null;
-      return { json: async () => structuredClone(fixtures[key]) };
+      const snapshot = structuredClone(fixtures[key]);
+      return { etag: JSON.stringify(snapshot), json: async () => snapshot };
     },
     async list({ prefix }: { prefix: string; cursor?: string; limit?: number }) {
       const objects = Object.entries(fixtures)
@@ -32,10 +33,16 @@ function r2(fixtures: Record<string, unknown>, writes: Array<{ key: string; valu
         }));
       return { objects, truncated: false };
     },
-    async put(key: string, value: string) {
+    async put(key: string, value: string, options?: {
+      onlyIf?: { etagMatches?: string; etagDoesNotMatch?: string };
+    }) {
+      const condition = options?.onlyIf;
+      if (condition?.etagMatches && condition.etagMatches !== JSON.stringify(fixtures[key])) return null;
+      if (condition?.etagDoesNotMatch === "*" && key in fixtures) return null;
       const parsed = JSON.parse(value);
       fixtures[key] = parsed;
       writes.push({ key, value: parsed });
+      return { etag: value };
     },
   };
 }
@@ -318,6 +325,52 @@ test("authenticated ingest writes the immutable snapshot before current", async 
     "v2/snapshots/watch/run-1.json",
     "v2/sources/watch/current.json",
   ]);
+});
+
+function postWatch(payload: unknown) {
+  return new Request("https://api.hotlens.ai/admin/snapshot/watch", {
+    method: "POST",
+    headers: { authorization: "Bearer ingest-secret", "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+const watchPayload = {
+  schema_version: "2.0", category: "watch", shard: 0, run_id: "local-1",
+  attempted_at: board.last_attempt_at, generated_at: "2026-12-03T01:00:05.000Z",
+  counts: { attempted: 1, succeeded: 1, served: 1, degraded: 0 },
+  boards: [board],
+};
+
+test("legacy ingest merges a racing cloud update and keeps its newer board and time", async () => {
+  const worker = await loadWorker();
+  const fixtures: Record<string, unknown> = {};
+  const bucket = r2(fixtures);
+  const env = { SNAPSHOTS: bucket, HOTLENS_INGEST_SECRET: "ingest-secret" };
+  const current = "v2/sources/watch/current.json";
+  const newer = {
+    ...board, source_fetched_at: "2026-12-03T02:00:00.000Z",
+    items: [{ title: "cloud", url: "https://example.com/cloud" }],
+  };
+  const put = bucket.put;
+  let raced = false;
+  bucket.put = async (key, value, options) => {
+    if (!raced && key === current) {
+      raced = true;
+      await put(key, JSON.stringify({ boards: [newer], generated_at: newer.source_fetched_at }));
+    }
+    return put(key, value, options);
+  };
+  const second = { ...board, hashid: "Jb0vmloB1G" };
+  const payload = { ...watchPayload, boards: [board, second], counts: { attempted: 2, succeeded: 2, served: 2, degraded: 0 } };
+  const res = await worker.fetch(postWatch(payload), env, { waitUntil() {} });
+  assert.equal(res.status, 200);
+  const merged = fixtures[current] as typeof payload;
+  assert.equal(merged.boards.length, 2);
+  assert.deepEqual(merged.boards.find((b) => b.hashid === board.hashid), newer);
+  assert.equal(merged.generated_at, newer.source_fetched_at);
+  assert.deepEqual(merged.counts, payload.counts);
+  assert.deepEqual(fixtures["v2/snapshots/watch/local-1.json"], payload);
 });
 
 test("daily webhook stats are rebuilt from immutable R2 deliveries", async () => {
@@ -722,4 +775,48 @@ test("operator purge uses its own secret and deletes durable webhook current", a
   );
   assert.equal(response.status, 200);
   assert.deepEqual(deleted, ["v2/webhook/boards/KqndgxeLl9/current.json"]);
+});
+
+test("legacy failure preserves the last good items and records a newer failed attempt", async () => {
+  const worker = await loadWorker();
+  const current = "v2/sources/watch/current.json";
+  const fixtures: Record<string, unknown> = { [current]: watchPayload };
+  const env = { SNAPSHOTS: r2(fixtures), HOTLENS_INGEST_SECRET: "ingest-secret" };
+  const attempted = "2026-12-03T02:00:00.000Z";
+  const payload = {
+    ...watchPayload,
+    run_id: "local-2",
+    attempted_at: attempted,
+    generated_at: attempted,
+    counts: { attempted: 4, succeeded: 3, served: 3, degraded: 1 },
+    boards: [
+      { ...board, items: [], source_fetched_at: null, last_attempt_at: attempted, degraded: true, last_error: "offline" },
+      ...["Jb0vmloB1G", "mproPpoq6O", "Q1Vd5Ko85R"].map(hashid => ({ ...board, hashid })),
+    ],
+  };
+  const res = await worker.fetch(postWatch(payload), env, { waitUntil() {} });
+  assert.equal(res.status, 200);
+  const merged = fixtures[current] as typeof payload;
+  const saved = merged.boards.find((b) => b.hashid === board.hashid)!;
+  assert.deepEqual(saved.items, board.items);
+  assert.equal(saved.source_fetched_at, board.source_fetched_at);
+  assert.equal(saved.degraded, true);
+  assert.equal(saved.last_attempt_at, attempted);
+  assert.deepEqual(merged.counts, { attempted: 4, succeeded: 3, served: 4, degraded: 1 });
+});
+
+test("legacy ingest retries an interrupted publication but cannot reuse run_id with other data", async () => {
+  const worker = await loadWorker();
+  const history = "v2/snapshots/watch/local-1.json";
+  const current = "v2/sources/watch/current.json";
+  const fixtures: Record<string, unknown> = { [history]: watchPayload };
+  const env = { SNAPSHOTS: r2(fixtures), HOTLENS_INGEST_SECRET: "ingest-secret" };
+  const retry = await worker.fetch(postWatch(watchPayload), env, { waitUntil() {} });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(fixtures[current], watchPayload);
+  const other = { ...watchPayload, boards: [{ ...board, hashid: "Jb0vmloB1G" }] };
+  const collision = await worker.fetch(postWatch(other), env, { waitUntil() {} });
+  assert.equal(collision.status, 409);
+  assert.deepEqual(fixtures[history], watchPayload);
+  assert.deepEqual(fixtures[current], watchPayload);
 });

@@ -5,15 +5,14 @@
  * - 认证按角色拆分：tasks 列表/详情、claims 校验 `HOTLENS_POLL_SECRET`；acks 校验
  *   `HOTLENS_INGEST_SECRET`；常量时间比较，交叉 secret 一律 401，未配置返回 503；
  * - 校验复用规格 §6.1 口径（信封 / 归属 / 条目 / 尺寸 / 时间）；
- * - 成功 ack 的 R2 写入顺序：先写不可变快照（未被 current 引用），再由 DO 原子
- *   校验 fencing 并落 succeeded，最后写 current；current 写失败保留旧 last-good，
- *   不返回成功。DO 与 R2 之间不存在分布式事务，本顺序不假设二者原子提交。
+ * - DO 串行处理回执，先检查当前租约与身份，再发布 R2，最后登记成功。
+ *   存储失败保留可重试状态，重复提交可恢复中断的发布。
  * - 本模块不读取、不回显任何 secret；日志只记 hashid、条目数、失败类别。
  */
 
 import { REGISTRY_BY_ID } from "./registry";
 import { isBoardConfiguredEligible } from "./coverage-eligibility";
-import { mergeCurrentBoards } from "./source-current-merge";
+import { mergePublishedShard, updateCurrent, type SnapshotBucket } from "./source-current-merge";
 import { FencingError, type HotlensTaskDO } from "./tasks-do";
 
 export class ValidationError extends Error {
@@ -47,15 +46,12 @@ export interface AckPayload {
 }
 
 type InternalEnv = {
-  SNAPSHOTS?: {
-    get(key: string): Promise<{ json(): Promise<unknown> } | null>;
-    put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-  };
+  SNAPSHOTS?: SnapshotBucket;
   HOTLENS_POLL_SECRET?: string;
   HOTLENS_INGEST_SECRET?: string;
 };
 
-const MAX_BODY_BYTES = 5 * 1024 * 1024;
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const SOURCE_REGISTRY_SOURCE: Record<string, string> = { watch: "tophub", rebang: "rebang" };
 
 function json(body: unknown, status: number): Response {
@@ -108,6 +104,10 @@ export function validateAckPayload(json: unknown): AckPayload {
     throw new ValidationError("run_id must match /^[A-Za-z0-9._-]+$/");
   }
   if (!Array.isArray(body.boards)) throw new ValidationError("boards must be an array");
+  if (body.status !== "failed" && body.status !== "succeeded") throw new ValidationError("invalid ack status");
+  if (body.status === "succeeded" && body.boards.length !== 1) {
+    throw new ValidationError("a successful ack requires one board");
+  }
 
   const source = body.source;
   if (source !== "watch" && source !== "rebang") throw new ValidationError("source must be watch or rebang");
@@ -122,7 +122,8 @@ export function validateAckPayload(json: unknown): AckPayload {
     if (!isBoardConfiguredEligible(source, board.hashid)) {
       throw new ValidationError(`hashid ${board.hashid} is not in the configured executable set for ${source}`);
     }
-    if (!Array.isArray(board.items) || board.items.length > 200) {
+    if (!Array.isArray(board.items) || board.items.length > 200 ||
+        (body.status === "succeeded" && board.items.length === 0)) {
       throw new ValidationError(`board ${board.hashid} has an invalid items array`);
     }
     for (const item of board.items) {
@@ -140,10 +141,9 @@ export function validateAckPayload(json: unknown): AckPayload {
     requireBoardTime(board, "last_success_at");
   }
 
-  const optionalTime = body.source_fetched_at ?? body.attempted_at;
-  if (!validIsoTime(optionalTime)) {
-    if (optionalTime !== undefined && optionalTime !== null) {
-      throw new ValidationError("source time must be a valid ISO string");
+  for (const field of ["source_fetched_at", "attempted_at"]) {
+    if (body[field] != null && !validIsoTime(body[field])) {
+      throw new ValidationError(`${field} must be a valid non-future ISO string`);
     }
   }
 
@@ -151,7 +151,7 @@ export function validateAckPayload(json: unknown): AckPayload {
     consumer_id: String(body.consumer_id ?? ""),
     fencing_token: String(body.fencing_token ?? ""),
     job_id: String(body.job_id ?? ""),
-    status: body.status === "failed" ? "failed" : "succeeded",
+    status: body.status,
     schema_version: "2.0",
     source,
     category: String(body.category),
@@ -256,6 +256,23 @@ export async function handleInternalAcks(
 
   const existing = await taskDO.getTask(payload.job_id);
   if (!existing) return json({ error: true, status: 404, msg: "Task not found." }, 404);
+  if (existing.source !== payload.source || payload.boards.some((board) => board.hashid !== existing.hashid)) {
+    return json({ error: true, status: 422, msg: "Ack does not match claimed board." }, 422);
+  }
+
+  if (existing.status === "succeeded" && payload.status === "succeeded" &&
+      payload.fencing_token === `${payload.consumer_id}:${existing.fencing_version}`) {
+    return json({ stored: true, job_id: existing.job_id, result_ref: existing.result_ref }, 200);
+  }
+
+  if (
+    existing.status !== "claimed" ||
+    existing.owner_id !== payload.consumer_id ||
+    payload.fencing_token !== `${existing.owner_id}:${existing.fencing_version}` ||
+    !existing.lease_deadline || Date.parse(existing.lease_deadline) <= Date.now()
+  ) {
+    return json({ error: true, status: 409, msg: "Claim expired or fencing token mismatch." }, 409);
+  }
 
   // 失败 ack：不落任何 R2（快照与 current 都不写），只在 DO 记 last_error；
   // 本轮失败榜沿用 last-good，不得用空榜覆盖 good 榜（§9.1）。
@@ -283,43 +300,74 @@ export async function handleInternalAcks(
     return json({ error: true, status: 503, msg: "Snapshot storage is not configured." }, 503);
   }
 
-  // 1. 先写不可变快照键（尚未被 current 引用）。
-  const snapshotKey = `v2/snapshots/${payload.source}/${payload.run_id}.json`;
+  // 同一租约重试沿用原始采集时间。重新领取后使用独立键，即使上次发布中断也不覆盖历史。
+  const runId = existing.fencing_version === 1
+    ? payload.run_id
+    : `${payload.run_id}.attempt-${existing.fencing_version}`;
+  const snapshotKey = `v2/snapshots/${payload.source}/${runId}.json`;
   const processingNow = new Date().toISOString();
-  const fallbackTime = payload.source_fetched_at ?? payload.attempted_at ?? processingNow;
-  const snapshotPayload = {
+  const board = payload.boards[0];
+  const registered = REGISTRY_BY_ID[board.hashid];
+  // 缺少采集时间的旧客户端最多采用本次领取时间，不能因网络延迟而赢过新数据。
+  const fetched = board.source_fetched_at ?? payload.source_fetched_at ?? payload.attempted_at ?? existing.updated_at;
+  const contentHash = await sha256Hex(JSON.stringify(board.items));
+  let snapshotPayload = {
     schema_version: "2.0",
     category: payload.category,
-    run_id: payload.run_id,
-    boards: await Promise.all(
-      payload.boards.map(async (board) => {
-        const registered = REGISTRY_BY_ID[board.hashid];
-        const sourceFetchedAt = board.source_fetched_at ?? fallbackTime;
-        return {
-          hashid: board.hashid,
-          name: registered.name,
-          display: registered.display,
-          domain: registered.domain,
-          items: board.items,
-          content_hash: await sha256Hex(JSON.stringify(board.items)),
-          source_fetched_at: sourceFetchedAt,
-          last_success_at: board.last_success_at ?? board.source_fetched_at ?? fallbackTime,
-          last_attempt_at: processingNow,
-        };
-      }),
-    ),
+    run_id: runId,
+    boards: [{
+      hashid: board.hashid,
+      name: registered.name,
+      display: registered.display,
+      domain: registered.domain,
+      items: board.items,
+      content_hash: contentHash,
+      source_fetched_at: fetched,
+      last_success_at: board.last_success_at ?? fetched,
+      last_attempt_at: payload.attempted_at ?? fetched,
+    }],
     received_at: processingNow,
   };
   try {
-    await env.SNAPSHOTS.put(snapshotKey, JSON.stringify(snapshotPayload), {
+    const created = await env.SNAPSHOTS.put(snapshotKey, JSON.stringify(snapshotPayload), {
       httpMetadata: { contentType: "application/json" },
+      onlyIf: { etagDoesNotMatch: "*" },
     });
+    if (created === null) {
+      const object = await env.SNAPSHOTS.get(snapshotKey);
+      if (!object) throw new Error("Snapshot not readable");
+      const stored = await object.json() as typeof snapshotPayload;
+      const previous = stored.boards[0];
+      if (stored.boards.length !== 1 || previous.hashid !== board.hashid ||
+          previous.content_hash !== contentHash || previous.source_fetched_at !== fetched) {
+        return json({ error: true, status: 409, msg: "Snapshot run_id already used." }, 409);
+      }
+      snapshotPayload = stored;
+    }
   } catch (error) {
     console.info("HotLens internal ack snapshot write failed", JSON.stringify({ job_id: payload.job_id }));
     return json({ error: true, status: 503, msg: "Snapshot write failed." }, 503);
   }
 
-  // 2. DO 原子校验 fencing 并落 succeeded；不通过绝不写 current。
+  const currentKey = `v2/sources/${payload.source}/current.json`;
+  try {
+    await updateCurrent(env.SNAPSHOTS, currentKey, (current) =>
+      mergePublishedShard(current, {
+        schema_version: "2.0",
+        category: payload.category,
+        shard: 0,
+        run_id: runId,
+        attempted_at: snapshotPayload.boards[0].last_attempt_at,
+        counts: { attempted: 1, succeeded: 1 },
+        boards: snapshotPayload.boards,
+      })
+    );
+  } catch {
+    console.info("HotLens internal ack current update failed", JSON.stringify({ job_id: payload.job_id }));
+    return json({ error: true, status: 503, msg: "Current snapshot update failed." }, 503);
+  }
+
+  // R2 发布成功后才能将任务改为终态。
   try {
     await taskDO.ack({
       consumer_id: payload.consumer_id,
@@ -327,7 +375,7 @@ export async function handleInternalAcks(
       job_id: payload.job_id,
       status: payload.status,
       result_ref: snapshotKey,
-      content_hash: snapshotPayload.boards[0]?.content_hash ?? null,
+      content_hash: contentHash,
       last_error: payload.last_error,
     });
   } catch (error) {
@@ -335,30 +383,6 @@ export async function handleInternalAcks(
       return json({ error: true, status: 409, msg: "Fencing token mismatch." }, 409);
     }
     throw error;
-  }
-
-  // 3. 最后写 current：读既有 current 合并，只替换本轮成功榜；
-  //    失败保留旧 last-good，不返回成功。
-  const currentKey = `v2/sources/${payload.source}/current.json`;
-  let existingCurrent: unknown = null;
-  try {
-    const object = await env.SNAPSHOTS.get(currentKey);
-    existingCurrent = object ? await object.json() : null;
-  } catch (error) {
-    console.info("HotLens internal ack current read failed", JSON.stringify({ job_id: payload.job_id }));
-    return json({ error: true, status: 503, msg: "Current snapshot read failed." }, 503);
-  }
-  const merged = mergeCurrentBoards(
-    existingCurrent as Parameters<typeof mergeCurrentBoards>[0],
-    snapshotPayload.boards,
-  );
-  try {
-    await env.SNAPSHOTS.put(currentKey, JSON.stringify(merged), {
-      httpMetadata: { contentType: "application/json" },
-    });
-  } catch (error) {
-    console.info("HotLens internal ack current write failed", JSON.stringify({ job_id: payload.job_id }));
-    return json({ error: true, status: 503, msg: "Current snapshot write failed." }, 503);
   }
 
   return json({ stored: true, job_id: payload.job_id, result_ref: snapshotKey }, 200);

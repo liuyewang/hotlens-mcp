@@ -23,6 +23,7 @@ const FETCH_SCRIPT_URL = new URL("./ego/consumer-fetch.js", import.meta.url);
 const EGO_BIN_DEFAULT = `${homedir()}/.local/bin/ego-browser`;
 const LEASE_MS = 300_000;
 const EGO_TIMEOUT_MS = 240_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 
 /** 读取或创建持久化 consumer-id（`~/.hotlens/consumer-id`）。 */
 export function loadOrCreateConsumerId(home) {
@@ -43,6 +44,7 @@ export function loadOrCreateConsumerId(home) {
 async function requestJson(fetchImpl, base, secret, path, body) {
   const response = await fetchImpl(`${base}${path}`, {
     method: body ? "POST" : "GET",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: {
       authorization: `Bearer ${secret}`,
       "content-type": "application/json",
@@ -57,13 +59,19 @@ async function requestJson(fetchImpl, base, secret, path, body) {
 /** 轮询 eligible 任务；返回任务记录数组。 */
 export async function fetchEligible(base, secret, source, fetchImpl = fetch) {
   const body = await requestJson(fetchImpl, base, secret, `/internal/tasks?source=${encodeURIComponent(source)}&status=eligible`);
-  return Array.isArray(body.tasks) ? body.tasks : [];
+  if (!Array.isArray(body?.tasks) || body.tasks.some(task => !task?.job_id || !task.hashid)) {
+    throw new Error("invalid task list");
+  }
+  return body.tasks;
 }
 
 /** 批量 claim；返回被认领的任务结果数组。 */
 export async function claimTasks(base, secret, claimBody, fetchImpl = fetch) {
   const body = await requestJson(fetchImpl, base, secret, "/internal/claims", claimBody);
-  return Array.isArray(body.claims) ? body.claims : [];
+  if (!Array.isArray(body?.claims) || body.claims.some(claim => !claim?.job_id || !claim.fencing_token)) {
+    throw new Error("invalid claims list");
+  }
+  return body.claims;
 }
 
 /** 提交 ack；返回解析后的 JSON 响应。 */
@@ -71,19 +79,25 @@ export async function ackResult(base, secret, ackBody, fetchImpl = fetch) {
   return requestJson(fetchImpl, base, secret, "/internal/acks", ackBody);
 }
 
-/**
- * 跑单目标 Ego 抓取，返回归一前的原始榜记录。
- * 子进程超时按失败 ack 处理；产物文件缺失同样记失败。
- */
-export function runEgoFetch(target, egoBin, home, execImpl = execFileSync) {
+// Ego 脚本运行在独立进程中，不继承调用方 shell。只将本地配置中的目标和
+// 输出目录作为 JSON 字面量写入脚本，避免每次领取一个任务却实际抓取全部榜。
+function runEgo(targets, egoBin, home, execImpl) {
+  mkdirSync(`${home}/consumer`, { recursive: true });
   rmSync(`${home}/consumer/consumer-latest.json`, { force: true });
-  const script = readFileSync(FETCH_SCRIPT_URL, "utf8");
+  const input = `const HOME = ${JSON.stringify(home)};\nconst TARGETS = ${JSON.stringify(targets)};\n`
+    + readFileSync(FETCH_SCRIPT_URL, "utf8");
+  const { HOME, PATH, TMPDIR, USER, LANG } = process.env;
   execImpl(egoBin, ["nodejs"], {
-    input: script,
+    input,
     timeout: EGO_TIMEOUT_MS,
     stdio: ["pipe", "pipe", "inherit"],
-    env: { ...process.env, HOTLENS_TARGET: target.hashid, HOTLENS_HOME: home },
+    env: { HOME, PATH, TMPDIR, USER, LANG, HOTLENS_TARGET: targets.length === 1 ? targets[0].hashid : undefined, HOTLENS_HOME: home },
   });
+}
+
+/** 跑单目标 Ego 抓取，返回归一前的原始榜记录。 */
+export function runEgoFetch(target, egoBin, home, execImpl = execFileSync) {
+  runEgo([target], egoBin, home, execImpl);
   const out = JSON.parse(readFileSync(`${home}/consumer/consumer-latest.json`, "utf8"));
   const board = (out.boards ?? []).find((entry) => entry.hashid === target.hashid);
   return board ?? { hashid: target.hashid, items: [], error: "ego produced no board for target" };
@@ -106,10 +120,12 @@ function validateBoard(board) {
   }
 }
 
-function sanitizeError(error) {
-  const message = error instanceof Error ? error.message : String(error);
-  // 不回传上游密钥；错误消息只保留类别描述。
-  return message.replace(/Bearer\s+\S+/g, "Bearer <redacted>").slice(0, 500);
+function sanitizeError(error, env = {}) {
+  let message = error instanceof Error ? error.message : String(error);
+  for (const secret of [env.HOTLENS_POLL_SECRET, env.HOTLENS_INGEST_SECRET]) {
+    if (secret) message = message.replaceAll(secret, "<redacted>");
+  }
+  return message.replace(/Bearer\s+\S+/gi, "Bearer <redacted>").replace(/[\r\n]+/g, " ").slice(0, 500);
 }
 
 function readTargets() {
@@ -125,7 +141,7 @@ async function runOnce({ env, fetchImpl, execImpl, home, logs, onAck }) {
   try {
     eligible = await fetchEligible(base, pollSecret, "rebang", fetchImpl);
   } catch (error) {
-    logs.push(`[consumer] poll failed: ${sanitizeError(error)}`);
+    logs.push(`[consumer] poll failed: ${sanitizeError(error, env)}`);
     return { exitCode: 1 };
   }
   if (eligible.length === 0) {
@@ -134,25 +150,26 @@ async function runOnce({ env, fetchImpl, execImpl, home, logs, onAck }) {
   }
 
   const consumerId = loadOrCreateConsumerId(home);
-  let claims;
-  try {
-    claims = await claimTasks(base, pollSecret, {
-      consumer_id: consumerId,
-      source: "rebang",
-      job_ids: eligible.map((task) => task.job_id),
-      lease_ms: LEASE_MS,
-    }, fetchImpl);
-  } catch (error) {
-    logs.push(`[consumer] claim failed: ${sanitizeError(error)}`);
-    return { exitCode: 1 };
-  }
-
-  const eligibleById = new Map(eligible.map((task) => [task.job_id, task]));
   const targetsByHashid = new Map(readTargets().map((target) => [target.hashid, target]));
+  let exitCode = 0;
 
-  for (const claim of claims) {
-    const task = eligibleById.get(claim.job_id);
-    const target = task ? targetsByHashid.get(task.hashid) : undefined;
+  // Ego 串行执行，等上一榜回执结束后再租下一榜，避免排队耗尽 5 分钟租约。
+  for (const task of eligible) {
+    let claims;
+    try {
+      claims = await claimTasks(base, pollSecret, {
+        consumer_id: consumerId,
+        source: "rebang",
+        job_ids: [task.job_id],
+        lease_ms: LEASE_MS,
+      }, fetchImpl);
+    } catch (error) {
+      logs.push(`[consumer] claim failed: ${sanitizeError(error, env)}`);
+      return { exitCode: 1 };
+    }
+    const claim = claims.find(entry => entry.job_id === task.job_id);
+    if (!claim) continue;
+    const target = targetsByHashid.get(task.hashid);
     const ackBody = {
       consumer_id: consumerId,
       fencing_token: claim.fencing_token,
@@ -175,36 +192,35 @@ async function runOnce({ env, fetchImpl, execImpl, home, logs, onAck }) {
         source_fetched_at: typeof raw.source_fetched_at === "string" ? raw.source_fetched_at : completedAt,
         last_success_at: typeof raw.last_success_at === "string" ? raw.last_success_at : completedAt,
       }];
-      await ackResult(base, ingestSecret, ackBody, fetchImpl);
-      onAck?.(ackBody);
-      logs.push(`[consumer] ${target.hashid}: ${raw.items.length} items acked`);
     } catch (error) {
       ackBody.status = "failed";
-      ackBody.last_error = sanitizeError(error);
-      try {
-        await ackResult(base, ingestSecret, ackBody, fetchImpl);
-      } catch (ackError) {
-        logs.push(`[consumer] ack failed for ${claim.job_id}: ${sanitizeError(ackError)}`);
-      }
-      onAck?.(ackBody);
-      logs.push(`[consumer] ${target?.hashid ?? claim.job_id}: failed ${ackBody.last_error}`);
+      ackBody.last_error = sanitizeError(error, env);
     }
+
+    // 网络失败时服务端可能已成功落盘，不能再发相反的失败回执。
+    // 未完成任务由服务端在租约到期后重新开放领取。
+    try {
+      const receipt = await ackResult(base, ingestSecret, ackBody, fetchImpl);
+      if (receipt.job_id !== claim.job_id || receipt.stored !== (ackBody.status === "succeeded")) {
+        throw new Error("unexpected task receipt");
+      }
+    } catch (error) {
+      exitCode = 1;
+      logs.push(`[consumer] ack failed for ${claim.job_id}: ${sanitizeError(error, env)}`);
+      continue;
+    }
+    onAck?.(ackBody);
+    const summary = ackBody.status === "succeeded"
+      ? `${ackBody.boards[0].items.length} items acked`
+      : `failed ${ackBody.last_error}`;
+    logs.push(`[consumer] ${task.hashid}: ${summary}`);
   }
-  return { exitCode: 0 };
+  return { exitCode };
 }
 
 async function runDry({ env, execImpl, home, logs }) {
   const targets = readTargets();
-  mkdirSync(`${home}/consumer`, { recursive: true });
-  rmSync(`${home}/consumer/consumer-latest.json`, { force: true });
-
-  const script = readFileSync(FETCH_SCRIPT_URL, "utf8");
-  execImpl(env.EGO_BIN ?? EGO_BIN_DEFAULT, ["nodejs"], {
-    input: script,
-    timeout: EGO_TIMEOUT_MS,
-    stdio: ["pipe", "pipe", "inherit"],
-    env: { ...process.env, HOTLENS_HOME: home },
-  });
+  runEgo(targets, env.EGO_BIN ?? EGO_BIN_DEFAULT, home, execImpl);
 
   let fetched;
   try {
@@ -212,30 +228,42 @@ async function runDry({ env, execImpl, home, logs }) {
   } catch {
     fetched = { boards: [] };
   }
+  const boards = Array.isArray(fetched?.boards) ? fetched.boards : [];
+  const candidates = targets.map(({ hashid }) => {
+    const board = boards.find(entry => entry?.hashid === hashid);
+    try {
+      if (!board) throw new Error("missing board");
+      validateBoard(board);
+      return board;
+    } catch (error) {
+      return { hashid, items: [], error: sanitizeError(error) };
+    }
+  });
   const shard = buildSourceShard({
     category: "rebang",
     shard: 0,
     runId: `dry-${Date.now()}`,
     attemptedAt: new Date().toISOString(),
     publishedAt: new Date().toISOString(),
-    candidates: fetched.boards ?? [],
+    candidates,
     previous: null,
   });
   writeFileSync(`${home}/consumer/consumer-latest.json`, JSON.stringify(shard, null, 2));
   logs.push(`[consumer:dry] ${shard.counts.succeeded}/${shard.counts.attempted} boards normalized`);
-  return { exitCode: 0 };
+  return { exitCode: targets.length > 0 && shard.counts.succeeded === targets.length ? 0 : 1 };
 }
 
 /**
  * 消费者主入口（可测试注入）。
  * @param argv 命令行参数；env 环境变量；fetchImpl/execImpl 测试替身；home 主目录。
  */
-export async function runConsumer({ argv = [], env = process.env, fetchImpl = fetch, execImpl = execFileSync, home, onAck } = {}) {  const logs = [];
+export async function runConsumer({ argv = [], env = process.env, fetchImpl = fetch, execImpl = execFileSync, home, onAck } = {}) {
+  const logs = [];
   const homeDir = home ?? `${homedir()}/.hotlens`;
   const dry = argv.includes("--dry");
   const unknown = argv.filter((arg) => arg !== "--once" && arg !== "--dry");
   if (unknown.length > 0) {
-    logs.push(`[consumer] unknown argument: ${unknown[0]}`);
+    logs.push("[consumer] unknown argument, expected --once or --dry");
     return { exitCode: 2, logs };
   }
 
@@ -252,19 +280,15 @@ export async function runConsumer({ argv = [], env = process.env, fetchImpl = fe
     return { exitCode: 2, logs };
   }
 
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = fetchImpl;
-  try {
-    const result = await runOnce({ env, fetchImpl, execImpl, home: homeDir, logs, onAck });
-    return { ...result, logs };
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const result = await runOnce({ env, fetchImpl, execImpl, home: homeDir, logs, onAck });
+  return { ...result, logs };
 }
 
 // CLI 入口：仅在直接执行本文件时跑一次。
 const invokedDirectly = process.argv[1] && process.argv[1].endsWith("ego-consumer.mjs");
 if (invokedDirectly) {
   const result = await runConsumer({ argv: process.argv.slice(2), env: process.env });
-  process.exit(result.exitCode);
+  const output = result.exitCode === 0 ? process.stdout : process.stderr;
+  for (const line of result.logs) output.write(line + "\n");
+  process.exitCode = result.exitCode;
 }

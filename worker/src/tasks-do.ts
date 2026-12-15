@@ -91,7 +91,10 @@ const MAX_LEASE_MS = 12 * 60 * 60 * 1_000; // 12h 上限
 const BASE_DELAY_MS = 30_000; // 30s * 2^(attempts-1)
 const MAX_DELAY_MS = 24 * 60 * 60 * 1_000; // 24h cap
 const DEFAULT_MAX_ATTEMPTS = 5;
-const ALARM_GUARD_MS = 60_000;
+// A browser can only capture the current ranking. Do not replay missed
+// snapshots after the next twice-daily collection window.
+const TASK_TTL_MS = 12 * 60 * 60 * 1000;
+const overdue = (r: TaskRecord, now: number) => now >= Date.parse(r.created_at) + TASK_TTL_MS;
 
 const taskKey = (job_id: string) => `task:${job_id}`;
 const toIso = (ms: number) => new Date(ms).toISOString();
@@ -144,7 +147,7 @@ export class HotlensTaskDO {
     hashid: string;
     failure_class: FailureClass;
     run_slot: string;
-  }): Promise<TaskRecord> {
+  }, { terminal = false } = {}): Promise<TaskRecord> {
     const key = taskKey(input.job_id);
     const existing = await this.storage.get<TaskRecord>(key);
     if (existing) return existing;
@@ -155,7 +158,7 @@ export class HotlensTaskDO {
       source: input.source,
       hashid: input.hashid,
       failure_class: input.failure_class,
-      status: "pending",
+      status: terminal ? "failed" : "pending",
       owner_id: null,
       fencing_version: 0,
       lease_deadline: null,
@@ -167,7 +170,7 @@ export class HotlensTaskDO {
       last_error: null,
       created_at: toIso(now),
       updated_at: toIso(now),
-      finished_at: null,
+      finished_at: terminal ? toIso(now) : null,
     };
     await this.storage.put(key, record);
     return record;
@@ -182,13 +185,20 @@ export class HotlensTaskDO {
     for (const job_id of input.job_ids) {
       const record = await this.storage.get<TaskRecord>(taskKey(job_id));
       if (!record || record.source !== input.source) continue;
-      if (record.status === "succeeded" || record.status === "failed") continue;
+      if (record.status !== "pending" && record.status !== "claimed") continue;
 
       const leaseLive =
         record.status === "claimed" &&
         record.lease_deadline !== null &&
         Date.parse(record.lease_deadline) > input.now;
       if (leaseLive) continue;
+      if (overdue(record, input.now) || record.attempts >= record.max_attempts) {
+        record.status = overdue(record, input.now) ? "expired" : "failed";
+        record.owner_id = record.lease_deadline = null;
+        record.finished_at = record.updated_at = toIso(input.now);
+        await this.storage.put(taskKey(job_id), record);
+        continue;
+      }
 
       const backoffPending =
         record.next_attempt_at !== null && Date.parse(record.next_attempt_at) > input.now;
@@ -212,7 +222,7 @@ export class HotlensTaskDO {
         next_attempt_at: record.next_attempt_at,
       });
     }
-    await this.scheduleAlarm();
+    if (results.length) await this.scheduleAlarm();
     return results;
   }
 
@@ -262,7 +272,6 @@ export class HotlensTaskDO {
     }
     record.updated_at = toIso(now);
     await this.storage.put(taskKey(input.job_id), record);
-    await this.scheduleAlarm();
     return record;
   }
 
@@ -271,11 +280,17 @@ export class HotlensTaskDO {
     return record ?? null;
   }
 
+  private async currentTasks(): Promise<Map<string, TaskRecord>> {
+    // Avoid scanning all historical results on every Mac poll.
+    const slot = await this.storage.get<string>("latest-slot");
+    return this.storage.list<TaskRecord>({ prefix: slot ? `task:${slot}:` : "task:" });
+  }
+
   /** 可被 claim 的任务：排除终态、活跃租约与退避未到点的记录。 */
   async listEligible(source: string, limit: number, now: number): Promise<TaskRecord[]> {
-    const all = await this.storage.list<TaskRecord>({ prefix: "task:" });
+    const all = await this.currentTasks();
     const eligible = [...all.values()].filter((record) => {
-      if (record.source !== source) return false;
+      if (record.source !== source || overdue(record, now) || record.attempts >= record.max_attempts) return false;
       if (record.status === "succeeded" || record.status === "failed" || record.status === "expired") {
         return false;
       }
@@ -297,7 +312,7 @@ export class HotlensTaskDO {
 
   /** Alarm 回收过期租约：未超 max 回 pending 并按退避设 next_attempt_at；超 max 置 failed。 */
   async alarm(now: number = Date.now()): Promise<void> {
-    const all = await this.storage.list<TaskRecord>({ prefix: "task:" });
+    const all = await this.currentTasks();
     for (const record of all.values()) {
       if (record.status !== "claimed") continue;
       if (record.lease_deadline === null || Date.parse(record.lease_deadline) > now) continue;
@@ -321,8 +336,14 @@ export class HotlensTaskDO {
   }
 
   private async scheduleAlarm(): Promise<void> {
-    if (typeof this.storage.setAlarm === "function") {
-      await this.storage.setAlarm(Date.now() + ALARM_GUARD_MS);
+    if (!this.storage.setAlarm) return;
+    const tasks = await this.currentTasks();
+    let next = Infinity;
+    for (const task of tasks.values()) {
+      if (task.status === "claimed" && task.lease_deadline) {
+        next = Math.min(next, Date.parse(task.lease_deadline));
+      }
     }
+    if (Number.isFinite(next)) await this.storage.setAlarm(next);
   }
 }

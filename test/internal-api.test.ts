@@ -8,7 +8,7 @@ import {
   isAuthorized,
   validateAckPayload,
 } from "../worker/src/internal-api.ts";
-import { HotlensTaskDO, FencingError } from "../worker/src/tasks-do.ts";
+import { HotlensTaskDO } from "../worker/src/tasks-do.ts";
 import { isBoardConfiguredEligible } from "../worker/src/coverage-eligibility.ts";
 
 /** In-memory DO storage stub aligned to the tasks-do surface. */
@@ -47,17 +47,28 @@ const REBANG_TARGETS = JSON.parse(
 function memoryR2() {
   const fixtures: Record<string, unknown> = {};
   const writes: Array<{ key: string; value: unknown }> = [];
+  const etags = new Map<string, string>();
   return {
     fixtures,
     writes,
     async get(key: string) {
-      return fixtures[key] ? { json: async () => structuredClone(fixtures[key]) } : null;
+      const data = structuredClone(fixtures[key]);
+      return data ? { etag: etags.get(key), json: async () => data } : null;
     },
-    async put(key: string, value: string) {
+    async put(key: string, value: string, options?: {
+      onlyIf?: { etagMatches?: string; etagDoesNotMatch?: string };
+    }) {
+      const condition = options?.onlyIf;
+      if (condition?.etagDoesNotMatch === "*" && etags.has(key)) return null;
+      if (condition?.etagMatches && condition.etagMatches !== etags.get(key)) return null;
       fixtures[key] = JSON.parse(value);
       writes.push({ key, value: fixtures[key] });
+      const etag = String(writes.length);
+      etags.set(key, etag);
+      return { etag };
     },
     async delete(key: string) {
+      etags.delete(key);
       delete fixtures[key];
     },
     async list() {
@@ -67,42 +78,19 @@ function memoryR2() {
 }
 
 function memoryDO() {
-  const tasks = new Map<string, unknown>();
-  return {
-    async createTask(input: unknown) {
-      const t = input as { job_id: string };
-      if (!tasks.has(t.job_id)) {
-        tasks.set(t.job_id, { ...input, owner_id: "c1", fencing_version: 1, status: "pending" });
-      }
-      return tasks.get(t.job_id);
-    },
-    async claim() {
-      return [];
-    },
-    async ack(input: { consumer_id: string; fencing_token: string; job_id: string }) {
-      const task = tasks.get(input.job_id) as {
-        owner_id?: string;
-        fencing_version?: number;
-        status?: string;
-      } | undefined;
-      if (!task) throw new Error("task not found");
-      if (task.status === "succeeded") return task;
-      const expected = `${task.owner_id ?? ""}:${task.fencing_version ?? 0}`;
-      if (task.owner_id && (task.owner_id !== input.consumer_id || input.fencing_token !== expected)) {
-        throw new FencingError("fencing token mismatch");
-      }
-      task.owner_id = input.consumer_id;
-      task.fencing_version = 1;
-      task.status = "succeeded";
-      return task;
-    },
-    async getTask(job_id: string) {
-      return tasks.get(job_id) ?? null;
-    },
-    async listEligible() {
-      return [];
-    },
-  };
+  return new HotlensTaskDO(memoryState(), {});
+}
+
+async function claimedTask(body = validAckBody, leaseMs = 300_000, now = Date.now()) {
+  const taskDO = memoryDO();
+  const { job_id, source, consumer_id, boards } = body;
+  await taskDO.createTask({ job_id, source, hashid: boards[0].hashid, failure_class: null, run_slot: "s1" });
+  await taskDO.claim({ consumer_id, source, job_ids: [job_id], lease_ms: leaseMs, now });
+  return taskDO;
+}
+
+function ackRequest(body: unknown = validAckBody) {
+  return requestWith("POST", "/internal/acks", { authorization: "Bearer ingest-secret", body });
 }
 
 function makeEnv(pollSecret: string | null | undefined = "poll-secret", ingestSecret: string | null | undefined = "ingest-secret") {
@@ -264,14 +252,7 @@ test("body over 5MB returns 413", async () => {
 
 test("successful ack writes immutable snapshot then current, and returns no secret", async () => {
   const { env, r2 } = makeEnv("poll-secret");
-  const taskDO = memoryDO();
-  await taskDO.createTask({
-    job_id: "s1:watch:KqndgxeLl9",
-    source: "watch",
-    hashid: "KqndgxeLl9",
-    failure_class: null,
-    run_slot: "2026-12-09:08",
-  });
+  const taskDO = await claimedTask();
   const res = await handleInternalAcks(
     requestWith("POST", "/internal/acks", { authorization: "Bearer ingest-secret", body: validAckBody }),
     env,
@@ -291,14 +272,7 @@ test("successful ack writes immutable snapshot then current, and returns no secr
 
 test("fencing mismatch returns 409; unknown job returns 404", async () => {
   const { env } = makeEnv("poll-secret");
-  const taskDO = memoryDO();
-  await taskDO.createTask({
-    job_id: "s1:watch:KqndgxeLl9",
-    source: "watch",
-    hashid: "KqndgxeLl9",
-    failure_class: null,
-    run_slot: "2026-12-09:08",
-  });
+  const taskDO = await claimedTask();
   const fencing = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
       authorization: "Bearer ingest-secret",
@@ -339,6 +313,9 @@ test("tasks list and single task lookup are authenticated and mapped", async () 
 test("validateAckPayload rejects malformed envelopes", () => {
   assert.throws(() => validateAckPayload(null), /envelope/);
   assert.throws(() => validateAckPayload({ ...validAckBody, run_id: "bad id!" }), /run_id/);
+  assert.throws(() => validateAckPayload({
+    ...validAckBody, source_fetched_at: "2026-01-01T00:00:00Z", attempted_at: "not-a-time",
+  }), /attempted_at/);
 });
 
 // --- Task 3 fix round 1: Important 1 (failed ack suppresses all R2 writes) ----
@@ -438,14 +415,7 @@ test("ack rejects an unknown board before any R2 write", async () => {
 
 test("success ack merges into existing current without wiping other last-good boards", async () => {
   const { env } = makeEnv("poll-secret");
-  const taskDO = memoryDO();
-  await taskDO.createTask({
-    job_id: "s1:watch:KqndgxeLl9",
-    source: "watch",
-    hashid: "KqndgxeLl9",
-    failure_class: null,
-    run_slot: "watch-1",
-  });
+  const taskDO = await claimedTask();
   await env.SNAPSHOTS!.put(
     "v2/sources/watch/current.json",
     JSON.stringify({
@@ -514,8 +484,7 @@ test("board with invalid source time returns 422 and writes no R2", async () => 
 
 test("legacy ack without board times backfills parseable timestamps", async () => {
   const { env } = makeEnv("poll-secret");
-  const taskDO = memoryDO();
-  await taskDO.createTask({ job_id: "s1:watch:KqndgxeLl9", source: "watch", hashid: "KqndgxeLl9" });
+  const taskDO = await claimedTask();
   const res = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
       authorization: "Bearer ingest-secret",
@@ -531,4 +500,153 @@ test("legacy ack without board times backfills parseable timestamps", async () =
   assert.ok(board.source_fetched_at && Number.isFinite(Date.parse(String(board.source_fetched_at))));
   assert.ok(board.last_success_at && Number.isFinite(Date.parse(String(board.last_success_at))));
   assert.ok(board.last_attempt_at && Number.isFinite(Date.parse(String(board.last_attempt_at))));
+});
+
+const watchCurrent = "v2/sources/watch/current.json";
+
+for (const operation of ["get", "put"] as const) {
+  test(`current ${operation} failure leaves the task retryable and the next ack publishes it`, async () => {
+    const { env, r2 } = makeEnv();
+    const taskDO = await claimedTask();
+    const outage = {
+      ...env,
+      SNAPSHOTS: {
+        ...r2,
+        [operation]: (key: string, value: string, options?: Parameters<typeof r2.put>[2]) => {
+          if (key === watchCurrent) throw new Error("storage unavailable");
+          return operation === "get" ? r2.get(key) : r2.put(key, value, options);
+        },
+      },
+    };
+    const failed = await handleInternalAcks(ackRequest(), outage, taskDO);
+    assert.equal(failed.status, 503);
+    assert.equal((await taskDO.getTask(validAckBody.job_id))?.status, "claimed");
+    assert.equal(r2.fixtures[watchCurrent], undefined);
+
+    const retry = await handleInternalAcks(ackRequest(), env, taskDO);
+    assert.equal(retry.status, 200);
+    assert.equal(r2.writes.filter(({ key }) => key.startsWith("v2/snapshots/")).length, 1);
+    assert.equal((await taskDO.getTask(validAckBody.job_id))?.status, "succeeded");
+    assert.ok(r2.fixtures[watchCurrent]);
+  });
+}
+
+test("an accepted success can be replayed without publishing again", async () => {
+  const { env, r2 } = makeEnv();
+  const taskDO = await claimedTask();
+  const first = await handleInternalAcks(ackRequest(), env, taskDO);
+  assert.equal(first.status, 200);
+  const initial = await first.json();
+  const writes = r2.writes.length;
+  const retry = await handleInternalAcks(ackRequest(), env, taskDO);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), initial);
+  assert.equal(r2.writes.length, writes);
+
+  const late = await handleInternalAcks(ackRequest({ ...validAckBody, status: "failed" }), env, taskDO);
+  assert.equal(late.status, 409);
+  assert.equal(r2.writes.length, writes);
+});
+
+test("a successful ack must contain exactly one nonempty board matching the claimed job", async () => {
+  const { env, r2 } = makeEnv();
+  const taskDO = await claimedTask();
+  const board = validAckBody.boards[0];
+  for (const patch of [
+    { boards: [] },
+    { boards: [board, board] },
+    { boards: [{ ...board, items: [] }] },
+    { boards: [{ ...board, hashid: "Jb0vmloB1G" }] },
+    { source: "rebang", category: "rebang", boards: [{ ...board, hashid: "L4MdA5ldxD" }] },
+    { status: "invalid" },
+  ]) {
+    const res = await handleInternalAcks(ackRequest({ ...validAckBody, ...patch }), env, taskDO);
+    assert.equal(res.status, 422, JSON.stringify(patch));
+  }
+  assert.deepEqual(r2.fixtures, {});
+  assert.equal((await taskDO.getTask(validAckBody.job_id))?.status, "claimed");
+});
+
+test("a stale claim cannot write a snapshot or current even before lease cleanup", async () => {
+  const { env, r2 } = makeEnv();
+  const taskDO = await claimedTask(validAckBody, 0);
+  const res = await handleInternalAcks(ackRequest(), env, taskDO);
+  assert.equal(res.status, 409);
+  assert.deepEqual(r2.fixtures, {});
+});
+
+test("a delayed valid job is archived without replacing an equal or newer current", async () => {
+  for (const source_fetched_at of ["2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"]) {
+    const { env, r2 } = makeEnv();
+    const taskDO = await claimedTask();
+    const current = {
+      boards: [{
+        hashid: validAckBody.boards[0].hashid,
+        source_fetched_at: "2026-01-02T00:00:00Z",
+        items: [{ title: "newer", url: "https://example.com/current" }],
+      }],
+    };
+    await r2.put(watchCurrent, JSON.stringify(current));
+    const res = await handleInternalAcks(ackRequest({ ...validAckBody, source_fetched_at }), env, taskDO);
+    assert.equal(res.status, 200);
+    assert.deepEqual(r2.fixtures[watchCurrent], current);
+    assert.ok(r2.fixtures[(await res.json()).result_ref]);
+  }
+});
+
+test("ack merges a competing current write instead of clobbering the other board", async () => {
+  const { env, r2 } = makeEnv();
+  const taskDO = await claimedTask();
+  await r2.put(watchCurrent, JSON.stringify({ boards: [] }));
+  const concurrent = {
+    hashid: "Jb0vmloB1G",
+    items: [{ title: "other", url: "https://example.com/other" }],
+    source_fetched_at: "2026-01-01T00:00:00Z",
+  };
+  const originalPut = r2.put;
+  let competing = true;
+  r2.put = async (key, value, options) => {
+    if (key === watchCurrent && competing) {
+      competing = false;
+      await originalPut(key, JSON.stringify({ boards: [concurrent] }));
+    }
+    return originalPut(key, value, options);
+  };
+  const res = await handleInternalAcks(ackRequest(), env, taskDO);
+  assert.equal(res.status, 200);
+  const { boards } = r2.fixtures[watchCurrent] as { boards: typeof concurrent[] };
+  assert.equal(boards.length, 2);
+  assert.deepEqual(boards.find(b => b.hashid === concurrent.hashid), concurrent);
+});
+
+test("single-board publication refreshes shard metadata without advancing the capture time to upload time", async () => {
+  const { env, r2 } = makeEnv();
+  const taskDO = await claimedTask();
+  await r2.put(watchCurrent, JSON.stringify({
+    category: "watch", schema_version: "2.0", shard: 0,
+    generated_at: "2026-01-01T00:00:00Z",
+    counts: { attempted: 2, succeeded: 1, served: 2, degraded: 1 },
+    boards: [
+      { hashid: "Jb0vmloB1G", items: [{ title: "other", url: "https://example.com/b" }] },
+      { ...validAckBody.boards[0], source_fetched_at: "2026-01-01T00:00:00Z", degraded: true },
+    ],
+  }));
+  const fetched = "2026-01-02T00:00:00.000Z";
+  const res = await handleInternalAcks(ackRequest({ ...validAckBody, source_fetched_at: fetched }), env, taskDO);
+  assert.equal(res.status, 200);
+  const current = r2.fixtures[watchCurrent] as Record<string, unknown>;
+  assert.equal(current.generated_at, fetched);
+  assert.deepEqual(current.counts, { attempted: 1, succeeded: 1, served: 2, degraded: 0 });
+});
+
+test("a legacy ack without capture time cannot win just because upload happened later", async () => {
+  const { env, r2 } = makeEnv();
+  const claimedAt = Date.now() - 10_000;
+  const taskDO = await claimedTask(validAckBody, 300_000, claimedAt);
+  const captured = new Date(claimedAt + 5_000).toISOString();
+  const current = { boards: [{ ...validAckBody.boards[0], source_fetched_at: captured }] };
+  await r2.put(watchCurrent, JSON.stringify(current));
+  const res = await handleInternalAcks(ackRequest(), env, taskDO);
+  assert.equal(res.status, 200);
+  assert.deepEqual(r2.fixtures[watchCurrent], current);
 });
