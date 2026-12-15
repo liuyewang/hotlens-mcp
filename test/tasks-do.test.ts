@@ -1,0 +1,186 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { HotlensTaskDO, FencingError } from "../worker/src/tasks-do.ts";
+
+/** In-memory durable-object state stub aligned to the storage surface the DO uses. */
+function memoryState() {
+  const map = new Map<string, unknown>();
+  return {
+    storage: {
+      async get<T = unknown>(key: string): Promise<T | undefined> {
+        return map.has(key) ? (structuredClone(map.get(key)) as T) : undefined;
+      },
+      async put(key: string, value: unknown): Promise<void> {
+        map.set(key, structuredClone(value));
+      },
+      async delete(key: string): Promise<boolean> {
+        return map.delete(key);
+      },
+      async list<T = unknown>(): Promise<Map<string, T>> {
+        return new Map(structuredClone([...map.entries()]));
+      },
+      setAlarm() {
+        /* no-op in tests */
+      },
+    },
+  };
+}
+
+const NOW = 1_733_760_000_000; // fixed epoch ms, 2026-12-09T08:00:00.000Z
+
+function makeDO(env: Record<string, unknown> = {}) {
+  return new HotlensTaskDO(memoryState(), env as never);
+}
+
+const baseCreate = {
+  source: "watch",
+  hashid: "A",
+  failure_class: "network" as const,
+  run_slot: "2026-12-09:08",
+};
+
+test("createTask is idempotent: duplicate job_id returns the original record", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "s1:watch:A", ...baseCreate });
+  const again = await do_.createTask({ job_id: "s1:watch:A", ...baseCreate });
+  const stored = await do_.getTask("s1:watch:A");
+  assert.equal(stored?.status, "pending");
+  assert.equal(stored?.attempts, 0);
+  assert.equal(again.job_id, "s1:watch:A");
+  assert.equal(again.created_at, stored?.created_at);
+});
+
+test("claim is atomic: second consumer is rejected while the lease is live", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "s1:watch:A", ...baseCreate });
+  const first = await do_.claim({
+    consumer_id: "c1",
+    source: "watch",
+    job_ids: ["s1:watch:A"],
+    lease_ms: 300_000,
+    now: NOW,
+  });
+  assert.equal(first[0].job_id, "s1:watch:A");
+  assert.equal(first[0].attempts, 1);
+  const second = await do_.claim({
+    consumer_id: "c2",
+    source: "watch",
+    job_ids: ["s1:watch:A"],
+    lease_ms: 300_000,
+    now: NOW,
+  });
+  assert.equal(second.length, 0);
+  await assert.rejects(
+    () => do_.ack({ consumer_id: "c2", fencing_token: "stale", job_id: "s1:watch:A", status: "succeeded" }),
+    (err: unknown) => err instanceof FencingError && err.status === 409,
+  );
+});
+
+test("expired lease can be reclaimed; fencing version increments and stale owner is rejected", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "s1:watch:A", ...baseCreate });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["s1:watch:A"], lease_ms: 300_000, now: NOW });
+  const reclaimed = await do_.claim({
+    consumer_id: "c2",
+    source: "watch",
+    job_ids: ["s1:watch:A"],
+    lease_ms: 300_000,
+    now: NOW + 300_001,
+  });
+  assert.equal(reclaimed.length, 1);
+  assert.equal(reclaimed[0].fencing_token, "c2:2");
+  await assert.rejects(
+    () =>
+      do_.ack({
+        consumer_id: "c1",
+        fencing_token: "c1:1",
+        job_id: "s1:watch:A",
+        status: "succeeded",
+      }),
+    (err: unknown) => err instanceof FencingError && err.status === 409,
+  );
+});
+
+test("backoff after a failed attempt stays within ±20% jitter around the capped delay", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "s1:watch:A", ...baseCreate });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["s1:watch:A"], lease_ms: 300_000, now: NOW });
+  const t0 = Date.now();
+  await do_.ack({ consumer_id: "c1", fencing_token: "c1:1", job_id: "s1:watch:A", status: "failed", last_error: "boom" });
+  const record = await do_.getTask("s1:watch:A");
+  assert.equal(record?.status, "pending");
+  const next = Date.parse(record?.next_attempt_at ?? "");
+  const base = 30_000; // 30s * 2^(1-1)
+  assert.ok(next >= t0 + 0.8 * base, `next ${next} too early`);
+  assert.ok(next <= t0 + 1.2 * base, `next ${next} too late`);
+});
+
+test("max attempts exhausted transitions to failed and is never reclaimed", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "s1:watch:B", ...baseCreate, hashid: "B" });
+  for (let i = 1; i <= 5; i += 1) {
+    await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["s1:watch:B"], lease_ms: 300_000, now: NOW });
+    await do_.ack({ consumer_id: "c1", fencing_token: `c1:${i}`, job_id: "s1:watch:B", status: "failed", last_error: `flaky ${i}` });
+  }
+  const record = await do_.getTask("s1:watch:B");
+  assert.equal(record?.status, "failed");
+  const reclaim = await do_.claim({ consumer_id: "c2", source: "watch", job_ids: ["s1:watch:B"], lease_ms: 300_000, now: NOW });
+  assert.equal(reclaim.length, 0);
+});
+
+test("succeeded ack is idempotent: repeat success does not rewrite result_ref", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "s1:watch:C", ...baseCreate, hashid: "C" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["s1:watch:C"], lease_ms: 300_000, now: NOW });
+  await do_.ack({
+    consumer_id: "c1",
+    fencing_token: "c1:1",
+    job_id: "s1:watch:C",
+    status: "succeeded",
+    result_ref: "r2026-12-09/A",
+    content_hash: "hash-one",
+  });
+  await do_.ack({
+    consumer_id: "c1",
+    fencing_token: "c1:1",
+    job_id: "s1:watch:C",
+    status: "succeeded",
+    result_ref: "r2026-12-09/B",
+    content_hash: "hash-two",
+  });
+  const record = await do_.getTask("s1:watch:C");
+  assert.equal(record?.status, "succeeded");
+  assert.equal(record?.result_ref, "r2026-12-09/A");
+  assert.equal(record?.content_hash, "hash-one");
+});
+
+test("listEligible excludes active leases, terminal tasks, and unripe backoff slots", async () => {
+  const do_ = makeDO();
+  // A: pending, eligible now.
+  await do_.createTask({ job_id: "slot:watch:A", ...baseCreate, hashid: "A" });
+  // B: claimed under a live lease.
+  await do_.createTask({ job_id: "slot:watch:B", ...baseCreate, hashid: "B" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:B"], lease_ms: 300_000, now: NOW });
+  // C: succeeded terminal.
+  await do_.createTask({ job_id: "slot:watch:C", ...baseCreate, hashid: "C" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:C"], lease_ms: 300_000, now: NOW });
+  await do_.ack({ consumer_id: "c1", fencing_token: "c1:1", job_id: "slot:watch:C", status: "succeeded", result_ref: "r" });
+  // D: pending but next_attempt_at still in the future.
+  await do_.createTask({ job_id: "slot:watch:D", ...baseCreate, hashid: "D" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:D"], lease_ms: 300_000, now: NOW });
+  await do_.ack({ consumer_id: "c1", fencing_token: "c1:1", job_id: "slot:watch:D", status: "failed", last_error: "x" });
+
+  const eligible = await do_.listEligible("watch", 10, NOW);
+  assert.deepEqual(eligible.map((t) => t.job_id), ["slot:watch:A"]);
+});
+
+test("alarm releases expired leases: under max returns to pending with backoff", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "slot:watch:E", ...baseCreate, hashid: "E" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:E"], lease_ms: 300_000, now: NOW });
+  await do_.alarm(NOW + 300_001);
+  const record = await do_.getTask("slot:watch:E");
+  assert.equal(record?.status, "pending");
+  assert.equal(record?.owner_id, null);
+  assert.ok(record?.next_attempt_at);
+});
