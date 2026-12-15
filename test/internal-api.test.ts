@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   handleInternalAcks,
@@ -7,7 +8,39 @@ import {
   isAuthorized,
   validateAckPayload,
 } from "../worker/src/internal-api.ts";
-import { FencingError } from "../worker/src/tasks-do.ts";
+import { HotlensTaskDO, FencingError } from "../worker/src/tasks-do.ts";
+import { isBoardConfiguredEligible } from "../worker/src/coverage-eligibility.ts";
+
+/** In-memory DO storage stub aligned to the tasks-do surface. */
+function memoryState() {
+  const map = new Map<string, unknown>();
+  return {
+    storage: {
+      async get<T = unknown>(key: string): Promise<T | undefined> {
+        return map.has(key) ? (structuredClone(map.get(key)) as T) : undefined;
+      },
+      async put(key: string, value: unknown): Promise<void> {
+        map.set(key, structuredClone(value));
+      },
+      async delete(key: string): Promise<boolean> {
+        return map.delete(key);
+      },
+      async list<T = unknown>(): Promise<Map<string, T>> {
+        return new Map(structuredClone([...map.entries()]));
+      },
+      setAlarm() {
+        /* no-op in tests */
+      },
+    },
+  };
+}
+
+const WATCHLIST = JSON.parse(
+  readFileSync(new URL("../ops/watchlist.json", import.meta.url), "utf8"),
+) as { boards: Array<{ hashid: string }> };
+const REBANG_TARGETS = JSON.parse(
+  readFileSync(new URL("../ops/ego/rebang-targets.json", import.meta.url), "utf8"),
+) as Array<{ hashid: string; url: string }>;
 
 // --- fakes -------------------------------------------------------------------
 
@@ -267,4 +300,99 @@ test("tasks list and single task lookup are authenticated and mapped", async () 
 test("validateAckPayload rejects malformed envelopes", () => {
   assert.throws(() => validateAckPayload(null), /envelope/);
   assert.throws(() => validateAckPayload({ ...validAckBody, run_id: "bad id!" }), /run_id/);
+});
+
+// --- Task 3 fix round 1: Important 1 (failed ack suppresses all R2 writes) ----
+
+test("failed ack writes no snapshot or current, even with a real DO", async () => {
+  const r2 = memoryR2();
+  const env = { HOTLENS_POLL_SECRET: "poll-secret", SNAPSHOTS: r2 };
+  const taskDO = new HotlensTaskDO(memoryState(), { TASK_MAX_ATTEMPTS: 1 });
+  const jobId = "s1:watch:KqndgxeLl9";
+  await taskDO.createTask({
+    job_id: jobId,
+    source: "watch",
+    hashid: "KqndgxeLl9",
+    failure_class: "network",
+    run_slot: "2026-12-09:08",
+  });
+  const claims = await taskDO.claim({
+    consumer_id: "c1",
+    source: "watch",
+    job_ids: [jobId],
+    lease_ms: 300_000,
+    now: Date.now(),
+  });
+  assert.equal(claims.length, 1);
+
+  // Seed an existing last-good current; nothing in this ack may touch R2.
+  await env.SNAPSHOTS.put(
+    "v2/sources/watch/current.json",
+    JSON.stringify({ preserved: true }),
+  );
+  const before = structuredClone(r2.fixtures);
+
+  const res = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: {
+        ...validAckBody,
+        job_id: jobId,
+        consumer_id: "c1",
+        fencing_token: claims[0].fencing_token,
+        status: "failed",
+        last_error: "collector unreachable",
+      },
+    }),
+    env,
+    taskDO,
+  );
+
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.stored, false);
+  // R2 fixtures identical before/after: no snapshot, current last-good preserved.
+  assert.deepEqual(r2.fixtures, before);
+  const record = await taskDO.getTask(jobId);
+  assert.equal(record?.status, "failed");
+  assert.equal(record?.last_error, "collector unreachable");
+  assert.equal(record?.result_ref, null);
+});
+
+// --- Task 3 fix round 1: Important 2 (configurable executable set) ----------
+
+test("eligibility matches the configured watchlist and rebang targets (31+3)", () => {
+  assert.equal(WATCHLIST.boards.length, 31);
+  assert.equal(REBANG_TARGETS.length, 3);
+  for (const board of WATCHLIST.boards) {
+    assert.equal(isBoardConfiguredEligible("watch", board.hashid), true);
+  }
+  for (const target of REBANG_TARGETS) {
+    assert.equal(isBoardConfiguredEligible("rebang", target.hashid), true);
+    assert.ok(/^https?:\/\//.test(target.url));
+  }
+  // Dual-absent / unknown / source mismatch are not eligible.
+  assert.equal(isBoardConfiguredEligible("watch", "definitely-missing"), false);
+  assert.equal(isBoardConfiguredEligible("rebang", "KqndgxeLl9"), false);
+  assert.equal(isBoardConfiguredEligible("watch", "L4MdA5ldxD"), false);
+});
+
+test("ack rejects an unknown board before any R2 write", async () => {
+  const r2 = memoryR2();
+  const env = { HOTLENS_POLL_SECRET: "poll-secret", SNAPSHOTS: r2 };
+  const taskDO = new HotlensTaskDO(memoryState(), {});
+  const res = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: {
+        ...validAckBody,
+        boards: [{ hashid: "missing-board", items: [] }],
+      },
+    }),
+    env,
+    taskDO,
+  );
+  // Unknown / not-configured boards are 422 and never reach R2.
+  assert.equal(res.status, 422);
+  assert.deepEqual(r2.fixtures, {});
 });

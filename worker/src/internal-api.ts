@@ -11,6 +11,7 @@
  */
 
 import { REGISTRY_BY_ID } from "./registry";
+import { isBoardConfiguredEligible } from "./coverage-eligibility";
 import { FencingError, type HotlensTaskDO } from "./tasks-do";
 
 export class ValidationError extends Error {
@@ -100,6 +101,9 @@ export function validateAckPayload(json: unknown): AckPayload {
     if (!registered) throw new ValidationError(`unknown hashid: ${board?.hashid}`);
     if (registered.source !== SOURCE_REGISTRY_SOURCE[source]) {
       throw new ValidationError(`hashid ${board.hashid} does not belong to source ${source}`);
+    }
+    if (!isBoardConfiguredEligible(source, board.hashid)) {
+      throw new ValidationError(`hashid ${board.hashid} is not in the configured executable set for ${source}`);
     }
     if (!Array.isArray(board.items) || board.items.length > 200) {
       throw new ValidationError(`board ${board.hashid} has an invalid items array`);
@@ -232,6 +236,28 @@ export async function handleInternalAcks(
 
   const existing = await taskDO.getTask(payload.job_id);
   if (!existing) return json({ error: true, status: 404, msg: "Task not found." }, 404);
+
+  // 失败 ack：不落任何 R2（快照与 current 都不写），只在 DO 记 last_error；
+  // 本轮失败榜沿用 last-good，不得用空榜覆盖 good 榜（§9.1）。
+  if (payload.status === "failed") {
+    try {
+      await taskDO.ack({
+        consumer_id: payload.consumer_id,
+        fencing_token: payload.fencing_token,
+        job_id: payload.job_id,
+        status: "failed",
+        result_ref: null,
+        content_hash: null,
+        last_error: payload.last_error,
+      });
+    } catch (error) {
+      if (error instanceof FencingError) {
+        return json({ error: true, status: 409, msg: "Fencing token mismatch." }, 409);
+      }
+      throw error;
+    }
+    return json({ stored: false, job_id: payload.job_id, status: "failed" }, 200);
+  }
 
   if (!env.SNAPSHOTS) {
     return json({ error: true, status: 503, msg: "Snapshot storage is not configured." }, 503);
