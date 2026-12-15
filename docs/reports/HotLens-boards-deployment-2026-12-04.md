@@ -87,24 +87,24 @@
 - **措辞纠正（对应 Task 11 review M-1）**：含 `'unsafe-inline'` 的是全局 `/*` 块；`/boards` 独立块不含 `'unsafe-inline'`。交集强制下，全局块的 `'unsafe-inline'` 不会放宽独立块对 inline 的阻断。此前把全局块表述为 `/boards` 响应头属记录措辞误差，非部署缺陷。
 - 双 CSP 头在 Pages 规则匹配下对独立块的完整生效，仍属 Task 8 I-1 后置项 / 真机-AT 复核范围（见 §9）。
 
-## 6. 自动化门（本轮实现者自报，非终审独立复跑）
+## 6. 自动化门（chips follow-up 最新口径）
 
-> **口径（O-4）**：下表为 Task 12 本轮由实现者在干净生成状态复跑的结果，**属实现者自报**；Task 12 fresh reviewer 未在本轮独立复跑 `npm test` / build / typecheck / registry / gen / check / e2e / npm-smoke。历史独立复跑记录分开引用：Task 9 独立审查聚焦复跑、Task 10 修复轮聚焦 28/28 与全量 197/197 由 reviewer 独立复跑（见对应 `task-9-review.md` / `task-10-review.md`）。全量计数以第 1 项 `npm test` 的 197 为准，未把子集用例数叠加。
+> **口径**：Task 12 原轮全量为 197/197；chips follow-up 新增 3 个 UI/manifest 测试，并包含采集 Task 1/2 已提交测试后，当前全量为 **216/216**。follow-up 独立审查复跑 focused 37/37、`npm test` 216/216、build、typecheck、registry 和生成检查；控制器另跑 `check:boards` 与 Node e2e。数量不把子集叠加。
 
-| # | 命令 | 实现者自报结果 | 退出码 |
+| # | 命令 | 最新结果与证据归属 | 退出码 |
 | --- | --- | --- | --- |
-| 1 | `npm test` | `# tests 197 / # pass 197 / # fail 0`（duration ≈ 10.56s） | 0 |
-| 2 | `npm run build` | `tsc` 无报错 | 0 |
-| 3 | `npm run typecheck:worker` | worker `tsc --noEmit` 无报错 | 0 |
-| 4 | `npm run check:registry` | `registry outputs are up to date` | 0 |
-| 5 | `node scripts/gen-boards.mjs --check` | `README.md / site/index.html / site/boards-manifest.json` 均 `✔ 已是最新`；34 榜 | 0 |
-| 6 | `npm run check:boards` | 基准 `api.hotlens.ai` 34 榜 / 9 垂类，`✅ 全部一致，没有发现漂移` | 0 |
-| 7 | `npm run test:e2e` | build 干净；free-tier 3 调用 OK（news 3 条 / news boards=6 共 6 条 / board `mproPpoq6O` 3 条）`FREE TIER PASSED`；mcp-smoke 五工具在册、调用 OK `items: 2 cached: false` `MCP SMOKE PASSED` | 0 |
-| 8 | `node ops/npm-smoke.mjs 0.10.1` | `RELEASE SMOKE PASSED: hotlens-mcp@0.10.1` | 0 |
+| 1 | `npm test` | `# tests 216 / # pass 216 / # fail 0`（实现者与 follow-up reviewer 均通过） | 0 |
+| 2 | `npm run build` | `tsc` 无报错（双方） | 0 |
+| 3 | `npm run typecheck:worker` | worker `tsc --noEmit` 无报错（双方） | 0 |
+| 4 | `npm run check:registry` | `registry outputs are up to date`（双方） | 0 |
+| 5 | `npm run gen:boards -- --check` | `README.md / site/index.html / site/boards-manifest.json` 均最新；34 榜（双方） | 0 |
+| 6 | `npm run check:boards` | 基准 `api.hotlens.ai` 34 榜 / 9 垂类，无漂移（控制器） | 0 |
+| 7 | `npm run test:e2e` | `FREE TIER PASSED` + `MCP SMOKE PASSED`；Node stdio，不是浏览器/设备证据（控制器） | 0 |
+| 8 | `node ops/npm-smoke.mjs 0.10.1` | **本次 NOT MET**：`/brief` 的 Node fetch 连接/15 秒超时；用 curl 取得的真实 Brief 隔离准备阶段后，published `list_boards` 返回非 JSON 错误文本并在 `ops/npm-smoke.mjs:172` 解析失败。不是 PASS，也未据此断言 npm 包回归 | 1 |
 | 9 | `git diff --exit-code e17d0e6 -- site/brief.js` | 零 diff | 0 |
 | 10 | `shasum -a 256 "海外用户体验报告-2026-12-03.md"` | `76667a28…629`，与既定值逐字符一致 | 0 |
 
-口径补充：e2e 与 npm smoke 均为 **Node stdio 子进程**（本地 `dist` / 已发布 npm 包 + 线上 API），**不是真实浏览器、不代表物理设备 / 真实视口验收**。
+口径补充：e2e 与 npm smoke 均为 **Node stdio 子进程**（本地 `dist` / 已发布 npm 包 + 线上 API），**不是真实浏览器、不代表物理设备 / 真实视口验收**。`0.10.1` 早前 PASS 只保留为历史证据，本次失败不翻案、不掩盖。
 
 ### 6.1 数据门判定与影响（Task 1 结论沿用）
 
@@ -174,7 +174,7 @@
 ## 8. 版本口径（历史事实，未翻案）
 
 - `0.10.0`：历史 pinned 验收 **NOT MET**。最后一步 `brief_note` 正则断言失败（见 `HotLens-双路径UX优化验收-2026-12-04.md` §8.1）。本轮未运行 `0.10.0`，未 unpublish / 覆盖 / 改 tag；未将其描述为通过。
-- `0.10.1`：当前 published npm 基线；本轮 `node ops/npm-smoke.mjs 0.10.1` **RELEASE SMOKE PASSED**。
+- `0.10.1`：当前 published npm 基线，未重新发布；早前 smoke PASS 仅为历史证据。chips follow-up 恢复后本次 smoke **NOT MET**：真实 `/brief` 的 Node fetch 超时；以 curl 取得的真实 Brief 隔离准备阶段后，`list_boards` 仍返回非 JSON 错误文本。不得写成当前通过，也不据此单独断言 npm 包发生回归。
 - 本轮未 `npm publish`、未打新 tag、未发布 Registry、未 `wrangler deploy`、未停用 Webhook、未上新采集架构。
 
 ## 9. 未验证清单（不得因本轮浏览器 / curl 标通过）
