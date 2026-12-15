@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  handleInternalAcks,
+  handleInternalClaims,
+  handleInternalTasksGet,
+  isAuthorized,
+  validateAckPayload,
+} from "../worker/src/internal-api.ts";
+import { FencingError } from "../worker/src/tasks-do.ts";
+
+// --- fakes -------------------------------------------------------------------
+
+function memoryR2() {
+  const fixtures: Record<string, unknown> = {};
+  const writes: Array<{ key: string; value: unknown }> = [];
+  return {
+    fixtures,
+    writes,
+    async get(key: string) {
+      return fixtures[key] ? { json: async () => structuredClone(fixtures[key]) } : null;
+    },
+    async put(key: string, value: string) {
+      fixtures[key] = JSON.parse(value);
+      writes.push({ key, value: fixtures[key] });
+    },
+    async delete(key: string) {
+      delete fixtures[key];
+    },
+    async list() {
+      return { objects: [], truncated: false };
+    },
+  };
+}
+
+function memoryDO() {
+  const tasks = new Map<string, unknown>();
+  return {
+    async createTask(input: unknown) {
+      const t = input as { job_id: string };
+      if (!tasks.has(t.job_id)) {
+        tasks.set(t.job_id, { ...input, owner_id: "c1", fencing_version: 1, status: "pending" });
+      }
+      return tasks.get(t.job_id);
+    },
+    async claim() {
+      return [];
+    },
+    async ack(input: { consumer_id: string; fencing_token: string; job_id: string }) {
+      const task = tasks.get(input.job_id) as {
+        owner_id?: string;
+        fencing_version?: number;
+        status?: string;
+      } | undefined;
+      if (!task) throw new Error("task not found");
+      if (task.status === "succeeded") return task;
+      const expected = `${task.owner_id ?? ""}:${task.fencing_version ?? 0}`;
+      if (task.owner_id && (task.owner_id !== input.consumer_id || input.fencing_token !== expected)) {
+        throw new FencingError("fencing token mismatch");
+      }
+      task.owner_id = input.consumer_id;
+      task.fencing_version = 1;
+      task.status = "succeeded";
+      return task;
+    },
+    async getTask(job_id: string) {
+      return tasks.get(job_id) ?? null;
+    },
+    async listEligible() {
+      return [];
+    },
+  };
+}
+
+function makeEnv(secret: string | undefined) {
+  const r2 = memoryR2();
+  return { r2, env: { SNAPSHOTS: r2, HOTLENS_POLL_SECRET: secret } };
+}
+
+function requestWith(
+  method: string,
+  path: string,
+  options: { authorization?: string; body?: unknown; contentLength?: number } = {},
+): Request {
+  const headers: Record<string, string> = {};
+  if (options.authorization) headers.authorization = options.authorization;
+  if (options.body !== undefined) headers["content-type"] = "application/json";
+  if (options.contentLength !== undefined) headers["content-length"] = String(options.contentLength);
+  return new Request(`https://api.hotlens.ai${path}`, {
+    method,
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+}
+
+const validAckBody = {
+  consumer_id: "c1",
+  fencing_token: "c1:1",
+  job_id: "s1:watch:KqndgxeLl9",
+  status: "succeeded",
+  schema_version: "2.0",
+  source: "watch",
+  category: "watch",
+  run_id: "watch-1",
+  boards: [
+    {
+      hashid: "KqndgxeLl9",
+      items: [{ rank: 1, title: "已知条目", url: "https://example.com/a" }],
+    },
+  ],
+};
+
+test("missing or mismatched secret returns 401; unconfigured secret returns 503", async () => {
+  const { env } = makeEnv("poll-secret");
+  const noHeader = await handleInternalAcks(requestWith("POST", "/internal/acks", { body: validAckBody }), env, memoryDO());
+  assert.equal(noHeader.status, 401);
+  const wrong = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", { authorization: "Bearer wrong", body: validAckBody }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(wrong.status, 401);
+  const { env: noSecret } = makeEnv(undefined);
+  const unconfigured = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", { authorization: "Bearer x", body: validAckBody }),
+    noSecret,
+    memoryDO(),
+  );
+  assert.equal(unconfigured.status, 503);
+});
+
+test("invalid envelope, ownership mismatch, and bad items return 422", async () => {
+  const { env } = makeEnv("poll-secret");
+  const badEnvelope = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: { ...validAckBody, schema_version: "1.0" },
+    }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(badEnvelope.status, 422);
+
+  const wrongCategory = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: { ...validAckBody, category: "rebang" },
+    }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(wrongCategory.status, 422);
+
+  // KqndgxeLl9 is registered tophub; a rebang-source ack must be rejected on ownership.
+  const ownership = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: { ...validAckBody, source: "rebang" },
+    }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(ownership.status, 422);
+
+  const badItem = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: {
+        ...validAckBody,
+        boards: [{ hashid: "KqndgxeLl9", items: [{ rank: 1, title: "", url: "ftp://bad" }] }],
+      },
+    }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(badItem.status, 422);
+});
+
+test("body over 5MB returns 413", async () => {
+  const { env } = makeEnv("poll-secret");
+  const res = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: validAckBody,
+      contentLength: 6 * 1024 * 1024,
+    }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(res.status, 413);
+});
+
+test("successful ack writes immutable snapshot then current, and returns no secret", async () => {
+  const { env, r2 } = makeEnv("poll-secret");
+  const taskDO = memoryDO();
+  await taskDO.createTask({
+    job_id: "s1:watch:KqndgxeLl9",
+    source: "watch",
+    hashid: "KqndgxeLl9",
+    failure_class: null,
+    run_slot: "2026-12-09:08",
+  });
+  const res = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", { authorization: "Bearer poll-secret", body: validAckBody }),
+    env,
+    taskDO,
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.stored, true);
+  assert.equal(body.job_id, "s1:watch:KqndgxeLl9");
+  assert.ok(body.result_ref);
+  assert.ok(r2.fixtures["v2/snapshots/watch/watch-1.json"]);
+  assert.ok(r2.fixtures["v2/sources/watch/current.json"]);
+  // Response body and headers must not echo the secret.
+  assert.doesNotMatch(JSON.stringify(body), /poll-secret/);
+  assert.equal(res.headers.get("authorization"), null);
+});
+
+test("fencing mismatch returns 409; unknown job returns 404", async () => {
+  const { env } = makeEnv("poll-secret");
+  const taskDO = memoryDO();
+  await taskDO.createTask({
+    job_id: "s1:watch:KqndgxeLl9",
+    source: "watch",
+    hashid: "KqndgxeLl9",
+    failure_class: null,
+    run_slot: "2026-12-09:08",
+  });
+  const fencing = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: { ...validAckBody, fencing_token: "c9:9" },
+    }),
+    env,
+    taskDO,
+  );
+  assert.equal(fencing.status, 409);
+
+  const unknown = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: { ...validAckBody, job_id: "missing:job" },
+    }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(unknown.status, 404);
+});
+
+test("tasks list and single task lookup are authenticated and mapped", async () => {
+  const { env } = makeEnv("poll-secret");
+  const list = await handleInternalTasksGet(
+    requestWith("GET", "/internal/tasks?source=watch&limit=10", { authorization: "Bearer poll-secret" }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(list.status, 200);
+  const missing = await handleInternalTasksGet(
+    requestWith("GET", "/internal/tasks/s1:watch:nope", { authorization: "Bearer poll-secret" }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(missing.status, 404);
+});
+
+test("validateAckPayload rejects malformed envelopes", () => {
+  assert.throws(() => validateAckPayload(null), /envelope/);
+  assert.throws(() => validateAckPayload({ ...validAckBody, run_id: "bad id!" }), /run_id/);
+});

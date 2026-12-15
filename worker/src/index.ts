@@ -11,6 +11,8 @@
  */
 
 import { BOARD_REGISTRY, REGISTRY_BY_ID } from "./registry";
+import { handleInternalAcks, handleInternalClaims, handleInternalTasksGet } from "./internal-api";
+import type { HotlensTaskDO } from "./tasks-do";
 
 declare global {
   interface CacheStorage {
@@ -981,6 +983,21 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
     if (ingest) return handleSnapshotIngest(request, env, ingest[1]);
     if (url.pathname === "/admin/webhook-stats/rebuild") {
       return handleWebhookStatsRebuild(request, env, url.searchParams.get("date") ?? "");
+    }
+
+    // Internal consumer API: poll, claim, ack. Routed after admin ingest and
+    // before the public webhook intake; existing branch order is unchanged.
+    if (url.pathname.startsWith("/internal/")) {
+      const taskDO = (env as unknown as { TASK_DO?: HotlensTaskDO }).TASK_DO;
+      if (!taskDO) {
+        return json({ error: true, status: 503, msg: "Task DO binding unavailable." }, 503);
+      }
+      if (url.pathname === "/internal/tasks" || /^\/internal\/tasks\//.test(url.pathname)) {
+        return handleInternalTasksGet(request, env, taskDO);
+      }
+      if (url.pathname === "/internal/claims") return handleInternalClaims(request, env, taskDO);
+      if (url.pathname === "/internal/acks") return handleInternalAcks(request, env, taskDO);
+      return json({ error: true, status: 404, msg: "Unknown internal route." }, 404);
     }
 
     // Must precede the GET-only guard: tophub POSTs here, and every retry of a
