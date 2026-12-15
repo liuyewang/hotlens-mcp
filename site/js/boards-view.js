@@ -10,6 +10,16 @@
 
 import { PAGE_SIZE, filterItems } from "./boards-api.js";
 
+const localTime = new Intl.DateTimeFormat("en-US", {
+  year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+  hourCycle: "h23", timeZone: "Asia/Shanghai",
+});
+
+export function captureLabel(timestamp) {
+  if (!Number.isFinite(Date.parse(timestamp))) return "Capture time unavailable";
+  return `Captured ${localTime.format(new Date(timestamp))} Beijing time`;
+}
+
 const STATUS_LABELS = {
   fresh: "Fresh",
   stale: "Stale",
@@ -105,7 +115,7 @@ export function renderBoard(documentImpl, board, item, index = 0, actions) {
   if (item.platform) metaParts.push(item.platform);
   if (item.publishedAt) metaParts.push(`Published ${item.publishedAt}`);
   const capturedAt = item.capturedAt ?? board.capturedAt;
-  if (capturedAt) metaParts.push(`Captured ${capturedAt}`);
+  if (capturedAt) metaParts.push(captureLabel(capturedAt));
   metaParts.forEach((part) => meta.appendChild(setText(documentImpl, "span", "board-meta-part", part)));
   meta.appendChild(renderStatus(documentImpl, board.status));
   body.appendChild(meta);

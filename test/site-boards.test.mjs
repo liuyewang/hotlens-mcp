@@ -49,7 +49,14 @@ function richBoard(overrides = {}) {
 
 test("page shell loads only local CSS/JS and exposes the required controls", () => {
   const html = read("site/boards.html");
-  assert.match(html, /<link rel="stylesheet" href="\/boards\.css">/);
+  assert.match(html, /<link rel="stylesheet" href="\/base\.css">\s*<link rel="stylesheet" href="\/boards\.css">/);
+  assert.doesNotMatch(html, /<style\b|\sstyle\s*=|\son\w+\s*=|<link rel="stylesheet" href="https?:/i);
+  assert.match(html, /<a [^>]*href="\/boards"[^>]*aria-current="page"/);
+  assert.match(html, /<h1[^>]*>Trending boards<\/h1>/);
+  assert.match(html, /<h2 id="board-heading">/);
+  assert.match(html, /<label[^>]*for="board-search"/);
+  assert.match(html, /id="category-chips" role="group" aria-label="Categories"/);
+  assert.match(html, /id="platform-chips" role="group" aria-label="Boards"/);
   assert.match(html, /<script type="module" src="\/js\/boards\.js"><\/script>/);
   assert.match(html, /id="board-search" type="search"/);
   assert.match(html, /id="board-status" role="status" aria-live="polite"/);
@@ -71,7 +78,7 @@ test("visibleItems windows to the larger of PAGE_SIZE and count, after query fil
   assert.equal(visibleItems(items, "no match", 12).length, 0);
 });
 
-test("body and secondary text meet normal-text contrast in the boards stylesheet", () => {
+test("reader text, capture times and selected categories contrast with their actual surfaces", () => {
   const css = read("site/boards.css");
   const luminance = (hex) => {
     const channels = hex.match(/\w\w/g).map((part) => parseInt(part, 16) / 255)
@@ -82,12 +89,19 @@ test("body and secondary text meet normal-text contrast in the boards stylesheet
     const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
     return (l1 + 0.05) / (l2 + 0.05);
   };
-  const body = css.match(/body\s*\{[^}]*color:\s*(#[0-9a-f]{3,6})/i);
-  const muted = css.match(/\.board-meta\s*\{[^}]*color:\s*(#[0-9a-f]{3,6})/i);
-  assert.ok(body, "body color declared");
-  assert.ok(muted, "meta color declared");
-  assert.ok(contrast(body[1], "#08090a") >= 4.5, `body contrast ${body[1]}`);
-  assert.ok(contrast(muted[1], "#08090a") >= 4.5, `meta contrast ${muted[1]}`);
+  const palette = new Map([...css.matchAll(/(--[\w-]+)\s*:\s*(#[\da-f]{6})\b/gi)].map(([, name, hex]) => [name, hex]));
+  const color = (rule, property) => {
+    const value = rule?.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`))?.[1].trim();
+    const hex = palette.get(value?.match(/^var\((--[\w-]+)\)$/)?.[1]) ?? value;
+    assert.match(hex ?? "", /^#[\da-f]{6}$/i, `expected a color for ${property} in ${rule}`);
+    return hex;
+  };
+  const reader = css.match(/\.board-reader\s*\{([^}]+)\}/)?.[1];
+  const meta = css.match(/\.board-meta\s*\{([^}]+)\}/)?.[1];
+  const selected = css.match(/#category-chips \.chip\[aria-pressed="true"\]\s*\{([^}]+)\}/)?.[1];
+  assert.ok(contrast(color(reader, "color"), color(reader, "background")) >= 4.5);
+  assert.ok(contrast(color(meta, "color"), color(reader, "background")) >= 4.5);
+  assert.ok(contrast(color(selected, "color"), color(selected, "background")) >= 4.5);
 });
 
 test("rich media card renders lazy no-referrer empty-alt image, real rank and 01:00 duration", () => {
@@ -603,4 +617,9 @@ test("boards public sources never expose aggregator, account, internal paths or 
   for (const source of sources) {
     assert.doesNotMatch(source, /tophub|rebang|delivery_id|ledger|snapshot:rebang|ops\/ego/i);
   }
+});
+
+test("a capture time has a human-readable date and explicit time zone", () => {
+  const card = renderBoard(new FakeDocument(), richBoard(), richItem(), 0);
+  assert.match(card.querySelector(".board-meta").textContent, /Dec 3, 2026.*10:00 Beijing time/);
 });

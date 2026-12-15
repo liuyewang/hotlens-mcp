@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 
 test("public onboarding is complete and does not promise universal English", () => {
   const readme = read("README.md");
-  const site = read("site/index.html");
+  const site = read("site/index.html") + read("site/home.css");
   const pkg = JSON.parse(read("package.json"));
   const registry = JSON.parse(read("server.json"));
   assert.match(readme, /"mcpServers"/);
@@ -24,7 +24,7 @@ test("public onboarding is complete and does not promise universal English", () 
 });
 
 test("first-run navigation and table semantics survive narrow screens", () => {
-  const site = read("site/index.html");
+  const site = read("site/index.html") + read("site/home.css");
   assert.match(site, /class="nav-primary" href="#brief"/);
   assert.match(site, /class="nav-primary" href="#install"/);
   assert.match(site, /class="table-scroll" tabindex="0" role="region" aria-label="HotLens boards by category"/);
@@ -33,7 +33,7 @@ test("first-run navigation and table semantics survive narrow screens", () => {
 });
 
 test("homepage exposes a boards entry in primary nav and lists it in the sitemap", () => {
-  const site = read("site/index.html");
+  const site = read("site/index.html") + read("site/home.css");
   const sitemap = read("site/sitemap.xml");
   assert.match(site, /<a class="nav-primary" href="\/boards">Browse boards<\/a>/);
   // Existing Brief and Install nav anchors keep their order; the boards entry sits between them.
@@ -56,34 +56,39 @@ function contrast(a, b) {
 }
 
 test("meaningful secondary text meets normal-text contrast", () => {
-  assert.ok(contrast("#8b9098", "#101214") >= 4.5);
-  assert.ok(contrast("#8b9098", "#08090a") >= 4.5);
+  const base = read("site/base.css");
+  const muted = base.match(/--muted:\s*(#[a-f0-9]+)/)[1];
+  const pale = base.match(/--pale:\s*(#[a-f0-9]+)/)[1];
+  assert.ok(contrast(muted, pale) >= 4.5);
+  assert.ok(contrast(muted, "#ffffff") >= 4.5);
 });
 
 test("copy controls are real buttons with a 44px target and a manual-copy fallback", () => {
-  const site = read("site/index.html");
+  const site = read("site/index.html") + read("site/home.css");
   const copyButtons = [...site.matchAll(/<button[^>]*data-copy="[^"]*"[^>]*>/g)].map((m) => m[0]);
   assert.ok(copyButtons.length >= 2, "two install copy buttons rendered");
   for (const btn of copyButtons) {
     assert.match(btn, /type="button"/);
   }
-  assert.match(site, /\.button\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(site, /\.button[^{}]*\{[^}]*min-height:\s*44px/s);
   assert.match(site, /catch\s*\{/);
   assert.match(site, /range\.selectNodeContents\(code\)/);
   assert.match(site, /Automatic copy failed\. The text is selected; press Ctrl\+C or Command\+C\./);
   assert.match(site, /Copied to clipboard\./);
 });
 
-test("hero carries two real CTA anchors to the brief and install sections", () => {
-  const site = read("site/index.html");
-  assert.match(site, /<a class="button button-primary" href="#brief">Read the latest brief<\/a>/);
-  assert.match(site, /<a class="button button-secondary" href="#install">Add to your agent<\/a>/);
+test("the reader starts on the brief and the header links to both reading and installation", () => {
+  const site = read("site/index.html") + read("site/home.css");
+  const nav = site.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.match(nav, /href="#brief" aria-current="page">Brief<\/a>/);
+  assert.match(nav, /href="#install">Get MCP<\/a>/);
+  assert.ok(site.indexOf('id="brief-app"') < site.indexOf('id="install"'));
   assert.match(site, /stdio MCP server/i);
   assert.match(site, /client configuration/i);
 });
 
 test("category table scroll region locks a 720px minimum and a focus outline", () => {
-  const site = read("site/index.html");
+  const site = read("site/index.html") + read("site/home.css");
   assert.match(site, /\.table-scroll table\s*\{[^}]*min-width:\s*720px/s);
   assert.match(site, /\.table-scroll:focus-visible\s*\{[^}]*outline/s);
 });

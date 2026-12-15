@@ -7,21 +7,17 @@
  * selected board are written to the URL — the search term stays session-local.
  */
 
-import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, normalizeSnapshot } from "./boards-api.js";
-import { visibleItems, renderBoard } from "./boards-view.js";
+import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js";
+import { renderBoard, captureLabel } from "./boards-view.js";
 import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js";
 import { shareOrCopy } from "./boards-share.js";
 
 const DEFAULT_CATEGORY = "ent";
 
-function isAbortError(error) {
-  return error?.name === "AbortError" || /abort/i.test(error?.message ?? "");
-}
-
 function readUrlParams(locationImpl) {
   const params = new URLSearchParams(locationImpl?.search ?? "");
   return {
-    category: params.get("category") || DEFAULT_CATEGORY,
+    category: params.get("category"),
     boardHash: params.get("board"),
   };
 }
@@ -32,15 +28,20 @@ export function createBoardsController(documentImpl, options = {}) {
   const historyImpl = options.history
     ?? (typeof globalThis.history !== "undefined" ? globalThis.history : { replaceState() {} });
   const initial = options.params ?? readUrlParams(options.location);
+  const categories = (manifest.categories ?? []).map(category => category.id);
+  const linkedBoard = manifest.boards?.find(board => board.hashid === initial.boardHash);
+  const category = [initial.category, ...(linkedBoard?.categories ?? []), DEFAULT_CATEGORY]
+    .find(id => categories.includes(id)) ?? categories[0] ?? DEFAULT_CATEGORY;
 
   const state = {
-    category: initial.category,
+    category,
     boardHash: initial.boardHash,
     query: "",
     visibleCount: PAGE_SIZE,
     favoritesOnly: false,
     boards: [],
     status: "loading",
+    notice: "",
     error: null,
   };
 
@@ -71,16 +72,11 @@ export function createBoardsController(documentImpl, options = {}) {
   fallbackRoot.className = "board-share-fallback";
   if (documentImpl.body) documentImpl.body.appendChild(fallbackRoot);
 
-  function currentBoards() {
-    if (!state.boardHash) return state.boards;
-    return state.boards.filter((board) => board.hashid === state.boardHash);
-  }
-
   function syncUrl() {
     const params = new URLSearchParams();
     params.set("category", state.category);
     if (state.boardHash) params.set("board", state.boardHash);
-    historyImpl.replaceState(state, "", `/boards?${params.toString()}`);
+    historyImpl.replaceState({ category: state.category, boardHash: state.boardHash }, "", `/boards?${params.toString()}`);
   }
 
   function renderCategoryChips() {
@@ -113,8 +109,7 @@ export function createBoardsController(documentImpl, options = {}) {
     }
   }
 
-  function renderHeading() {
-    const selected = currentBoards()[0];
+  function renderHeading(selected) {
     if (elements.heading) {
       elements.heading.textContent = state.favoritesOnly
         ? "Saved on this browser"
@@ -123,11 +118,11 @@ export function createBoardsController(documentImpl, options = {}) {
           : "Boards";
     }
     if (elements.meta) {
-      elements.meta.replaceChildren();
+      elements.meta.textContent = "";
       if (state.favoritesOnly) {
         elements.meta.textContent = "Saved locally on this browser; not synced across devices.";
       } else if (selected) {
-        elements.meta.textContent = selected.capturedAt ? `Captured ${selected.capturedAt}` : "";
+        elements.meta.textContent = captureLabel(selected.capturedAt);
       }
     }
   }
@@ -139,27 +134,28 @@ export function createBoardsController(documentImpl, options = {}) {
     list.appendChild(note);
   }
 
-  function renderList() {
+  function renderList(selected, matches) {
     const list = elements.list;
     if (!list) return;
     list.replaceChildren();
-
-    if (state.status === "error") {
-      renderEmptyMessage(list, "Could not load this category.");
-      return;
-    }
 
     if (state.favoritesOnly) {
       renderFavorites(list);
       return;
     }
 
-    const boards = currentBoards();
-    const matched = boards.flatMap((board) =>
-      visibleItems(board.items, state.query, state.visibleCount).map((item) => ({ board, item })),
-    );
+    if (state.status === "error") {
+      renderEmptyMessage(list, "Could not load this category.");
+      return;
+    }
 
-    if (state.query && matched.length === 0) {
+    if (state.status === "loading") return;
+
+    if (!selected?.items.length) {
+      renderEmptyMessage(list, "No items in this snapshot");
+      return;
+    }
+    if (matches.length === 0) {
       renderEmptyMessage(list, "No results in this board");
       const reset = documentImpl.createElement("button");
       reset.type = "button";
@@ -169,17 +165,9 @@ export function createBoardsController(documentImpl, options = {}) {
       return;
     }
 
-    if (!state.query && boards.length === 0) {
-      renderEmptyMessage(list, "No items in this snapshot");
-      return;
-    }
-
-    for (const board of boards) {
-      const items = visibleItems(board.items, state.query, state.visibleCount);
-      items.forEach((item, itemIndex) => {
-        list.appendChild(renderBoard(documentImpl, board, item, itemIndex, cardActions(item)));
-      });
-    }
+    matches.slice(0, state.visibleCount).forEach((item, itemIndex) => {
+      list.appendChild(renderBoard(documentImpl, selected, item, itemIndex, cardActions(item)));
+    });
   }
 
   function cardActions(item) {
@@ -237,37 +225,34 @@ export function createBoardsController(documentImpl, options = {}) {
     });
   }
 
-  function renderStatusLine() {
+  function renderStatusLine(total) {
     const status = elements.status;
     if (!status) return;
-    if (!favoritesStore.persistent) {
-      status.textContent = SESSION_ONLY_MESSAGE;
-      return;
-    }
-    if (state.status === "loading") {
+    if (state.favoritesOnly) {
+      const count = favoritesStore.list().length;
+      status.textContent = `Showing ${count} saved ${count === 1 ? "item" : "items"} on this browser`;
+    } else if (state.status === "loading") {
       status.textContent = "Loading trending boards…";
     } else if (state.status === "error") {
       status.textContent = `Could not load the latest snapshot: ${state.error ?? "unknown error"}`;
     } else if (state.status === "empty") {
       status.textContent = "No items in this snapshot";
-    } else if (state.favoritesOnly) {
-      const total = favoritesStore.list().length;
-      status.textContent = `Showing ${total} saved ${total === 1 ? "item" : "items"} on this browser`;
     } else {
-      const total = currentBoards().reduce((sum, board) => sum + board.items.length, 0);
       status.textContent = `Showing ${Math.min(state.visibleCount, total)} of ${total} items`;
     }
+    if (state.notice && !state.favoritesOnly) status.textContent = state.notice + " " + status.textContent;
+    if (!favoritesStore.persistent) status.textContent += " " + SESSION_ONLY_MESSAGE;
   }
 
   function renderRetry() {
     const area = elements.retryArea;
     if (!area) return;
     area.replaceChildren();
-    if (state.status !== "error") return;
+    if (state.favoritesOnly || !["error", "empty"].includes(state.status)) return;
 
     const message = documentImpl.createElement("p");
     message.className = "board-retry-message";
-    message.textContent = state.error ?? "Snapshot request failed";
+    message.textContent = state.error ?? "No usable entries in this snapshot.";
 
     const retry = documentImpl.createElement("button");
     retry.type = "button";
@@ -282,17 +267,10 @@ export function createBoardsController(documentImpl, options = {}) {
     area.append(message, retry, raw);
   }
 
-  function renderLoadMore() {
+  function renderLoadMore(total) {
     const button = elements.loadMore;
     if (!button) return;
-    const boards = currentBoards();
-    const total = boards.reduce((sum, board) => sum + board.items.length, 0);
-    const visible = visibleItems(
-      boards.flatMap((board) => board.items),
-      state.query,
-      total,
-    ).length;
-    const atEnd = state.visibleCount >= visible;
+    const atEnd = state.visibleCount >= total;
     const hidden = state.favoritesOnly || state.status !== "ready" || atEnd;
     button.hidden = hidden;
     if (hidden) button.setAttribute("hidden", "");
@@ -329,43 +307,50 @@ export function createBoardsController(documentImpl, options = {}) {
   }
 
   function renderAll() {
+    const selected = state.boards.find(board => board.hashid === state.boardHash);
+    const matches = filterItems(selected?.items ?? [], state.query);
+    if (elements.search) {
+      elements.search.disabled = state.status !== "ready" || state.favoritesOnly;
+      elements.search.value = state.favoritesOnly ? "" : state.query;
+    }
     renderCategoryChips();
     renderPlatformChips();
     renderFavoritesChip();
     renderClearSaved();
-    renderHeading();
-    renderList();
-    renderStatusLine();
+    renderHeading(selected);
+    renderList(selected, matches);
+    renderStatusLine(matches.length);
     renderRetry();
-    renderLoadMore();
+    renderLoadMore(matches.length);
   }
 
   async function loadCategory() {
     if (abortController) abortController.abort();
     abortController = new AbortController();
+    const { signal } = abortController;
+    state.boards = [];
     state.status = "loading";
+    state.notice = "";
     state.error = null;
     renderAll();
 
     try {
-      const payload = await fetchCategory(state.category, {
-        fetchImpl,
-        signal: abortController.signal,
-      });
+      const payload = await fetchCategory(state.category, { fetchImpl, signal });
+      if (signal.aborted) return;
       const view = normalizeSnapshot(payload, manifest, state.category);
       state.boards = view.boards;
-      state.boardHash = null;
-      state.visibleCount = PAGE_SIZE;
-      state.status = state.boards.length > 0 ? "ready" : "empty";
+      for (const board of state.boards) {
+        for (const item of board.items) item.platform ??= board.label;
+      }
+      chooseBoard(state.boardHash);
       state.error = null;
       syncUrl();
       renderAll();
     } catch (error) {
-      if (isAbortError(error)) return;
+      if (signal.aborted) return;
       state.status = "error";
       state.error = error instanceof Error ? error.message : String(error);
       state.boards = [];
-      state.boardHash = null;
       renderAll();
     }
   }
@@ -373,13 +358,26 @@ export function createBoardsController(documentImpl, options = {}) {
   function setCategory(category) {
     state.category = category;
     state.boardHash = null;
+    state.query = "";
+    state.favoritesOnly = false;
     state.visibleCount = PAGE_SIZE;
+    syncUrl();
     return loadCategory();
   }
 
-  function selectBoard(hashid) {
-    state.boardHash = hashid;
+  function chooseBoard(hashid) {
+    const requested = state.boards.find(board => board.hashid === hashid);
+    const selected = requested ?? state.boards.find(board => board.items.length) ?? state.boards[0];
+    state.notice = hashid && !requested ? "The requested board is unavailable." : "";
+    state.boardHash = selected?.hashid ?? null;
+    state.status = selected?.items.length ? "ready" : "empty";
     state.visibleCount = PAGE_SIZE;
+  }
+
+  function selectBoard(hashid) {
+    chooseBoard(hashid);
+    state.query = "";
+    state.favoritesOnly = false;
     renderAll();
     syncUrl();
   }

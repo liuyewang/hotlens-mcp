@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HotLens — China Trending Topics API &amp; Free MCP Server</title>
+<title>HotLens · China Trends in English, API &amp; MCP</title>
 <meta name="description" content="34 Chinese boards, a free English daily brief, and optional BYOK explanations. No account, no API key.">
 <link rel="canonical" href="https://hotlens.ai/">
 <link rel="alternate" type="application/json" title="Latest English brief" href="https://api.hotlens.ai/brief">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#08090a">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hotlens.ai/">
 <meta property="og:site_name" content="HotLens">
-<meta property="og:title" content="HotLens — China Trending Topics API &amp; Free MCP Server">
+<meta property="og:title" content="HotLens · China Trends in English, API &amp; MCP">
 <meta property="og:description" content="34 Chinese boards across Weibo, Douyin, Xiaohongshu, WeChat Official Accounts and more, with a free English daily brief and optional BYOK explanations.">
-<meta property="og:image" content="https://hotlens.ai/og.png">
+<meta property="og:image" content="https://hotlens.ai/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="HotLens — China Trending Topics MCP Server, Free">
+<meta name="twitter:title" content="HotLens · China Trends in English, API &amp; MCP">
 <meta name="twitter:description" content="34 Chinese boards with a free English daily brief and optional BYOK explanations. No account, no API key.">
-<meta name="twitter:image" content="https://hotlens.ai/og.png">
+<meta name="twitter:image" content="https://hotlens.ai/og.png?v=2">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -52,452 +52,106 @@
   "keywords": "MCP server, China trending topics, Weibo hot search, Douyin, Xiaohongshu, WeChat, Pinduoduo, Zhihu, Bilibili, Chinese social media API, free, Claude, AI agent"
 }
 </script>
-<style>
-  :root {
-    --bg: #08090a;
-    --card: #101214;
-    --line: #1e2124;
-    --text: #e7e8ea;
-    --muted: #8b9098;
-    --accent: #6ee7b7;
-    --warn: #f0b429;
-    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: inherit; }
-  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
-
-  header {
-    position: sticky; top: 0; z-index: 10;
-    background: rgba(8,9,10,.82);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--line);
-  }
-  .nav { display: flex; align-items: center; justify-content: space-between; height: 60px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -.01em; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px rgba(110,231,183,.7); }
-  .nav-links { display: flex; gap: 22px; font-size: 14px; color: var(--muted); }
-  .nav-links a { text-decoration: none; }
-  .nav-links a:hover { color: var(--text); }
-
-  section { padding: 96px 0; border-bottom: 1px solid var(--line); }
-
-  .eyebrow {
-    font-family: var(--mono);
-    font-size: 12px;
-    letter-spacing: .16em;
-    text-transform: uppercase;
-    color: var(--accent);
-    margin-bottom: 18px;
-  }
-  h1 {
-    font-size: clamp(34px, 5.2vw, 58px);
-    line-height: 1.08;
-    letter-spacing: -.03em;
-    font-weight: 680;
-    margin: 0 0 20px;
-    max-width: 15ch;
-  }
-  .sub {
-    color: var(--muted);
-    font-size: 18px;
-    max-width: 62ch;
-    margin: 0 0 48px;
-  }
-
-  .compare {
-    display: grid;
-    grid-template-columns: 1fr 40px 1fr;
-    align-items: stretch;
-    gap: 0;
-    margin-bottom: 44px;
-  }
-  .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 22px;
-    min-width: 0;
-  }
-  .card .tag {
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    color: var(--muted);
-    margin-bottom: 14px;
-  }
-  .card.raw .headline {
-    font-size: 22px;
-    line-height: 1.35;
-    color: var(--muted);
-  }
-  .card.out { border-color: rgba(110,231,183,.35); background: linear-gradient(180deg, rgba(110,231,183,.05), rgba(16,18,20,.9) 55%); }
-  .card.out .headline { font-size: 22px; line-height: 1.35; font-weight: 600; }
-  .card.out .why { margin-top: 12px; color: var(--muted); font-size: 14.5px; }
-  .meta { margin-top: 16px; font-family: var(--mono); font-size: 12px; color: var(--accent); }
-  .arrow {
-    display: flex; align-items: center; justify-content: center;
-    color: var(--muted); font-size: 20px;
-  }
-  .example-note { font-family: var(--mono); font-size: 12px; color: #8b9098; margin-top: 14px; }
-
-  .install-box {
-    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-    background: #0d0f11;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 16px 18px;
-    max-width: 620px;
-  }
-  code, .mono { font-family: var(--mono); }
-  .cmd { font-size: 15px; color: var(--text); overflow-x: auto; white-space: nowrap; }
-  .cmd .prompt { color: var(--accent); margin-right: 8px; }
-  .copy { margin-left: auto; font-family: var(--mono); }
-  .hint { color: var(--muted); font-size: 13px; margin-top: 14px; }
-
-  .table-scroll { overflow-x: auto; max-width: 100%; }
-  .table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-  .table-scroll table { min-width: 720px; }
-  .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 7px; font-weight: 600; }
-  .button-primary { background: var(--accent); color: #08090a; }
-  .button-secondary { background: #1a1d21; border: 1px solid #343a40; color: var(--text); cursor: pointer; }
-  .button-secondary:hover { border-color: var(--accent); }
-  .copy-status { min-height: 20px; color: #8b9098; font-size: 12px; }
-  .hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 20px; }
-  .hero-ctas a { text-decoration: none; }
-
-  h2 {
-    font-size: clamp(24px, 3vw, 32px);
-    letter-spacing: -.02em;
-    font-weight: 650;
-    margin: 0 0 10px;
-  }
-  .lead { color: var(--muted); margin: 0 0 40px; max-width: 60ch; }
-
-  .tool-grid { display: grid; gap: 20px; }
-  .tool {
-    display: grid;
-    grid-template-columns: 1.05fr 1fr;
-    gap: 20px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    overflow: hidden;
-  }
-  .tool-info { padding: 24px; }
-  .tool-name { font-family: var(--mono); font-size: 15px; color: var(--accent); margin-bottom: 8px; }
-  .tool-desc { font-size: 14.5px; color: var(--muted); margin: 0; }
-  .tool-desc strong { color: var(--text); font-weight: 600; }
-  pre {
-    margin: 0;
-    background: #0b0d0f;
-    border-left: 1px solid var(--line);
-    padding: 22px;
-    overflow-x: auto;
-    font-family: var(--mono);
-    font-size: 12.5px;
-    line-height: 1.65;
-    color: #b9bec7;
-  }
-  pre .k { color: #8ab4f8; }
-  pre .s { color: var(--accent); }
-  pre .c { color: #5f646c; }
-
-  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
-  th, td { text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
-  td:first-child { font-weight: 550; }
-  .pill {
-    display: inline-block; font-family: var(--mono); font-size: 11px;
-    padding: 2px 8px; border-radius: 999px; letter-spacing: .04em;
-  }
-  .pill.ok { color: var(--accent); background: rgba(110,231,183,.1); border: 1px solid rgba(110,231,183,.25); }
-  .pill.wait { color: var(--warn); background: rgba(240,180,41,.08); border: 1px solid rgba(240,180,41,.25); }
-  .note {
-    margin-top: 26px; padding: 18px 20px;
-    border: 1px solid var(--line); border-left: 2px solid var(--accent);
-    border-radius: 0 10px 10px 0;
-    color: var(--muted); font-size: 14.5px;
-  }
-
-  .cta { text-align: center; padding: 110px 0; }
-  .cta h2 { margin-bottom: 26px; }
-  .big-cmd {
-    display: inline-flex; align-items: center; gap: 12px;
-    background: #0d0f11; border: 1px solid #2a2e33; border-radius: 12px;
-    padding: 16px 24px; font-family: var(--mono); font-size: 16px;
-    margin-bottom: 26px;
-  }
-  .links { display: flex; gap: 18px; justify-content: center; font-size: 14px; color: var(--muted); flex-wrap: wrap; }
-  .links span { color: #5f646c; }
-
-  .brief-status { min-height: 1.6em; margin: 8px 0 0; color: var(--accent); font-size: 15px; }
-  .brief-status[data-stale="true"] { color: var(--warn); }
-  .brief-meta { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
-  .brief-platforms, .brief-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 14px; }
-  .brief-app button[type="button"] {
-    min-height: 44px; background: #1a1d21; color: var(--text);
-    border: 1px solid #343a40; border-radius: 8px;
-    padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer;
-  }
-  .brief-app button[type="button"]:hover { border-color: var(--accent); }
-  .brief-platforms button[type="button"][aria-pressed="true"] {
-    border-color: rgba(110,231,183,.5); color: var(--accent); background: rgba(110,231,183,.08);
-  }
-  #brief :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-  .brief-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-  .brief-list[data-quick="true"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 266px), 1fr)); }
-  .brief-list li {
-    display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere;
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
-  }
-  .brief-list a { font-weight: 600; text-decoration: none; line-height: 1.4; }
-  .brief-list a:hover { color: var(--accent); text-decoration: underline; }
-  .brief-gloss { margin: 8px 0 0; color: #bec2c8; font-size: 15px; max-width: 76ch; }
-  .brief-source { margin: auto 0 0; padding-top: 14px; color: var(--muted); font: 12px/1.5 var(--mono); }
-  .brief-actions, .brief-empty, .brief-api { color: var(--muted); font-size: 14px; }
-  .brief-actions .brief-raw { margin-left: auto; }
-  .brief-raw { display: inline-block; color: var(--accent); padding: 10px; }
-  .brief-app textarea { width: 100%; padding: 12px; font: 14px/1.5 var(--mono); background: var(--card); color: var(--text); }
-  .brief-api summary { width: fit-content; padding: 12px 0; cursor: pointer; color: var(--text); }
-  @media (max-width: 560px) {
-    .brief-actions .brief-raw { margin-left: 0; padding-left: 0; }
-  }
-
-  footer { padding: 34px 0; color: #8b9098; font-size: 12px; }
-  .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-
-  @media (max-width: 860px) {
-    .compare { grid-template-columns: 1fr; }
-    .arrow { padding: 12px 0; transform: rotate(90deg); }
-    .tool { grid-template-columns: 1fr; }
-    pre { border-left: none; border-top: 1px solid var(--line); }
-    section { padding: 68px 0; }
-  }
-
-  @media (max-width: 640px) {
-    .topnav { display: flex; gap: 12px; font-size: 13px; }
-    .topnav .nav-secondary { display: none; }
-  }
-</style>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/home.css">
+<link rel="preload" as="image" href="/river.svg">
+<link rel="preconnect" href="https://api.hotlens.ai" crossorigin>
 </head>
 <body>
-
-<header>
+<header class="site-head">
   <div class="wrap nav">
-    <div class="brand"><span class="dot"></span> HotLens</div>
-    <nav class="nav-links topnav">
-      <a class="nav-primary" href="#brief">Brief</a>
+    <a class="brand" href="/"><img src="/favicon.svg?v=2" width="34" height="34" alt="">HotLens</a>
+    <nav class="primary-nav" aria-label="Primary">
+      <a class="nav-primary" href="#brief" aria-current="page">Brief</a>
       <a class="nav-primary" href="/boards">Browse boards</a>
-      <a class="nav-primary" href="#install">Install</a>
-      <a class="nav-secondary" href="#tools">Tools</a>
-      <a class="nav-secondary" href="#sources">Sources</a>
+      <a class="nav-minor" href="#sources">Sources</a>
+      <a class="nav-primary" href="#install">Get MCP</a>
     </nav>
   </div>
 </header>
 
 <main>
-
-<section class="hero">
-  <div class="wrap">
-    <div class="eyebrow">MCP Server</div>
-    <h1>What’s trending in China, explained in English.</h1>
-    <p class="sub">
-      Read the English brief for selected stories or explore 34 boards in Chinese.
-      Follow the original links, check when each board was captured, and use your own model
-      for a deeper explanation.
-    </p>
-
-    <div class="compare">
-      <div class="card raw">
-        <div class="tag">Original headline · Weibo</div>
-        <div class="headline">孙颖莎11比0后笑了</div>
-        <div class="example-note">Literal: "Sun Yingsha smiled after 11–0." Who? Why does it matter? Unclear.</div>
-      </div>
-      <div class="arrow">→</div>
-      <div class="card out">
-        <div class="tag">HotLens · explain_topic</div>
-        <div class="headline">Sun Yingsha's 11–0 win sparks a debate about sportsmanship</div>
-        <div class="why">
-          A table-tennis star's reaction after a shutout became a proxy argument about whether
-          dominant athletes should show restraint. Trending #1 on Weibo, absent from Bilibili's ranking.
+  <section id="brief">
+    <div class="wrap">
+      <div class="cover">
+        <div>
+          <h1>The China Brief</h1>
+          <p>What’s trending in China, explained in English.</p>
+          <div class="edition">
+            <label class="calendar">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="2" y="4" width="16" height="14" rx="3"/><path d="M6 2v4m8-4v4M2 9h16M6 13h2m4 0h2"/></svg>
+              <span id="edition-label">Choose an edition</span>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><path d="m3 6 5 5 5-5"/></svg>
+              <input id="edition-date" type="date" name="brief" aria-label="Choose an edition" min="2026-12-02" required>
+            </label>
+          </div>
         </div>
-        <div class="meta">confidence: medium · entities: Sun Yingsha</div>
-        <div class="example-note">Illustrative output. Real values are generated at query time with your own model.</div>
+      </div>
+      <div class="edition-notes">
+        <p id="brief-status" role="status" aria-live="polite">Loading the latest English brief…</p>
+        <a href="/boards">Browse all boards</a>
+      </div>
+      <div id="brief-app" class="brief-app"></div>
+      <noscript><a href="https://api.hotlens.ai/brief">Read the latest brief as JSON</a>. The interactive reader requires JavaScript.</noscript>
+      <details class="brief-api">
+        <summary>Read the brief via API</summary>
+        <div class="install-box">
+          <code>curl https://api.hotlens.ai/brief</code>
+          <button type="button" class="button copy" data-copy="curl https://api.hotlens.ai/brief">Copy</button>
+        </div>
+        <p>Replace <code>/brief</code> with <code>/brief/YYYY-MM-DD</code> to cite a specific edition. The date above refers to the edition. Check the original platform for later changes.</p>
+      </details>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap install-grid">
+      <div>
+        <h2>Bring HotLens to your AI assistant</h2>
+        <p>Check a ranking, compare platforms or pull in a source as you write. Public data is free. For deeper explanations, connect your own model. Provider charges may apply.</p>
+        <a href="https://github.com/liuyewang/hotlens-mcp#readme">Read the setup guide</a>
+      </div>
+      <div class="setup">
+        <h3>Install the MCP server</h3>
+        <p>Use Node.js 18 or newer. Run this in a terminal to start the stdio MCP server.</p>
+        <div class="install-box">
+          <code>npx -y hotlens-mcp</code>
+          <button type="button" class="button copy" data-copy="npx -y hotlens-mcp">Copy</button>
+        </div>
+        <details>
+          <summary>Show MCP client configuration</summary>
+          <pre><code>{
+  "mcpServers": {
+    "hotlens": {
+      "command": "npx",
+      "args": ["-y", "hotlens-mcp"]
+    }
+  }
+}</code></pre>
+          <p>Restart your client after saving. Try asking “What are the top five Weibo stories? Show the original titles, links and capture times.”</p>
+        </details>
+        <p id="copy-status" role="status" aria-live="polite"></p>
       </div>
     </div>
-
-    <div class="hero-ctas">
-      <a class="button button-primary" href="#brief">Read the latest brief</a>
-      <a class="button button-secondary" href="#install">Add to your agent</a>
-    </div>
-
-    <div class="install-box">
-      <code class="cmd"><span class="prompt">$</span>npx -y hotlens-mcp</code>
-      <button type="button" class="button button-secondary copy" data-copy="npx -y hotlens-mcp">Copy</button>
-    </div>
-    <p id="copy-status" role="status" aria-live="polite" class="copy-status"></p>
-    <div class="hint">This starts the stdio MCP server from your terminal; it is not the full client configuration — the complete MCP client setup lives under Install.</div>
-    <div class="hint">No account, no API key, no per-user quota. 34 boards across 9 verticals — news, tech, entertainment, community, shopping, finance, government, newspapers, general — all free. English headlines come from the daily brief; explanations are opt-in (BYOK).</div>
-  </div>
-</section>
-
-<section id="brief">
-  <div class="wrap">
-    <h2>The English brief</h2>
-    <p id="brief-status" role="status" aria-live="polite" class="brief-status"></p>
-    <div id="brief-app" class="brief-app"></div>
-    <noscript>
-      <p class="hint"><a href="https://api.hotlens.ai/brief" rel="noopener">Read the raw brief JSON</a> without JavaScript.</p>
-    </noscript>
-    <p class="hint">
-      For original Chinese headlines and capture times, <a href="/boards">Browse all boards</a>.
-      English context covers only the stories in the brief.
-    </p>
-    <details class="brief-api">
-      <summary>Get the brief via API</summary>
-      <div class="install-box">
-        <code class="cmd"><span class="prompt">$</span>curl https://api.hotlens.ai/brief</code>
-        <button type="button" class="button button-secondary copy" data-copy="curl https://api.hotlens.ai/brief">Copy</button>
-      </div>
-      <p class="hint">
-        No API key required. For a published edition, use <code>/brief/YYYY-MM-DD</code>.
-      </p>
+  </section>
+  <section id="tools" class="wrap reference">
+    <details>
+      <summary>Explore the five MCP tools</summary>
+      <dl>
+        <dt>list_hot_topics</dt><dd>Read original headlines and source links. Ask for English context where available.</dd>
+        <dt>list_boards</dt><dd>Find a board by topic, platform or category.</dd>
+        <dt>cross_platform_view</dt><dd>Compare coverage and rankings for one topic. A missing result may be outside the scanned range.</dd>
+        <dt>get_history</dt><dd>Check a past ranking in your local archive. Only days you saved are available.</dd>
+        <dt>explain_topic</dt><dd>Get background and an explanation from your own model. Check its claims against the source.</dd>
+      </dl>
     </details>
-  </div>
-</section>
-
-<section id="tools">
-  <div class="wrap">
-    <h2>Five tools. One job each.</h2>
-    <p class="lead">
-      Every extra tool is another chance for an agent to pick the wrong one on the first call,
-      so a tool is added only when an existing one cannot do the work.
-      Fetch, discover, explain, compare, remember — five verbs, nothing spare.
-    </p>
-
-    <div class="tool-grid">
-
-      <div class="tool">
-        <div class="tool-info">
-          <div class="tool-name">list_hot_topics</div>
-          <p class="tool-desc">
-            <strong>When to call it:</strong> the user wants the latest available rankings,
-            or you need raw titles before explaining them.
-          </p>
-        </div>
-<pre>{
-  <span class="k">"platform"</span>: <span class="s">"baidu"</span>,
-  <span class="k">"limit"</span>: 10
-}
-
-<span class="c">→ items: [{</span>
-  <span class="k">"rank"</span>: 1,
-  <span class="k">"title"</span>: <span class="s">"…"</span>,
-  <span class="k">"heat"</span>: <span class="s">"7904807"</span>,
-  <span class="k">"fetched_at"</span>: <span class="s">"2026-12-02T…"</span>
-<span class="c">}]</span></pre>
-      </div>
-
-      <div class="tool">
-        <div class="tool-info">
-          <div class="tool-name">list_boards</div>
-          <p class="tool-desc">
-            <strong>When to call it:</strong> the user wants a niche community —
-            sports, stocks, design, local news — not the national hot list.
-            No account, no API key, no per-user quota.
-          </p>
-        </div>
-<pre>{
-  <span class="k">"category"</span>: <span class="s">"finance"</span>,
-  <span class="k">"limit"</span>: 20
-}
-
-<span class="c">→ 34 boards, e.g.</span>
-{ <span class="k">"domain"</span>: <span class="s">"xueqiu.com"</span>,
-  <span class="k">"name"</span>: <span class="s">"雪球"</span> }</pre>
-      </div>
-
-      <div class="tool">
-        <div class="tool-info">
-          <div class="tool-name">explain_topic</div>
-          <p class="tool-desc">
-            <strong>When to call it:</strong> a raw headline is not self-explanatory to a non-Chinese reader.
-            This is the core of the server.
-          </p>
-        </div>
-<pre>{
-  <span class="k">"title_en"</span>: <span class="s">"…"</span>,
-  <span class="k">"background"</span>: <span class="s">"…"</span>,
-  <span class="k">"why_it_matters"</span>: <span class="s">"…"</span>,
-  <span class="k">"entities"</span>: [<span class="s">"…"</span>],
-  <span class="k">"sentiment"</span>: <span class="s">"neutral"</span>,
-  <span class="k">"confidence"</span>: <span class="s">"medium"</span>
-}</pre>
-      </div>
-
-      <div class="tool">
-        <div class="tool-info">
-          <div class="tool-name">cross_platform_view</div>
-          <p class="tool-desc">
-            <strong>When to call it:</strong> the user asks whether an event is actually big,
-            or whether different audiences care about the same thing.
-          </p>
-        </div>
-<pre>{
-  <span class="k">"query"</span>: <span class="s">"孙颖莎"</span>,
-  <span class="k">"best_rank"</span>: 1,
-  <span class="k">"platforms_covering"</span>: 2,
-  <span class="k">"platforms_silent"</span>: [<span class="s">"juejin"</span>, <span class="s">"hackernews"</span>]
-}</pre>
-      </div>
-
-      <div class="tool">
-        <div class="tool-info">
-          <div class="tool-name">get_history</div>
-          <p class="tool-desc">
-            <strong>When to call it:</strong> the user asks what was trending yesterday,
-            or wants today compared against an earlier day. No live source can answer this.
-          </p>
-        </div>
-<pre>{
-  <span class="k">"date"</span>: <span class="s">"2026-12-01"</span>,
-  <span class="k">"platform"</span>: <span class="s">"weibo"</span>,
-  <span class="k">"limit"</span>: 30
-}
-
-<span class="c">→ 399 items/day, ~120 KB</span>
-<span class="c">  captured once a day,</span>
-<span class="c">  from the day you install</span></pre>
-      </div>
-
-    </div>
-  </div>
-</section>
-
-<section id="sources">
-  <div class="wrap">
-    <h2>What it reads</h2>
-    <p class="lead">
-      Browse 34 boards in 9 categories without a key. Each board updates on its own schedule.
-      If a refresh fails, you may see an earlier snapshot. Check the capture time before quoting a rank.
-    </p>
-    <p class="lead">
-      The list is short on purpose. A 4,000-board directory reads as generous until you
-      click one and get nothing — these 34 are the ones with data behind them.
-    </p>
-
+  </section>
+  <section id="sources" class="wrap reference">
+    <h2>Sources and coverage</h2>
+    <p>Explore <a href="/boards">34 Chinese boards in 9 categories</a>. Each board updates independently. If a refresh fails, you may see an earlier snapshot. Check the capture time before quoting a ranking.</p>
+    <p>Our English brief covers selected stories. Its publication time can differ from the original capture time. Some links open a changing search results page.</p>
+    <details>
+      <summary>View all sources by category</summary>
     <div class="table-scroll" tabindex="0" role="region" aria-label="HotLens boards by category">
     <table>
       <thead>
@@ -519,56 +173,16 @@
     </table>
     </div>
 
-    <p class="note-line">
-      Verticals are tags, not drawers. <b>WeChat Official Accounts</b> is filed under
-      entertainment, but its front page runs about 60% technology, finance and politics —
-      so it also answers to <code>category: "tech"</code> and <code>category: "general"</code>.
-      A <b>*</b> means the board belongs to several verticals, so it shows up in more than one row —
-      one board listed twice, not two boards. Every entry says where it truly lives in <code>primary</code>.
-      <b>Government</b> holds the National Bureau of Statistics (releases and read-outs), kept out of Finance
-      so an official number does not arrive mixed with stock commentary. <b>Newspapers</b> are not rankings:
-      no rank, no heat score, each item is a page headline from that day's edition — they answer
-      &ldquo;what is on tomorrow's front page&rdquo;, a different question from what is trending.
-    </p>
 
-    <div class="note">
-      <strong style="color:var(--text)">How it stays free:</strong>
-      <code>api.hotlens.ai</code> holds the upstream key, not your config — and it never
-      spends it per request. Every read is answered from a snapshot or the edge cache,
-      so the cost of a request is zero no matter how many people make it. The watchlist
-      snapshot refreshes once a day, and webhook pushes fill the gaps in between.
-    </div>
-  </div>
-</section>
-
-<section class="cta" id="install">
-  <div class="wrap">
-    <h2>Add it to your agent</h2>
-    <p class="lead" style="margin-bottom:24px">Requires Node.js 18 or newer. Restart your MCP client after saving the configuration.</p>
-    <pre style="max-width:620px;margin:0 auto 24px;text-align:left">{
-  <span class="k">"mcpServers"</span>: {
-    <span class="k">"hotlens"</span>: {
-      <span class="k">"command"</span>: <span class="s">"npx"</span>,
-      <span class="k">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"hotlens-mcp"</span>]
-    }
-  }
-}</pre>
-    <p class="hint" style="margin-top:26px">
-      First prompt: <code>Use HotLens to list the top 5 current Weibo topics. Keep the original Chinese titles and include source links and fetched_at.</code>
-    </p>
-    <p class="hint" style="margin-top:14px">
-      Explanations are optional BYOK: an OpenAI-compatible key. Any provider works — OpenAI, DeepSeek, Qwen, or a local endpoint.
-    </p>
-  </div>
-</section>
-
+      <p>Some boards belong to multiple categories. An asterisk marks a source listed more than once. Newspaper headlines appear in page order.</p>
+    </details>
+  </section>
 </main>
-
-<footer>
-  <div class="wrap foot">
-    <div>HotLens · MIT licensed · <a href="https://www.npmjs.com/package/hotlens-mcp" rel="noopener">hotlens-mcp on npm</a></div>
-    <div>Built for agents reading Chinese trending topics from outside.</div>
-  </div>
+<footer class="wrap">
+  <a class="brand" href="/"><img src="/favicon.svg?v=2" width="26" height="26" alt="">HotLens</a>
+  <a href="/#brief">Latest brief</a><a href="/boards">Boards</a>
+  <a href="/llms.txt">For agents</a><a href="https://github.com/liuyewang/hotlens-mcp">GitHub</a>
+  <a href="https://www.npmjs.com/package/hotlens-mcp">npm</a>
 </footer>
 
 <script type="module" src="/brief.js"></script>

@@ -3,68 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HotLens — China Trending Boards by Vertical</title>
-<meta name="description" content="Browse 34 Chinese trending boards across nine verticals. Original titles with source links, freshness and captured time, no account or API key.">
+<title>Trending boards in China · HotLens</title>
+<meta name="description" content="Explore original Chinese headlines across 34 boards in nine categories. Compare rankings, check capture times and open the sources.">
 <link rel="canonical" href="https://hotlens.ai/boards">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#08090a">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hotlens.ai/boards">
 <meta property="og:site_name" content="HotLens">
-<meta property="og:title" content="HotLens — China Trending Boards by Vertical">
-<meta property="og:description" content="34 Chinese trending boards across nine verticals, original titles with source links, freshness and captured time.">
-<meta property="og:image" content="https://hotlens.ai/og.png">
+<meta property="og:title" content="Trending boards in China · HotLens">
+<meta property="og:description" content="Explore original Chinese headlines across 34 boards in nine categories. Compare rankings, check capture times and open the sources.">
+<meta property="og:image" content="https://hotlens.ai/og.png?v=2">
+<link rel="stylesheet" href="/base.css">
 <link rel="stylesheet" href="/boards.css">
 </head>
 <body>
-<header>
+<header class="site-head">
   <div class="wrap nav">
-    <div class="brand"><span class="dot"></span> HotLens</div>
-    <nav class="nav-links topnav" aria-label="Primary">
-      <a class="nav-primary" href="/">Home</a>
-      <a class="nav-primary" href="/#brief">Daily English brief</a>
+    <a class="brand" href="/"><img src="/favicon.svg?v=2" width="34" height="34" alt="">HotLens</a>
+    <nav class="primary-nav" aria-label="Primary">
+      <a class="nav-primary" href="/#brief">Brief</a>
+      <a class="nav-primary" href="/boards" aria-current="page">Browse boards</a>
+      <a class="nav-minor" href="/#sources">Sources</a>
+      <a class="nav-primary" href="/#install">Get MCP</a>
     </nav>
   </div>
 </header>
 
-<main class="wrap">
-  <section class="board-controls" aria-labelledby="board-heading">
-    <div class="control-row">
-      <div class="chip-row" id="category-chips" role="group" aria-label="Categories"></div>
-      <button type="button" class="chip board-favorites" id="board-favorites">Favorites</button>
-    </div>
-    <div class="control-row">
-      <div class="chip-row" id="platform-chips" role="group" aria-label="Boards"></div>
-      <label class="board-search-label" for="board-search">Search this board</label>
-      <input id="board-search" type="search" class="board-search" name="q" autocomplete="off">
-    </div>
-  </section>
+<main class="wrap board-reader">
+  <div class="board-intro">
+    <h1>Trending boards</h1>
+    <p>Explore original headlines from 34 Chinese boards. Open a headline to check the source.</p>
+    <button type="button" class="board-favorites" id="board-favorites" aria-pressed="false">Favorites</button>
+  </div>
 
-  <section class="board-current">
-    <h1 id="board-heading">Boards</h1>
-    <p id="board-meta" class="board-meta"></p>
-    <p id="board-status" role="status" aria-live="polite"></p>
-  </section>
+  <noscript>
+    <p>Turn on JavaScript to browse the boards, or read the
+      <a href="https://api.hotlens.ai/v1/snapshot/ent?boards=50">entertainment snapshot in JSON</a>.</p>
+  </noscript>
 
-  <section class="board-section" aria-label="Trending items">
-    <div id="board-list" class="board-grid"></div>
-    <button type="button" id="load-more" class="button">Load more</button>
-  </section>
+  <div class="board-browser">
+    <aside class="board-categories" aria-label="Choose a category">
+      <h2>Categories</h2>
+      <div id="category-chips" role="group" aria-label="Categories"></div>
+    </aside>
 
-  <section id="board-retry" class="board-retry" aria-label="Snapshot errors"></section>
+    <section class="board-section" aria-labelledby="board-heading">
+      <div id="platform-chips" role="group" aria-label="Boards"></div>
+      <div class="board-current">
+        <h2 id="board-heading">Boards</h2>
+        <p id="board-meta" class="board-meta"></p>
+        <div class="board-search-wrap">
+          <label class="board-search-label" for="board-search">Search this board</label>
+          <input id="board-search" type="search" class="board-search" name="q" placeholder="Search this board" autocomplete="off">
+        </div>
+      </div>
+      <p id="board-status" role="status" aria-live="polite"></p>
+      <div id="board-retry" class="board-retry"></div>
+      <div id="board-list"></div>
+      <button type="button" id="load-more" hidden>Load more</button>
+    </section>
+  </div>
 </main>
 
-<noscript>
-  <p>JavaScript is off. Read the raw snapshot instead:</p>
-  <p><a href="https://api.hotlens.ai/v1/snapshot/ent?boards=50">https://api.hotlens.ai/v1/snapshot/ent?boards=50</a></p>
-  <p><a href="/#brief">Daily English brief</a></p>
-</noscript>
-
-<footer>
-  <div class="wrap foot">
-    <div>HotLens · MIT licensed · <a href="https://www.npmjs.com/package/hotlens-mcp" rel="noopener">hotlens-mcp on npm</a></div>
-    <div>Built for agents reading Chinese trending topics from outside.</div>
+<footer class="board-footer">
+  <div class="wrap">
+    <p>Favorites stay in this browser.</p>
+    <a href="/#brief">Read the English brief</a>
+    <a href="https://www.npmjs.com/package/hotlens-mcp" rel="noopener">HotLens on npm</a>
   </div>
 </footer>
 

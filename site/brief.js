@@ -128,7 +128,8 @@ export async function fetchBrief({ fetchImpl = globalThis.fetch, timeoutMs = 800
 function readingViews(boards) {
   const views = boards.map(board => ({
     label: board.label,
-    items: board.items.map(item => ({ ...item, source: board.label })),
+    platform: board.platform,
+    items: board.items.map(item => ({ ...item, source: board.label, platform: board.platform })),
   }));
   if (views.length < 2) return views;
 
@@ -168,6 +169,25 @@ export async function initLiveBrief(root, options = {}) {
   const dates = new URLSearchParams(globalThis.location?.search).getAll("brief");
   const date = dates.length > 1 ? "" : dates[0];
   const dated = date !== undefined;
+  const calendar = document.querySelector("#edition-date");
+  const dateLabel = document.querySelector("#edition-label");
+  function showDate(value) {
+    if (!calendar || !validEdition(value)) return;
+    calendar.value = value;
+    dateLabel.textContent = new Date(value).toLocaleDateString("en-US", {
+      month: "long", year: "numeric", day: "numeric", timeZone: "UTC",
+    });
+  }
+  if (calendar) {
+    showDate(date);
+    calendar.max = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date());
+    // Pages disallows form submissions. Navigate only to this site's dated reader.
+    calendar.addEventListener("change", () => {
+      if (calendar.validity.valid && validEdition(calendar.value)) {
+        window.location.assign(`/?brief=${calendar.value}#brief`);
+      }
+    });
+  }
   let activeBoard = 0;
 
   const load = async () => {
@@ -175,6 +195,7 @@ export async function initLiveBrief(root, options = {}) {
     root.replaceChildren();
     try {
       const view = await fetchBrief({ ...options, date });
+      showDate(view.date);
       const generated = new Date(view.generatedAt);
       const webUrl = `https://hotlens.ai/?brief=${view.date}#brief`;
       const jsonUrl = `${BRIEF_URL}/${view.date}`;
@@ -220,34 +241,41 @@ export async function initLiveBrief(root, options = {}) {
       let visibleItems;
       const copy = document.createElement("button");
       copy.type = "button";
+      copy.className = "brief-copy";
       const feedback = document.createElement("span");
       feedback.setAttribute("role", "status");
       const manual = document.createElement("textarea");
       manual.setAttribute("aria-label", "Stories and source links to copy");
       manual.readOnly = true;
       manual.rows = 8;
-      copy.addEventListener("click", async () => {
+      async function cite(items, trigger) {
         const current = visibleItems;
         const text = [
           `HotLens · ${view.date} · Generated ${generated.toISOString()}`,
           webUrl,
           jsonUrl,
           `AI-generated English context. Verify the sources.${stale ? " This brief may be stale." : ""}`,
-          ...current.map(item => [item.title, item.gloss.trim(), sourceLabel(item), item.url].filter(Boolean).join("\n")),
+          ...items.map(item => [item.title, item.gloss.trim(), sourceLabel(item), item.url].filter(Boolean).join("\n")),
         ].join("\n\n");
         try {
           await (options.clipboard ?? navigator.clipboard).writeText(text);
           if (current !== visibleItems) return;
           feedback.textContent = "Copied with sources.";
+          if (trigger) {
+            trigger.textContent = "Copied";
+            setTimeout(() => { trigger.textContent = "Cite"; }, 2000);
+          }
           manual.hidden = true;
         } catch {
           if (current !== visibleItems) return;
           feedback.textContent = "Clipboard unavailable. Copy the text below.";
           manual.value = text;
           manual.hidden = false;
+          manual.focus?.();
           manual.select();
         }
-      });
+      }
+      copy.addEventListener("click", () => cite(visibleItems));
 
       const renderBoard = () => {
         for (const [index, button] of [...tabs.children].entries()) {
@@ -276,9 +304,16 @@ export async function initLiveBrief(root, options = {}) {
           const source = document.createElement("p");
           source.className = "brief-source";
           source.textContent = sourceLabel(entry);
+          row.setAttribute("data-platform", entry.platform);
           row.append(link);
           if (entry.gloss.trim()) row.append(gloss);
-          row.append(source);
+          const citeStory = document.createElement("button");
+          citeStory.type = "button";
+          citeStory.className = "cite-story";
+          citeStory.textContent = "Cite";
+          citeStory.setAttribute("aria-label", "Copy citation for " + entry.title);
+          citeStory.addEventListener("click", () => cite([entry], citeStory));
+          row.append(source, citeStory);
           list.append(row);
         }
       };
@@ -290,7 +325,9 @@ export async function initLiveBrief(root, options = {}) {
       views.forEach((board, index) => {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = board.label;
+        button.setAttribute("data-platform", board.platform || "quick");
+        button.setAttribute("aria-label", board.label);
+        button.textContent = board.label.replace(/ (Hot Search|Hot List|Ranking)$/, "");
         button.setAttribute("aria-pressed", String(index === activeBoard));
         button.addEventListener("click", () => {
           activeBoard = index;
@@ -311,7 +348,8 @@ export async function initLiveBrief(root, options = {}) {
       root.append(tabs, list, actions, manual);
       renderBoard();
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
+      const reason = error?.name === "AbortError" ? "The request timed out. Please try again."
+        : error instanceof Error ? error.message : String(error);
       status.textContent = dated ? `Could not load this edition. ${reason}` : `Could not load the live brief: ${reason}`;
       const retry = document.createElement("button");
       retry.type = "button";

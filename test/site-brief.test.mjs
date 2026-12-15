@@ -233,7 +233,8 @@ test("initLiveBrief renders the real brief: tabs, list, source link, AI caveat",
   const tabs = root.find((el) => el.className === "brief-platforms");
   assert.ok(tabs);
   assert.equal(tabs.children.length, 1);
-  assert.equal(tabs.children[0].textContent, "Weibo Hot Search");
+  assert.equal(tabs.children[0].textContent, "Weibo");
+  assert.equal(tabs.children[0].attributes["aria-label"], "Weibo Hot Search");
 
   const list = root.find((el) => el.className === "brief-list");
   assert.ok(list);
@@ -476,4 +477,17 @@ test("board excerpts expand to the full edition and copy exactly the visible sou
   assert.equal(more.hidden, true);
   weibo.fire("click");
   assert.equal(list.children.length, 5);
+});
+
+test("a reader can cite one story without copying other headlines", async t => {
+  let copied;
+  const { root } = await mountBrief(t, { clipboard: { writeText: async text => copied = text } });
+  const row = root.find(el => el.className === "brief-list").children[1];
+  const cite = row.find(el => el.tag === "button" && el.attributes["aria-label"]?.includes("Story 4"));
+  assert.ok(cite);
+  cite.fire("click");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(copied, /Story 4\nContext 4\nDouyin · #4 · example.com\nhttps:\/\/example.com\/4/);
+  assert.ok(copied.includes("https://hotlens.ai/?brief=2026-12-03#brief"));
+  assert.doesNotMatch(copied, /Story 1|Story 7/);
 });

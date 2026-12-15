@@ -15,6 +15,8 @@
 
 Pick a headline from the **English brief** and follow its source link. Each selected story has an English headline, a short AI-generated explanation and a link to the original source. Check the edition date before quoting it. The latest edition may be from an earlier day.
 
+Use **Cite** beside a story to copy its headline, AI-generated context, rank, original link, generation time and dated HotLens links. See [an example edition](https://hotlens.ai/?brief=2026-12-14#brief) and [its JSON](https://api.hotlens.ai/brief/2026-12-14). Some links open a dynamic search page. Check the underlying reporting before repeating a claim.
+
 Use **Browse** to compare the original headlines and capture times across boards. Favorites stay in this browser. The brief covers a selection of stories, so many board items have no English text.
 
 For a first research task, give a web-enabled assistant this prompt.
@@ -185,6 +187,10 @@ Without a key, `list_hot_topics`, `list_boards` and `cross_platform_view` still 
 The public examples below need no aggregator key.
 
 ---
+
+## Reading timestamps
+
+In MCP 0.10.2, `list_hot_topics` and `cross_platform_view` separate `responded_at` from `fetched_at`. The response reports the oldest contributing capture. Inspect item times for differences between sources. If `source_fetched_at` is explicitly null, only the snapshot generation time was available. Check warnings before citing a ranking. Brief generation time is separate from board collection time.
 
 ## Where the data comes from
 

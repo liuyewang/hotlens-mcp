@@ -1,5 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#08090a"/>
-  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#1e2124" stroke-width="2"/>
-  <path d="M20 17 V47 M44 17 V47 M20 32 H44" stroke="#6ee7b7" stroke-width="6" stroke-linecap="square"/>
+ <defs><clipPath id="lens"><circle cx="32" cy="32" r="31"/></clipPath></defs>
+ <g clip-path="url(#lens)">
+  <path fill="#123869" d="M0 0h64v64H0z"/>
+  <circle cx="37" cy="24.5" r="14.5" fill="#ff9262"/>
+  <path fill="#94e2fc" d="M0 42Q14 38 25 29T65 19V64H0Z"/>
+  <path fill="#fff" d="M0 49C22 47 32 26 65 28v36H0Z"/>
+  <path fill="#0e70e2" d="M0 56C24 58 35 34 65 38v26H0Z"/>
+  <path fill="#123869" d="M3 63Q25 64 40 54T67 48v19H3Z"/>
+ </g>
 </svg>
