@@ -37,6 +37,7 @@
     "archive:install": "bash ops/install-archive-cron.sh",
     "check:boards": "node scripts/check-boards.mjs",
     "check:boards:fix": "node scripts/check-boards.mjs --fix",
+    "check:boards:images": "node scripts/check-boards-image-policy.mjs",
     "gen:boards": "node scripts/gen-boards.mjs",
     "sync:registry": "node scripts/sync-registry.mjs",
     "check:registry": "node scripts/sync-registry.mjs --check",
