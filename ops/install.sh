@@ -15,7 +15,7 @@ RUNTIME="${HOTLENS_HOME:-$HOME/.hotlens}"
 DRY=0
 [ "${1:-}" = "--dry" ] && DRY=1
 
-mkdir -p "$RUNTIME/ego" "$RUNTIME/lib"
+mkdir -p "$RUNTIME/ego" "$RUNTIME/lib" "$RUNTIME/consumer"
 echo "源:  $OPS_DIR"
 echo "目标: $RUNTIME"
 echo ""
@@ -51,10 +51,20 @@ for f in rebang-daily.sh watchlist-daily.sh webhook-daily.sh; do
   [ "$DRY" -eq 0 ] && chmod +x "$RUNTIME/$f"
 done
 sync_one "ego/fetch-rebang.js"
+sync_one "ego/consumer-fetch.js"
 sync_one "ego/rebang-targets.json"
 sync_one "lib/snapshot-contract.mjs"
 sync_one "lib/publish-snapshot.mjs"
 sync_one "lib/xhs-item.mjs"
+
+# Mac 消费者（Task 5/6）：运行时副本 + 入口 shell。
+sync_one "ego-consumer.mjs"
+sync_one "ego-consumer-daily.sh"
+[ "$DRY" -eq 0 ] && chmod +x "$RUNTIME/ego-consumer-daily.sh"
+
+# 卸载（手动执行，本脚本不自动 bootout/bootstrap）：
+#   launchctl bootout gui/$(id -u)/ai.hotlens.ego-consumer
+#   rm -f "$HOME/Library/LaunchAgents/ai.hotlens.ego-consumer.plist"
 
 echo ""
 if [ "$DRY" -eq 0 ]; then
