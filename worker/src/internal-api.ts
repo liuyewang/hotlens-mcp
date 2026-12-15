@@ -12,6 +12,7 @@
 
 import { REGISTRY_BY_ID } from "./registry";
 import { isBoardConfiguredEligible } from "./coverage-eligibility";
+import { mergeCurrentBoards } from "./source-current-merge";
 import { FencingError, type HotlensTaskDO } from "./tasks-do";
 
 export class ValidationError extends Error {
@@ -311,10 +312,23 @@ export async function handleInternalAcks(
     throw error;
   }
 
-  // 3. 最后写 current；失败保留旧 last-good，不返回成功。
+  // 3. 最后写 current：读既有 current 合并，只替换本轮成功榜；
+  //    失败保留旧 last-good，不返回成功。
   const currentKey = `v2/sources/${payload.source}/current.json`;
+  let existingCurrent: unknown = null;
   try {
-    await env.SNAPSHOTS.put(currentKey, JSON.stringify(snapshotPayload), {
+    const object = await env.SNAPSHOTS.get(currentKey);
+    existingCurrent = object ? await object.json() : null;
+  } catch (error) {
+    console.info("HotLens internal ack current read failed", JSON.stringify({ job_id: payload.job_id }));
+    return json({ error: true, status: 503, msg: "Current snapshot read failed." }, 503);
+  }
+  const merged = mergeCurrentBoards(
+    existingCurrent as Parameters<typeof mergeCurrentBoards>[0],
+    snapshotPayload.boards,
+  );
+  try {
+    await env.SNAPSHOTS.put(currentKey, JSON.stringify(merged), {
       httpMetadata: { contentType: "application/json" },
     });
   } catch (error) {

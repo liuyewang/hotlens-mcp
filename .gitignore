@@ -6,3 +6,7 @@ dist/
 *.tsbuildinfo
 .wrangler/
 worker/.wrangler/
+
+# Task5 consumer test temp homes
+test/consumer-home/
+test/consumer-dry-home/

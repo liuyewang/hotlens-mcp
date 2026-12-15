@@ -396,3 +396,54 @@ test("ack rejects an unknown board before any R2 write", async () => {
   assert.equal(res.status, 422);
   assert.deepEqual(r2.fixtures, {});
 });
+
+test("success ack merges into existing current without wiping other last-good boards", async () => {
+  const { env } = makeEnv("poll-secret");
+  const taskDO = memoryDO();
+  await taskDO.createTask({
+    job_id: "s1:watch:KqndgxeLl9",
+    source: "watch",
+    hashid: "KqndgxeLl9",
+    failure_class: null,
+    run_slot: "watch-1",
+  });
+  await env.SNAPSHOTS!.put(
+    "v2/sources/watch/current.json",
+    JSON.stringify({
+      schema_version: "2.0",
+      category: "watch",
+      boards: [
+        {
+          hashid: "KqndgxeLl9",
+          items: [{ rank: 1, title: "old-a", url: "https://old.a" }],
+          source_fetched_at: "2026-12-01T00:00:00.000Z",
+        },
+        {
+          hashid: "Jb0vmloB1G",
+          items: [{ rank: 1, title: "old-b", url: "https://old.b" }],
+          source_fetched_at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+    }),
+  );
+
+  const res = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", {
+      authorization: "Bearer poll-secret",
+      body: {
+        ...validAckBody,
+        boards: [{ hashid: "KqndgxeLl9", items: [{ rank: 1, title: "new-a", url: "https://new.a" }] }],
+      },
+    }),
+    env,
+    taskDO,
+  );
+  assert.equal(res.status, 200);
+
+  const current = await (await env.SNAPSHOTS!.get("v2/sources/watch/current.json"))!
+    .json() as { boards: Array<Record<string, unknown>> };
+  assert.equal(current.boards.length, 2);
+  const other = current.boards.find((b) => b.hashid === "Jb0vmloB1G")!;
+  assert.deepEqual(other.items, [{ rank: 1, title: "old-b", url: "https://old.b" }]);
+  assert.equal(other.source_fetched_at, "2026-12-01T00:00:00.000Z");
+});
