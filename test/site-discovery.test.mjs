@@ -26,3 +26,13 @@ test("unknown URLs have a real recovery page with both reading paths", () => {
   assert.match(missing, /href="\/#brief"/);
   assert.match(missing, /href="\/boards"/);
 });
+
+test("returning readers cannot reuse the previous edition of the reader or board renderer", () => {
+  const boards = readFileSync(new URL("../site/boards.html", import.meta.url), "utf8");
+  const controller = readFileSync(new URL("../site/js/boards.js", import.meta.url), "utf8");
+  const revision = home.match(/src="\/brief\.js\?v=([\w.-]+)"/)?.[1];
+  assert.ok(revision);
+  assert.ok(boards.includes(`/js/boards.js?v=${revision}`));
+  assert.ok(controller.includes(`./boards-view.js?v=${revision}`));
+  assert.ok(boards.includes(`/boards.css?v=${revision}`));
+});

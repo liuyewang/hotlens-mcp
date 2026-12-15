@@ -8,7 +8,7 @@
  */
 
 import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js";
-import { renderBoard, captureLabel } from "./boards-view.js";
+import { renderBoard, captureLabel } from "./boards-view.js?v=0.10.2";
 import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js";
 import { shareOrCopy } from "./boards-share.js";
 

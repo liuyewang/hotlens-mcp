@@ -49,7 +49,7 @@ function richBoard(overrides = {}) {
 
 test("page shell loads only local CSS/JS and exposes the required controls", () => {
   const html = read("site/boards.html");
-  assert.match(html, /<link rel="stylesheet" href="\/base\.css">\s*<link rel="stylesheet" href="\/boards\.css">/);
+  assert.match(html, /<link rel="stylesheet" href="\/base\.css">\s*<link rel="stylesheet" href="\/boards\.css\?v=[\w.-]+">/);
   assert.doesNotMatch(html, /<style\b|\sstyle\s*=|\son\w+\s*=|<link rel="stylesheet" href="https?:/i);
   assert.match(html, /<a [^>]*href="\/boards"[^>]*aria-current="page"/);
   assert.match(html, /<h1[^>]*>Trending boards<\/h1>/);
@@ -57,7 +57,7 @@ test("page shell loads only local CSS/JS and exposes the required controls", () 
   assert.match(html, /<label[^>]*for="board-search"/);
   assert.match(html, /id="category-chips" role="group" aria-label="Categories"/);
   assert.match(html, /id="platform-chips" role="group" aria-label="Boards"/);
-  assert.match(html, /<script type="module" src="\/js\/boards\.js"><\/script>/);
+  assert.match(html, /<script type="module" src="\/js\/boards\.js\?v=[\w.-]+"><\/script>/);
   assert.match(html, /id="board-search" type="search"/);
   assert.match(html, /id="board-status" role="status" aria-live="polite"/);
   assert.match(html, /id="load-more"/);

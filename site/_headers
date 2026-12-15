@@ -18,3 +18,18 @@
   Permissions-Policy: geolocation=(), microphone=(), camera=()
   Content-Security-Policy: default-src 'self'; connect-src 'self' https://api.hotlens.ai; img-src 'self' data:; script-src 'self'; style-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
   Cache-Control: public, max-age=300, must-revalidate
+
+/brief.js
+  Cache-Control: public, no-cache
+
+/js/*
+  Cache-Control: public, no-cache
+
+/boards.css
+  Cache-Control: public, no-cache
+
+/base.css
+  Cache-Control: public, no-cache
+
+/home.css
+  Cache-Control: public, no-cache
