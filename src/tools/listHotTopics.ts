@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { findBoard, getBoardCatalogue } from "../sources/catalog.js";
 import { availablePlatforms, fetchBoard, fetchFromPlatforms } from "../sources/registry.js";
+import { snapshotTimes, validCaptureTime } from "../sources/tophub.js";
 import {
   FREE_CATEGORIES,
   CATEGORY_LABELS,
@@ -12,6 +13,7 @@ import { findLatestBefore, mergeIntoDay, todayLocal } from "../archive/store.js"
 import { BRIEF_PLATFORMS } from "../brief/enrich.js";
 import { loadNewestBriefIndex } from "../brief/store.js";
 import { PLATFORM_IDS, type HotItem } from "../types.js";
+import { responseTimes } from "./captureTime.js";
 
 type EnIndex = Map<string, Map<string, { title_en: string; gloss: string }>>;
 
@@ -45,7 +47,7 @@ const jsonContent = (payload: unknown) => ({
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    "List what is trending in China right now. Free: no account, no API key, no per-user quota. Covers 34 Chinese boards in nine verticals (news, tech, ent, community, shopping, finance, government, newspaper, general), kept fresh by real-time upstream webhook pushes, with a daily watchlist snapshot as the floor. Call `list_hot_topics({category:\"finance\"})` for markets, `{category:\"shopping\"}` for what is actually selling on Taobao/Pinduoduo, `{category:\"tech\"}` for 36kr/虎嗅/掘金, or `{category:\"ent\"}` for Bilibili/Douyin/豆瓣电影. Pass lang=\"en\" to attach an English headline and one-sentence gloss from the daily brief to titles the brief already covered, at no cost and with no model call; titles without those fields were not in the brief.",
+    'Read the latest available rankings across 34 Chinese boards in nine verticals. Free with no account or API key. Choose a category such as "finance", "tech" or "shopping", a platform such as "weibo", or a board from list_boards. Cite each item’s URL, rank and fetched_at. Check warnings and stale flags. Top-level fetched_at is the oldest contributing timestamp and responded_at is the MCP response time. With lang="en", platform and category queries can include English text when a local brief matches.',
     {
       category: z
         .enum(FREE_CATEGORIES)
@@ -72,7 +74,7 @@ export function registerListHotTopics(server: McpServer): void {
         .string()
         .optional()
         .describe(
-          'A specific board from list_boards, by hashid or domain, e.g. "ARe1QZ2e7n" for Pinduoduo or "xueqiu.com" for Xueqiu. Only the 34 curated boards in the catalogue are readable; the service serves a daily watchlist snapshot free.',
+          'A specific board from list_boards, by hashid or domain, e.g. "ARe1QZ2e7n" for Pinduoduo or "xueqiu.com" for Xueqiu. Read a stored snapshot from the curated catalogue. Each board can have a different capture time.',
         ),
       limit: z
         .number()
@@ -85,7 +87,7 @@ export function registerListHotTopics(server: McpServer): void {
         .enum(["zh", "en"])
         .default("zh")
         .describe(
-          'Add "en" to attach title_en and a one-sentence gloss to every item the morning brief already covered, matched by exact title. Costs nothing extra and never calls a model. Items the brief did not see come back without those fields — read them as untranslated, not as failures.',
+          'Use "en" for English text when the local brief has an exact platform and title match. Named board queries return the source titles. No model calls are made.',
         ),
     },
     async ({ category, boards: wantBoardsArg, platform, board, limit, lang }) => {
@@ -123,13 +125,15 @@ export function registerListHotTopics(server: McpServer): void {
           const boardsRead: Array<{ hashid: string; name: string; display: string }> = [];
 
           if (snap) {
-            const usable = snap.boards.filter((b) => !b.error && b.items.length > 0).slice(0, wantBoards);
-            for (const board of snap.boards) {
-              if (board.error) {
+            const usable = snap.boards.flatMap(board => {
+              const times = snapshotTimes(board, snap.generated_at);
+              if (board.error || (!times && board.items.length > 0)) {
                 failed.push(board.hashid);
-                warnings.push(`${board.name} ${board.display}: ${board.error}`);
+                warnings.push(`${board.name} ${board.display}: ${board.error || "Missing board collection time"}`);
+                return [];
               }
-            }
+              return times && board.items.length > 0 ? [{ ...board, times }] : [];
+            }).slice(0, wantBoards);
             /**
              * Interleave, do not append.
              *
@@ -155,9 +159,7 @@ export function registerListHotTopics(server: McpServer): void {
                   ...(item.description ? { summary: item.description } : {}),
                   ...(item.thumbnail ? { thumbnail: item.thumbnail } : {}),
                   platform: board.domain,
-                  fetched_at: board.source_fetched_at && Number.isFinite(Date.parse(board.source_fetched_at))
-                    ? board.source_fetched_at
-                    : snap.generated_at,
+                  ...board.times,
                 });
               }
             }
@@ -185,13 +187,11 @@ export function registerListHotTopics(server: McpServer): void {
             category_label: CATEGORY_LABELS[category],
             boards_read: boardsRead,
             boards_in_vertical: snap ? { attempted: snap.attempted, ok: snap.ok } : undefined,
-            snapshot_generated_at: snap.generated_at,
+            snapshot_generated_at: validCaptureTime(snap.generated_at),
             snapshot_source: snap.source,
             stale: snap.stale === true,
-            fetched_at: snap.generated_at,
-            responded_at: new Date().toISOString(),
+            ...responseTimes(items, warnings),
             count: items.length,
-            warnings,
             ...(lang === "en" && newest
               ? {
                   brief_date: newest.date,
@@ -237,10 +237,9 @@ export function registerListHotTopics(server: McpServer): void {
               domain: found.domain,
               category: found.category,
             },
-            fetched_at: new Date().toISOString(),
+            ...responseTimes(result.items),
             cached: result.fromCache,
             count: result.items.length,
-            warnings: [],
             items: result.items,
           });
         }
@@ -267,10 +266,9 @@ export function registerListHotTopics(server: McpServer): void {
         }
 
         return jsonContent({
-          fetched_at: new Date().toISOString(),
+          ...responseTimes(outcome.items, outcome.warnings),
           cached: outcome.cached,
           count: outcome.items.length,
-          warnings: outcome.warnings,
           ...(lang === "en" && newest
             ? {
                 brief_date: newest.date,
@@ -301,13 +299,12 @@ export function registerListHotTopics(server: McpServer): void {
           const items = keys.flatMap((k) => fallback.platforms[k]).slice(0, limit);
           if (items.length > 0) {
             return jsonContent({
-              fetched_at: fallback.captured_at,
+              ...responseTimes(items),
               stale: true,
               archived_date: fallback.date,
               note: `Live sources failed (${err instanceof Error ? err.message : String(err)}). These are from the ${fallback.date} archive, not current. Say so if you use them.`,
               cached: true,
               count: items.length,
-              warnings: [],
               items,
             });
           }

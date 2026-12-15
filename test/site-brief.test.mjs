@@ -11,10 +11,11 @@ const item = (rank) => ({
   url: `https://example.com/${rank}`,
 });
 
-test("normalization reads actual platforms, limits five items, and drops incomplete rows", () => {
+test("normalization retains complete boards for expansion and drops incomplete rows", () => {
   const view = normalizeBrief({
     ok: true,
     data: {
+      date: "2026-12-03",
       generated_at: generatedAt,
       boards: [
         { platform: "weibo", platform_en: "Weibo Hot Search", items: [...Array.from({length:6},(_,i)=>item(i+1)), {gloss:"missing title",url:"https://example.com/x"}] },
@@ -24,17 +25,17 @@ test("normalization reads actual platforms, limits five items, and drops incompl
     },
   }, Date.parse("2026-12-03T02:00:00.000Z"));
   assert.equal(view.boards.length, 2);
-  assert.equal(view.boards[0].items.length, 5);
+  assert.equal(view.boards[0].items.length, 6);
   assert.equal(view.stale, false);
 });
 
 test("brief older than 36 hours is visibly stale", () => {
-  const payload = { ok:true, data:{generated_at:generatedAt, boards:[{platform:"weibo",platform_en:"Weibo",items:[item(1)]}]} };
+  const payload = { ok:true, data:{date:"2026-12-03",generated_at:generatedAt, boards:[{platform:"weibo",platform_en:"Weibo",items:[item(1)]}]} };
   assert.equal(normalizeBrief(payload, Date.parse(generatedAt) + 36 * 60 * 60 * 1000 + 1).stale, true);
 });
 
 test("empty brief is an empty state, not fabricated content", () => {
-  assert.deepEqual(normalizeBrief({ok:true,data:{generated_at:generatedAt,boards:[]}}).boards, []);
+  assert.deepEqual(normalizeBrief({ok:true,data:{date:"2026-12-03",generated_at:generatedAt,boards:[]}}).boards, []);
 });
 
 test("HTTP and malformed responses reject with useful errors", async () => {
@@ -68,6 +69,7 @@ test("drops rows whose title_en or url is blank after trimming", () => {
   const view = normalizeBrief({
     ok: true,
     data: {
+      date: "2026-12-03",
       generated_at: generatedAt,
       boards: [{
         platform: "weibo",
@@ -89,6 +91,7 @@ test("keeps only http/https source links and trims the output URL", () => {
   const view = normalizeBrief({
     ok: true,
     data: {
+      date: "2026-12-03",
       generated_at: generatedAt,
       boards: [{
         platform: "weibo",
@@ -129,7 +132,7 @@ test("the brief opens on the reading experience and keeps the board and API path
 
 test("rejects explicit ok:false and an unparseable generated_at", () => {
   assert.throws(
-    () => normalizeBrief({ ok: false, data: { generated_at: generatedAt, boards: [] } }),
+    () => normalizeBrief({ ok: false, data: { date: "2026-12-03", generated_at: generatedAt, boards: [] } }),
     /malformed/i,
   );
   assert.throws(
@@ -156,7 +159,7 @@ test("fetchBrief requests the fixed brief URL with a JSON accept header", async 
   let seen;
   const fetchImpl = async (url, options) => {
     seen = { url, accept: options.headers.accept };
-    return Response.json({ ok: true, data: { generated_at: generatedAt, boards: [] } });
+    return Response.json({ ok: true, data: { date: "2026-12-03", generated_at: generatedAt, boards: [] } });
   };
   await fetchBrief({ fetchImpl });
   assert.equal(seen.url, BRIEF_URL);
@@ -207,6 +210,7 @@ function installFakeDocument(statusEl) {
 }
 
 const flatBrief = {
+  date: "2026-12-03",
   generated_at: generatedAt,
   boards: [{ platform: "weibo", platform_en: "Weibo Hot Search", items: [item(1)] }],
 };
@@ -220,7 +224,7 @@ test("initLiveBrief renders the real brief: tabs, list, source link, AI caveat",
   const fetchImpl = async () => Response.json(flatBrief);
   await initLiveBrief(root, { fetchImpl, now: Date.parse(generatedAt) + 1000 });
 
-  assert.match(status.textContent, /Latest brief · Dec 3, 2026.*09:10 Beijing time/);
+  assert.match(status.textContent, /Latest brief · Generated Dec 3, 2026.*09:10 Beijing time/);
   const meta = root.find((el) => el.className === "brief-meta");
   assert.ok(meta, "meta paragraph with generated time and AI caveat");
   assert.match(meta.title, new RegExp(generatedAt.replace(/[.:]/g, "\\$&")));
@@ -240,8 +244,8 @@ test("initLiveBrief renders the real brief: tabs, list, source link, AI caveat",
   assert.equal(link.rel, "noopener noreferrer");
   assert.equal(link.textContent, "Story 1");
 
-  const raw = root.find((el) => el.tag === "a" && el.href === BRIEF_URL);
-  assert.ok(raw, "raw API link present");
+  const raw = root.find((el) => el.tag === "a" && el.href === "https://api.hotlens.ai/brief/2026-12-03");
+  assert.ok(raw, "dated API link present");
   delete globalThis.document;
 });
 
@@ -286,7 +290,7 @@ test("initLiveBrief renders an empty state with Retry, never fabricated rows", a
   installFakeDocument(status);
   const root = new FakeElement("div");
 
-  const fetchImpl = async () => Response.json({ generated_at: generatedAt, boards: [] });
+  const fetchImpl = async () => Response.json({ date: "2026-12-03", generated_at: generatedAt, boards: [] });
   await initLiveBrief(root, { fetchImpl, now: Date.parse(generatedAt) + 1000 });
 
   const empty = root.find((el) => el.tag === "p" && /No English brief items/i.test(el.textContent));
@@ -298,6 +302,7 @@ test("initLiveBrief renders an empty state with Retry, never fabricated rows", a
 });
 
 const mixedBrief = {
+  date: "2026-12-03",
   generated_at: generatedAt,
   boards: [
     { platform: "weibo", platform_en: "Weibo", items: [item(1), item(2), item(3)] },
@@ -349,6 +354,10 @@ test("copy includes the displayed headlines, original links, context and actual 
   copy.fire("click");
   await new Promise(resolve => setImmediate(resolve));
   assert.match(copies[0], /HotLens.*2026-12-03T01:10:30.000Z/);
+  assert.ok(copies[0].includes("https://hotlens.ai/?brief=2026-12-03#brief"));
+  assert.ok(copies[0].includes("https://api.hotlens.ai/brief/2026-12-03"));
+  assert.ok(root.find(el => el.href === "https://hotlens.ai/?brief=2026-12-03#brief"));
+  assert.ok(root.find(el => el.href === "https://api.hotlens.ai/brief/2026-12-03"));
   assert.match(copies[0], /AI-generated/);
   assert.match(copies[0], /Story 4\nContext 4\nDouyin · #4 · example.com\nhttps:\/\/example.com\/4/);
   assert.doesNotMatch(copies[0], /Story 2/);
@@ -373,7 +382,98 @@ test("denied clipboard access offers a selectable text copy, cleared on board ch
   assert.equal(manual.readOnly, true);
   assert.equal(manual.selected, true);
   assert.match(manual.value, /This brief may be stale/);
+  assert.ok(manual.value.includes("https://hotlens.ai/?brief=2026-12-03#brief"));
+  assert.ok(manual.value.includes("https://api.hotlens.ai/brief/2026-12-03"));
   assert.match(manual.value, /https:\/\/example.com\/7/);
   root.find(el => el.textContent === "Weibo").fire("click");
   assert.equal(manual.hidden, true);
+});
+
+test("edition links use an explicit calendar date even when generation is delayed", async t => {
+  for (const date of [undefined, null, 123, "", "2026-2-03", "2026-02-29", "2026-13-01", "2026-04-31"]) {
+    assert.throws(() => normalizeBrief({ ...flatBrief, date }), /invalid date/i);
+  }
+  const { root } = await mountBrief(t, {
+    fetchImpl: async () => Response.json({ ...flatBrief, date: "2026-12-02" }),
+  });
+  assert.ok(root.find(el => el.href === "https://hotlens.ai/?brief=2026-12-02#brief"));
+  assert.ok(root.find(el => el.href === "https://api.hotlens.ai/brief/2026-12-02"));
+});
+
+test("opening a dated link fetches that edition and offers a way back to the latest", async t => {
+  globalThis.location = new URL("https://hotlens.ai/?brief=2024-02-29#brief");
+  t.after(() => { delete globalThis.location; });
+  const requests = [];
+  const { root, status } = await mountBrief(t, {
+    fetchImpl: async url => {
+      requests.push(url);
+      return Response.json({ ...flatBrief, date: "2024-02-29", generated_at: "2024-03-01T01:00:00Z" });
+    },
+  });
+  assert.deepEqual(requests, ["https://api.hotlens.ai/brief/2024-02-29"]);
+  assert.match(status.textContent, /2024-02-29/);
+  assert.match(status.textContent, /Generated Mar 1, 2024/);
+  assert.doesNotMatch(status.textContent, /latest|stale/i);
+  assert.ok(root.find(el => el.href === "https://api.hotlens.ai/brief/2024-02-29"));
+  assert.ok(root.find(el => el.href === "/#brief" && el.textContent === "Latest brief"));
+});
+
+test("malformed, unavailable or mismatched editions never fall back to the latest brief", async t => {
+  t.after(() => { delete globalThis.location; });
+  for (const [query, response, expected, requests] of [
+    ["?brief=", null, /invalid date/i, []],
+    ["?brief=2026-02-29", null, /invalid date/i, []],
+    ["?brief=2026-12-03&brief=2026-12-04", null, /invalid date/i, []],
+    ["?brief=2026-12-04", new Response("not found", { status: 404 }), /no brief.*2026-12-04/i, [BRIEF_URL + "/2026-12-04"]],
+    ["?brief=2026-12-04", Response.json(flatBrief), /date.*match/i, [BRIEF_URL + "/2026-12-04"]],
+    ["?brief=2026-12-04", Response.json({ ...flatBrief, date: "2026-12-04", boards: [] }), /no english brief items/i, [BRIEF_URL + "/2026-12-04"]],
+  ]) {
+    globalThis.location = new URL(query, "https://hotlens.ai/");
+    const seen = [];
+    const { root, status } = await mountBrief(t, {
+      fetchImpl: async url => { seen.push(url); return response; },
+    });
+    assert.deepEqual(seen, requests);
+    assert.ok(expected.test(status.textContent) || root.find(el => expected.test(el.textContent)), status.textContent);
+    assert.equal(root.find(el => el.tag === "li" || el.href === BRIEF_URL), null);
+    assert.ok(root.find(el => el.href === "/#brief" && el.textContent === "Latest brief"));
+  }
+});
+
+test("board excerpts expand to the full edition and copy exactly the visible sources, including duplicate ranks", async t => {
+  const copies = [];
+  const rows = Array.from({ length: 6 }, (_, i) => item(i + 1));
+  rows.push({ ...item(7), rank: 4, url: "https://example.org/search?q=rain&order=rank#top" });
+  const { root } = await mountBrief(t, {
+    fetchImpl: async () => Response.json({
+      ...mixedBrief,
+      boards: [{ ...mixedBrief.boards[0], items: rows }, ...mixedBrief.boards.slice(1)],
+    }),
+    clipboard: { writeText: async text => { copies.push(text); } },
+  });
+  const list = root.find(el => el.tag === "ol");
+  const quick = root.find(el => el.textContent === "Quick read");
+  const weibo = root.find(el => el.textContent === "Weibo");
+  weibo.fire("click");
+  assert.equal(list.children.length, 5);
+  root.find(el => el.textContent === "Copy 5 stories with links").fire("click");
+  assert.doesNotMatch(copies[0], /Story [67]/);
+  const more = root.find(el => el.textContent === "Show all 7 stories");
+  assert.ok(more && !more.hidden);
+  assert.equal(more.attributes["aria-expanded"], "false");
+  more.fire("click");
+  assert.equal(more.attributes["aria-expanded"], "true");
+  assert.equal(list.children.length, 7);
+  root.find(el => el.textContent === "Copy 7 stories with links").fire("click");
+  assert.ok(copies[1].includes("Story 7\nContext 7\nWeibo · #4 · example.org\nhttps://example.org/search?q=rain&order=rank#top"));
+  assert.ok(copies[1].includes("Story 4\nContext 4\nWeibo · #4 · example.com\nhttps://example.com/4"));
+  assert.equal(more.textContent, "Show first 5");
+  more.fire("click");
+  assert.equal(list.children.length, 5);
+  more.fire("click");
+  quick.fire("click");
+  assert.equal(list.children.length, 3);
+  assert.equal(more.hidden, true);
+  weibo.fire("click");
+  assert.equal(list.children.length, 5);
 });

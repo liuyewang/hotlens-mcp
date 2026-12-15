@@ -75,6 +75,10 @@ export interface HotItem {
    */
   platform: PlatformId | string;
   fetched_at: string;
+  /** Present on snapshot items. Null when only snapshot generation time was known. */
+  source_fetched_at?: string | null;
+  stale?: boolean;
+  degraded?: boolean;
 }
 
 export interface SourceResult {
@@ -105,6 +109,10 @@ export interface DegradedExplanation {
 
 export interface CrossPlatformRow {
   platform: PlatformId | string;
+  fetched_at?: string;
+  source_fetched_at?: string | null;
+  stale?: boolean;
+  degraded?: boolean;
   /**
    * null means one of two very different things. `unavailable: true` means the
    * source did not answer this call; `unavailable` absent means the source

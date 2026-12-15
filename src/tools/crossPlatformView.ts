@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
 import type { CrossPlatformRow } from "../types.js";
+import { responseTimes } from "./captureTime.js";
 
 /** Lowercases, strips punctuation, whitespace and hashtag markers. */
 export function normalizeForMatch(input: string): string {
@@ -46,12 +47,19 @@ export function registerCrossPlatformView(server: McpServer): void {
           if (outcome.failed.includes(platform)) {
             return { platform, rank: null, title: null, unavailable: true };
           }
-          const hit = outcome.items.find(
-            (item) => item.platform === platform && titleMatches(item.title, query),
-          );
-          if (!hit) return { platform, rank: null, title: null };
+          const scanned = outcome.items.filter(item => item.platform === platform);
+          const hit = scanned.find(item => titleMatches(item.title, query));
+          const sample = hit ?? scanned[0];
+          const times = {
+            fetched_at: sample?.fetched_at,
+            source_fetched_at: sample?.source_fetched_at,
+            stale: sample?.stale,
+            degraded: sample?.degraded,
+          };
+          if (!hit) return { platform, rank: null, title: null, ...times };
           return {
             platform,
+            ...times,
             rank: hit.rank,
             title: hit.title,
             ...(hit.heat ? { heat: hit.heat } : {}),
@@ -65,7 +73,7 @@ export function registerCrossPlatformView(server: McpServer): void {
 
         const payload = {
           query,
-          fetched_at: new Date().toISOString(),
+          ...responseTimes(outcome.items, outcome.warnings),
           platforms_covering: covered.length,
           best_rank: covered[0]?.rank ?? null,
           // Only platforms that actually answered. A source that failed is not
@@ -75,9 +83,8 @@ export function registerCrossPlatformView(server: McpServer): void {
             .map((r) => r.platform),
           platforms_unavailable: rows.filter((r) => r.unavailable).map((r) => r.platform),
           rows,
-          warnings: outcome.warnings,
           note:
-            "`platforms_silent` means the platform answered and the topic was not within the scanned depth (`limit`) — it does not prove censorship, only that the scan did not reach it. `platforms_unavailable` means the source did not answer this call at all, so it says nothing about the topic either way.",
+            "Each row has its own capture time when available. Top-level fetched_at is the oldest capture. platforms_silent means no match within the scanned depth. platforms_unavailable means the source did not answer. Neither establishes censorship.",
         };
 
         return {

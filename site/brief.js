@@ -1,8 +1,8 @@
 /**
  * Live English brief for the static Pages site.
  *
- * Read-only GET to https://api.hotlens.ai/brief. No Worker, R2, model, or
- * analytics dependency. If the real response fails, the UI shows the concrete
+ * Read-only GET to https://api.hotlens.ai/brief or its dated endpoint.
+ * If the real response fails, the UI shows the concrete
  * error, a Retry button, and a raw API link — it never substitutes illustrative
  * data. Pure normalization lives in `normalizeBrief`; DOM building uses
  * `createElement`/`textContent` only, so API strings are never injected through
@@ -11,6 +11,14 @@
 
 export const BRIEF_URL = "https://api.hotlens.ai/brief";
 export const STALE_AFTER_MS = 36 * 60 * 60 * 1000;
+const PREVIEW_SIZE = 5;
+
+function validEdition(date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  // Date.parse rolls e.g. February 30 into March. Compare the round trip.
+  const time = Date.parse(date);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date;
+}
 
 /**
  * Source links must be plain http/https URLs. `javascript:`, `data:`,
@@ -49,7 +57,7 @@ function resolveEnvelope(payload) {
 /**
  * @param {unknown} payload - raw brief response
  * @param {number} [now] - epoch ms; defaults to Date.now()
- * @returns {{generatedAt:string, stale:boolean, boards:Array<{platform:string,label:string,items:Array<{rank:number,title:string,gloss:string,url:string}>}>}}
+ * @returns {{date:string, generatedAt:string, stale:boolean, boards:Array<{platform:string,label:string,items:Array<{rank:number,title:string,gloss:string,url:string}>}>}}
  */
 export function normalizeBrief(payload, now = Date.now()) {
   const data = resolveEnvelope(payload);
@@ -60,6 +68,7 @@ export function normalizeBrief(payload, now = Date.now()) {
   if (!Number.isFinite(timestamp)) {
     throw new Error("Malformed brief: invalid generated_at");
   }
+  if (!validEdition(data.date)) throw new Error("Malformed brief: invalid date");
 
   const boards = data.boards
     .map((board) => ({
@@ -72,7 +81,6 @@ export function normalizeBrief(payload, now = Date.now()) {
             entry.title_en.trim() &&
             isHttpUrl(entry?.url),
         )
-        .slice(0, 5)
         .map((entry) => ({
           rank: entry.rank,
           title: entry.title_en.trim(),
@@ -83,6 +91,7 @@ export function normalizeBrief(payload, now = Date.now()) {
     .filter((board) => board.platform && board.items.length > 0);
 
   return {
+    date: data.date,
     generatedAt: data.generated_at,
     stale: now - timestamp > STALE_AFTER_MS,
     boards,
@@ -92,20 +101,24 @@ export function normalizeBrief(payload, now = Date.now()) {
 /**
  * Fetch and normalize the live brief with a hard timeout.
  *
- * @param {{fetchImpl?: typeof fetch, timeoutMs?: number, now?: number}} [options]
+ * @param {{fetchImpl?: typeof fetch, timeoutMs?: number, now?: number, date?: string}} [options]
  */
-export async function fetchBrief({ fetchImpl = globalThis.fetch, timeoutMs = 8000, now = Date.now() } = {}) {
+export async function fetchBrief({ fetchImpl = globalThis.fetch, timeoutMs = 8000, now = Date.now(), date } = {}) {
+  if (date !== undefined && !validEdition(date)) throw new Error("Invalid date. Use YYYY-MM-DD.");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(BRIEF_URL, {
+    const response = await fetchImpl(date ? `${BRIEF_URL}/${date}` : BRIEF_URL, {
       headers: { accept: "application/json" },
       signal: controller.signal,
     });
     if (!response.ok) {
+      if (date && response.status === 404) throw new Error(`No brief available for ${date}.`);
       throw new Error(`Brief request failed: HTTP ${response.status}`);
     }
-    return normalizeBrief(await response.json(), now);
+    const view = normalizeBrief(await response.json(), now);
+    if (date && view.date !== date) throw new Error(`The returned date does not match ${date}.`);
+    return view;
   } finally {
     clearTimeout(timer);
   }
@@ -135,6 +148,14 @@ function sourceLabel(item) {
   return `${item.source} · ${rank}${new URL(item.url).hostname}`;
 }
 
+function editionLink(url) {
+  const link = document.createElement("a");
+  link.className = "brief-edition";
+  link.href = url ?? "/#brief";
+  link.textContent = url ? "Link to this edition" : "Latest brief";
+  return link;
+}
+
 /**
  * Mount the live brief component. `load` is bound to the Retry button so a
  * failed or empty state can be re-requested without a page reload.
@@ -144,20 +165,27 @@ function sourceLabel(item) {
  */
 export async function initLiveBrief(root, options = {}) {
   const status = document.querySelector("#brief-status");
+  const dates = new URLSearchParams(globalThis.location?.search).getAll("brief");
+  const date = dates.length > 1 ? "" : dates[0];
+  const dated = date !== undefined;
   let activeBoard = 0;
 
   const load = async () => {
-    status.textContent = "Loading the latest English brief…";
+    status.textContent = dated ? "Loading this edition…" : "Loading the latest English brief…";
     root.replaceChildren();
     try {
-      const view = await fetchBrief(options);
+      const view = await fetchBrief({ ...options, date });
       const generated = new Date(view.generatedAt);
+      const webUrl = `https://hotlens.ai/?brief=${view.date}#brief`;
+      const jsonUrl = `${BRIEF_URL}/${view.date}`;
       const timestamp = generated.toLocaleString("en-US", {
         timeZone: "Asia/Shanghai", month: "short", day: "numeric", year: "numeric",
         hour: "2-digit", minute: "2-digit", hourCycle: "h23",
       });
-      status.textContent = `${view.stale ? "This brief may be stale" : "Latest brief"} · ${timestamp} Beijing time`;
-      status.setAttribute("data-stale", String(view.stale));
+      const stale = !dated && view.stale;
+      const label = dated ? `Edition ${view.date}` : stale ? "This brief may be stale" : "Latest brief";
+      status.textContent = `${label} · Generated ${timestamp} Beijing time`;
+      status.setAttribute("data-stale", String(stale));
       root.replaceChildren();
 
       const meta = document.createElement("p");
@@ -175,6 +203,7 @@ export async function initLiveBrief(root, options = {}) {
         retry.textContent = "Retry";
         retry.addEventListener("click", load);
         root.append(empty, retry);
+        if (dated) root.append(editionLink());
         return;
       }
 
@@ -184,6 +213,11 @@ export async function initLiveBrief(root, options = {}) {
       const list = document.createElement("ol");
       list.className = "brief-list";
 
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "brief-more";
+      let expanded = false;
+      let visibleItems;
       const copy = document.createElement("button");
       copy.type = "button";
       const feedback = document.createElement("span");
@@ -193,19 +227,21 @@ export async function initLiveBrief(root, options = {}) {
       manual.readOnly = true;
       manual.rows = 8;
       copy.addEventListener("click", async () => {
-        const current = views[activeBoard];
+        const current = visibleItems;
         const text = [
-          `HotLens · Generated ${generated.toISOString()}`,
-          `AI-generated English context. Verify the sources.${view.stale ? " This brief may be stale." : ""}`,
-          ...current.items.map(item => [item.title, item.gloss.trim(), sourceLabel(item), item.url].filter(Boolean).join("\n")),
+          `HotLens · ${view.date} · Generated ${generated.toISOString()}`,
+          webUrl,
+          jsonUrl,
+          `AI-generated English context. Verify the sources.${stale ? " This brief may be stale." : ""}`,
+          ...current.map(item => [item.title, item.gloss.trim(), sourceLabel(item), item.url].filter(Boolean).join("\n")),
         ].join("\n\n");
         try {
           await (options.clipboard ?? navigator.clipboard).writeText(text);
-          if (current !== views[activeBoard]) return;
+          if (current !== visibleItems) return;
           feedback.textContent = "Copied with sources.";
           manual.hidden = true;
         } catch {
-          if (current !== views[activeBoard]) return;
+          if (current !== visibleItems) return;
           feedback.textContent = "Clipboard unavailable. Copy the text below.";
           manual.value = text;
           manual.hidden = false;
@@ -218,12 +254,16 @@ export async function initLiveBrief(root, options = {}) {
           button.setAttribute("aria-pressed", String(index === activeBoard));
         }
         const { items, quick } = views[activeBoard];
+        visibleItems = expanded ? items : items.slice(0, PREVIEW_SIZE);
+        more.hidden = items.length <= PREVIEW_SIZE;
+        more.setAttribute("aria-expanded", String(expanded));
+        more.textContent = expanded ? `Show first ${PREVIEW_SIZE}` : `Show all ${items.length} stories`;
         feedback.textContent = "";
         manual.hidden = true;
-        copy.textContent = items.length === 1 ? "Copy story with link" : `Copy ${items.length} stories with links`;
+        copy.textContent = visibleItems.length === 1 ? "Copy story with link" : `Copy ${visibleItems.length} stories with links`;
         list.setAttribute("data-quick", String(!!quick));
         list.replaceChildren();
-        for (const entry of items) {
+        for (const entry of visibleItems) {
           const row = document.createElement("li");
           const link = document.createElement("a");
           link.href = entry.url;
@@ -243,6 +283,10 @@ export async function initLiveBrief(root, options = {}) {
         }
       };
 
+      more.addEventListener("click", () => {
+        expanded = !expanded;
+        renderBoard();
+      });
       views.forEach((board, index) => {
         const button = document.createElement("button");
         button.type = "button";
@@ -250,26 +294,34 @@ export async function initLiveBrief(root, options = {}) {
         button.setAttribute("aria-pressed", String(index === activeBoard));
         button.addEventListener("click", () => {
           activeBoard = index;
+          expanded = false;
           renderBoard();
         });
         tabs.append(button);
       });
 
+      const edition = dated ? editionLink() : editionLink(webUrl);
       const raw = document.createElement("a");
       raw.className = "brief-raw";
-      raw.href = BRIEF_URL;
-      raw.textContent = "Read the complete brief JSON";
+      raw.href = jsonUrl;
+      raw.textContent = "Edition JSON";
       const actions = document.createElement("div");
       actions.className = "brief-actions";
-      actions.append(copy, feedback, raw);
+      actions.append(more, copy, feedback, edition, raw);
       root.append(tabs, list, actions, manual);
       renderBoard();
     } catch (error) {
-      status.textContent = `Could not load the live brief: ${error instanceof Error ? error.message : String(error)}`;
+      const reason = error instanceof Error ? error.message : String(error);
+      status.textContent = dated ? `Could not load this edition. ${reason}` : `Could not load the live brief: ${reason}`;
       const retry = document.createElement("button");
       retry.type = "button";
       retry.textContent = "Retry";
       retry.addEventListener("click", load);
+      if (dated) {
+        root.replaceChildren(editionLink());
+        if (validEdition(date)) root.append(retry);
+        return;
+      }
       const raw = document.createElement("a");
       raw.className = "brief-raw";
       raw.href = BRIEF_URL;

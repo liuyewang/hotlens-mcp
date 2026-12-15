@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Board, HotItem } from "../types.js";
 import { HOTLENS_FREE_BASE } from "./freeTier.js";
 import { fetchJson, makeItem, type SourceAdapter } from "./types.js";
@@ -11,26 +12,20 @@ interface RawItem {
   thumbnail?: string;
 }
 
-interface TophubResponse {
-  error?: boolean;
-  status?: number;
-  data?: { items?: RawItem[] };
-  message?: string;
+interface SnapshotMetadata {
+  source_fetched_at?: string | null;
+  stale?: boolean;
+  degraded?: boolean;
+  availability?: { status?: string; degraded?: boolean };
 }
 
 interface FreeTierResponse {
   error?: boolean;
+  generated_at?: string;
   status?: number;
   msg?: string;
-  source?: "api" | "web";
-  api_note?: string;
-  data?: {
-    hashid?: string;
-    name?: string;
-    display?: string;
-    domain?: string;
-    items?: RawItem[];
-  };
+  availability?: SnapshotMetadata["availability"];
+  data?: SnapshotMetadata & { items?: RawItem[] };
 }
 
 interface NodeSpec {
@@ -55,12 +50,9 @@ function extraToHeat(extra: unknown): string | undefined {
 /**
  * One board from the free tier at api.hotlens.ai.
  *
- * No key, no signup. The service spends its own credit at most once per cache
- * window, so a caller asking for the same board twice costs nothing, and asking
- * for a board outside the allowlist gets a 404 that names the limit instead of
- * a silent empty list.
+ * Public reads use stored snapshots and never trigger an upstream refresh.
  */
-async function viaFreeTier(hashid: string): Promise<RawItem[]> {
+async function viaFreeTier(hashid: string) {
   const json = await fetchJson<FreeTierResponse>(
     `${HOTLENS_FREE_BASE}/v1/boards/${hashid}?limit=100`,
     {},
@@ -69,7 +61,28 @@ async function viaFreeTier(hashid: string): Promise<RawItem[]> {
   if (json.error || (json.status && json.status !== 200)) {
     throw new Error(json.msg ?? `Free tier returned status ${json.status ?? "unknown"}`);
   }
-  return json.data?.items ?? [];
+  const times = snapshotTimes({ ...json.data, availability: json.availability ?? json.data?.availability }, json.generated_at);
+  if (!times) throw new Error("Missing board collection time");
+  return { items: json.data?.items ?? [], times };
+}
+
+const captureTime = z.string().datetime({ offset: true }).refine(value => Date.parse(value) <= Date.now());
+
+export function validCaptureTime(value: unknown): string | null {
+  return captureTime.safeParse(value).data ?? null;
+}
+
+/** Older HotLens snapshots carry only an envelope timestamp. Keep that distinction visible. */
+export function snapshotTimes(board: SnapshotMetadata, generated: unknown) {
+  const source_fetched_at = validCaptureTime(board.source_fetched_at);
+  const fetched_at = source_fetched_at ?? validCaptureTime(generated);
+  if (!fetched_at) return null;
+  return {
+    fetched_at,
+    source_fetched_at,
+    ...(board.stale === true || board.availability?.status === "stale" ? { stale: true } : {}),
+    ...(board.degraded === true || board.availability?.degraded === true ? { degraded: true } : {}),
+  };
 }
 
 export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
@@ -79,8 +92,6 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
     requiresCookie: false,
 
     async fetch(limit: number): Promise<HotItem[]> {
-      let raw: RawItem[];
-
       /**
        * Free service only.
        *
@@ -90,16 +101,16 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
        * is free" should never be billed because of our outage. If the service
        * is down, the tool reports that it is down.
        */
-      raw = await viaFreeTier(spec.hashid);
+      const { items, times } = await viaFreeTier(spec.hashid);
 
       // The upstream returns the whole board whatever depth was asked for.
       // Trimming here would store a 5-item cache for a 50-item board, so a
       // later request for 20 would re-fetch the same board. Depth is applied by
       // the caller, which keeps the full list in cache.
-      return raw
+      return items
         .filter((it) => Boolean(it.title))
-        .map((it, i) =>
-          makeItem(
+        .map((it, i) => ({
+          ...makeItem(
             spec.itemPlatform ?? spec.id,
             typeof it.rank === "number" && it.rank > 0 ? it.rank : i + 1,
             String(it.title ?? ""),
@@ -108,17 +119,13 @@ export function createTophubAdapter(spec: NodeSpec): SourceAdapter {
             it.description,
             it.thumbnail,
           ),
-        );
+          ...times,
+        }));
     },
   };
 }
 
-/**
- * Any board in the catalogue, addressed by hashid.
- *
- * Cost depends on where the board lives: allowlisted boards are free through
- * the service, the long tail is one paid call per fetch on the caller's key.
- */
+/** Any public board in the catalogue, addressed by hashid. */
 export function createBoardAdapter(board: Board): SourceAdapter {
   return createTophubAdapter({
     // The hashid, not the domain: 53 boards live under github.com and 43 under
