@@ -301,6 +301,45 @@ test("error state shows concrete message, Retry and raw API without prior rows",
   assert.equal(controller.state.boards.length, 0);
 });
 
+test("a failed category switch drops the previous category chips, heading and board data", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return {
+        ok: true,
+        json: async () => snapshotEnvelope([
+          richBoard(),
+          {
+            hashid: WECHAT,
+            source_fetched_at: "2026-12-03T02:00:00.000Z",
+            items: [{ title: "WeChat post", url: "https://example.com/wechat/1" }],
+          },
+        ]),
+      };
+    }
+    throw new Error("Snapshot request failed: HTTP 503");
+  };
+  const { controller } = mountedController(fetchImpl);
+  await controller.loadCategory();
+
+  const platformRow = controller.elements.platformRow;
+  assert.equal(platformRow.querySelectorAll("button").length, 2);
+  assert.match(controller.elements.heading.textContent, /Douyin/);
+
+  await controller.setCategory("news");
+
+  assert.equal(controller.state.status, "error");
+  assert.equal(controller.state.boards.length, 0);
+  assert.equal(controller.state.boardHash, null);
+
+  // No previous-category chip, heading label or captured meta survives the
+  // failure view; the error must not pass off category A's data as category B.
+  assert.equal(platformRow.querySelectorAll("button").length, 0);
+  assert.equal(controller.elements.heading.textContent, "Boards");
+  assert.equal(controller.elements.meta.textContent, "");
+});
+
 test("superseded request aborts are ignored and do not flip to error", async () => {
   let firstFetch = true;
   const fetchImpl = (_url, options) => new Promise((resolve, reject) => {

@@ -364,6 +364,8 @@ export function createBoardsController(documentImpl, options = {}) {
       if (isAbortError(error)) return;
       state.status = "error";
       state.error = error instanceof Error ? error.message : String(error);
+      state.boards = [];
+      state.boardHash = null;
       renderAll();
     }
   }
