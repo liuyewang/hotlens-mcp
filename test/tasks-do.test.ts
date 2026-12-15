@@ -262,3 +262,77 @@ test("stored last_error redacts bearer, JSON, query, and env-export secret forms
   }
   assert.match(stored, /\[redacted\]/);
 });
+
+test("alarm terminal failed releases owner and lease", async () => {
+  const do_ = makeDO({ TASK_MAX_ATTEMPTS: 1 });
+  await do_.createTask({ job_id: "slot:watch:J", ...baseCreate, hashid: "J" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:J"], lease_ms: 300_000, now: NOW });
+  await do_.alarm(NOW + 300_001);
+  const dead = await do_.getTask("slot:watch:J");
+  assert.equal(dead?.status, "failed");
+  assert.equal(dead?.owner_id, null);
+  assert.equal(dead?.lease_deadline, null);
+});
+
+test("expired terminal rejects a late ack instead of reviving the task", async () => {
+  const map = new Map<string, unknown>();
+  const state = {
+    storage: {
+      async get<T = unknown>(key: string): Promise<T | undefined> {
+        return map.has(key) ? (structuredClone(map.get(key)) as T) : undefined;
+      },
+      async put(key: string, value: unknown): Promise<void> {
+        map.set(key, structuredClone(value));
+      },
+      async delete(key: string): Promise<boolean> {
+        return map.delete(key);
+      },
+      async list<T = unknown>(): Promise<Map<string, T>> {
+        return new Map(structuredClone([...map.entries()]));
+      },
+      setAlarm() {},
+    },
+  };
+  const do_ = new HotlensTaskDO(state, {});
+  map.set("task:slot:watch:K", {
+    job_id: "slot:watch:K",
+    source: "watch",
+    hashid: "K",
+    failure_class: null,
+    status: "expired",
+    owner_id: "c1",
+    fencing_version: 3,
+    lease_deadline: null,
+    attempts: 1,
+    max_attempts: 5,
+    next_attempt_at: null,
+    result_ref: null,
+    content_hash: null,
+    last_error: null,
+    created_at: "",
+    updated_at: "",
+    finished_at: null,
+  });
+  await assert.rejects(
+    () => do_.ack({ consumer_id: "c1", fencing_token: "c1:3", job_id: "slot:watch:K", status: "succeeded" }),
+    (err: unknown) => err instanceof FencingError && err.status === 409,
+  );
+});
+
+test("bare prose secret value is redacted in both stored and returned records", async () => {
+  const do_ = makeDO();
+  await do_.createTask({ job_id: "slot:watch:L", ...baseCreate, hashid: "L" });
+  await do_.claim({ consumer_id: "c1", source: "watch", job_ids: ["slot:watch:L"], lease_ms: 300_000, now: NOW });
+  const acked = await do_.ack({
+    consumer_id: "c1",
+    fencing_token: "c1:1",
+    job_id: "slot:watch:L",
+    status: "failed",
+    last_error: "upstream failed: token tkn-xyz789 and the key point stays readable",
+  });
+  const stored = (await do_.getTask("slot:watch:L"))?.last_error ?? "";
+  assert.ok(!stored.includes("tkn-xyz789"), "stored record leaks bare prose secret");
+  assert.ok(!acked.last_error?.includes("tkn-xyz789"), "returned record leaks bare prose secret");
+  // Plain prose must not be over-redacted.
+  assert.match(stored, /key point stays readable/);
+});

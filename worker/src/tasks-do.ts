@@ -123,6 +123,8 @@ function sanitizeError(message?: string | null): string | null {
     )
     // 普通词赋值：token=value / secret=value
     .replace(/\b(secret|token|key|password)\s*=\s*\S+/gi, "$1=[redacted]")
+    // 散文裸值：keyword 后随高熵值（≥8 位）；短普通词不清洗，避免误伤正文
+    .replace(/\b(secret|token|key|password)\s+([A-Za-z0-9._~/-]{8,})/gi, "$1 [redacted]")
     .slice(0, 500);
 }
 
@@ -224,8 +226,8 @@ export class HotlensTaskDO {
     if (!record) throw new Error(`task not found: ${input.job_id}`);
 
     // 终态 dead：迟到的成功/失败 ack 一律拒绝（409），防止旧 owner 回写复活。
-    if (record.status === "failed") {
-      throw new FencingError("terminal failed task cannot be acked");
+    if (record.status === "failed" || record.status === "expired") {
+      throw new FencingError(`terminal ${record.status} task cannot be acked`);
     }
 
     // 成功幂等先于 fencing：已 succeeded 记录重复 ack 返回原结果，不重写 result_ref。
@@ -302,6 +304,8 @@ export class HotlensTaskDO {
 
       if (record.attempts >= record.max_attempts) {
         record.status = "failed";
+        record.owner_id = null;
+        record.lease_deadline = null;
         record.last_error = sanitizeError("lease expired: max attempts reached");
         record.finished_at = toIso(Date.now());
       } else {
