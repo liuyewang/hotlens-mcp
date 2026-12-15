@@ -105,9 +105,16 @@ function memoryDO() {
   };
 }
 
-function makeEnv(secret: string | undefined) {
+function makeEnv(pollSecret: string | null | undefined = "poll-secret", ingestSecret: string | null | undefined = "ingest-secret") {
   const r2 = memoryR2();
-  return { r2, env: { SNAPSHOTS: r2, HOTLENS_POLL_SECRET: secret } };
+  return {
+    r2,
+    env: {
+      SNAPSHOTS: r2,
+      HOTLENS_POLL_SECRET: pollSecret ?? undefined,
+      HOTLENS_INGEST_SECRET: ingestSecret ?? undefined,
+    },
+  };
 }
 
 function requestWith(
@@ -144,7 +151,7 @@ const validAckBody = {
 };
 
 test("missing or mismatched secret returns 401; unconfigured secret returns 503", async () => {
-  const { env } = makeEnv("poll-secret");
+  const { env } = makeEnv();
   const noHeader = await handleInternalAcks(requestWith("POST", "/internal/acks", { body: validAckBody }), env, memoryDO());
   assert.equal(noHeader.status, 401);
   const wrong = await handleInternalAcks(
@@ -153,7 +160,7 @@ test("missing or mismatched secret returns 401; unconfigured secret returns 503"
     memoryDO(),
   );
   assert.equal(wrong.status, 401);
-  const { env: noSecret } = makeEnv(undefined);
+  const { env: noSecret } = makeEnv("poll-secret", null);
   const unconfigured = await handleInternalAcks(
     requestWith("POST", "/internal/acks", { authorization: "Bearer x", body: validAckBody }),
     noSecret,
@@ -162,11 +169,43 @@ test("missing or mismatched secret returns 401; unconfigured secret returns 503"
   assert.equal(unconfigured.status, 503);
 });
 
+test("split secrets: poll endpoints reject ingest secret, ack rejects poll secret", async () => {
+  const { env } = makeEnv();
+  // Poll-side: GET tasks and POST claims must not accept the ingest secret.
+  const tasksCross = await handleInternalTasksGet(
+    requestWith("GET", "/internal/tasks", { authorization: "Bearer ingest-secret" }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(tasksCross.status, 401);
+  const claimsCross = await handleInternalClaims(
+    requestWith("POST", "/internal/claims", { authorization: "Bearer ingest-secret", body: {} }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(claimsCross.status, 401);
+  // Ack-side must not accept the poll secret.
+  const ackCross = await handleInternalAcks(
+    requestWith("POST", "/internal/acks", { authorization: "Bearer poll-secret", body: validAckBody }),
+    env,
+    memoryDO(),
+  );
+  assert.equal(ackCross.status, 401);
+  // Unconfigured per-role secret → 503.
+  const { env: noPoll } = makeEnv(null, "ingest-secret");
+  const tasksNoPoll = await handleInternalTasksGet(
+    requestWith("GET", "/internal/tasks", { authorization: "Bearer x" }),
+    noPoll,
+    memoryDO(),
+  );
+  assert.equal(tasksNoPoll.status, 503);
+});
+
 test("invalid envelope, ownership mismatch, and bad items return 422", async () => {
   const { env } = makeEnv("poll-secret");
   const badEnvelope = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: { ...validAckBody, schema_version: "1.0" },
     }),
     env,
@@ -176,7 +215,7 @@ test("invalid envelope, ownership mismatch, and bad items return 422", async () 
 
   const wrongCategory = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: { ...validAckBody, category: "rebang" },
     }),
     env,
@@ -187,7 +226,7 @@ test("invalid envelope, ownership mismatch, and bad items return 422", async () 
   // KqndgxeLl9 is registered tophub; a rebang-source ack must be rejected on ownership.
   const ownership = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: { ...validAckBody, source: "rebang" },
     }),
     env,
@@ -197,7 +236,7 @@ test("invalid envelope, ownership mismatch, and bad items return 422", async () 
 
   const badItem = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: {
         ...validAckBody,
         boards: [{ hashid: "KqndgxeLl9", items: [{ rank: 1, title: "", url: "ftp://bad" }] }],
@@ -213,7 +252,7 @@ test("body over 5MB returns 413", async () => {
   const { env } = makeEnv("poll-secret");
   const res = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: validAckBody,
       contentLength: 6 * 1024 * 1024,
     }),
@@ -234,7 +273,7 @@ test("successful ack writes immutable snapshot then current, and returns no secr
     run_slot: "2026-12-09:08",
   });
   const res = await handleInternalAcks(
-    requestWith("POST", "/internal/acks", { authorization: "Bearer poll-secret", body: validAckBody }),
+    requestWith("POST", "/internal/acks", { authorization: "Bearer ingest-secret", body: validAckBody }),
     env,
     taskDO,
   );
@@ -262,7 +301,7 @@ test("fencing mismatch returns 409; unknown job returns 404", async () => {
   });
   const fencing = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: { ...validAckBody, fencing_token: "c9:9" },
     }),
     env,
@@ -272,7 +311,7 @@ test("fencing mismatch returns 409; unknown job returns 404", async () => {
 
   const unknown = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: { ...validAckBody, job_id: "missing:job" },
     }),
     env,
@@ -306,7 +345,7 @@ test("validateAckPayload rejects malformed envelopes", () => {
 
 test("failed ack writes no snapshot or current, even with a real DO", async () => {
   const r2 = memoryR2();
-  const env = { HOTLENS_POLL_SECRET: "poll-secret", SNAPSHOTS: r2 };
+  const env = { HOTLENS_POLL_SECRET: "poll-secret", HOTLENS_INGEST_SECRET: "ingest-secret", SNAPSHOTS: r2 };
   const taskDO = new HotlensTaskDO(memoryState(), { TASK_MAX_ATTEMPTS: 1 });
   const jobId = "s1:watch:KqndgxeLl9";
   await taskDO.createTask({
@@ -334,7 +373,7 @@ test("failed ack writes no snapshot or current, even with a real DO", async () =
 
   const res = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: {
         ...validAckBody,
         job_id: jobId,
@@ -379,11 +418,11 @@ test("eligibility matches the configured watchlist and rebang targets (31+3)", (
 
 test("ack rejects an unknown board before any R2 write", async () => {
   const r2 = memoryR2();
-  const env = { HOTLENS_POLL_SECRET: "poll-secret", SNAPSHOTS: r2 };
+  const env = { HOTLENS_POLL_SECRET: "poll-secret", HOTLENS_INGEST_SECRET: "ingest-secret", SNAPSHOTS: r2 };
   const taskDO = new HotlensTaskDO(memoryState(), {});
   const res = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: {
         ...validAckBody,
         boards: [{ hashid: "missing-board", items: [] }],
@@ -429,7 +468,7 @@ test("success ack merges into existing current without wiping other last-good bo
 
   const res = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: {
         ...validAckBody,
         boards: [{ hashid: "KqndgxeLl9", items: [{ rank: 1, title: "new-a", url: "https://new.a" }] }],
@@ -460,7 +499,7 @@ test("board with invalid source time returns 422 and writes no R2", async () => 
   const { env } = makeEnv("poll-secret");
   const res = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: {
         ...validAckBody,
         boards: [{ hashid: "KqndgxeLl9", items: [{ rank: 1, title: "x", url: "https://x" }], source_fetched_at: "not-a-date" }],
@@ -479,7 +518,7 @@ test("legacy ack without board times backfills parseable timestamps", async () =
   await taskDO.createTask({ job_id: "s1:watch:KqndgxeLl9", source: "watch", hashid: "KqndgxeLl9" });
   const res = await handleInternalAcks(
     requestWith("POST", "/internal/acks", {
-      authorization: "Bearer poll-secret",
+      authorization: "Bearer ingest-secret",
       body: validAckBody,
     }),
     env,

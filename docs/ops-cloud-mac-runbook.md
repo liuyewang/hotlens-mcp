@@ -1,0 +1,61 @@
+# Cloud ↔ Mac 运维与凭证手册（Task 7）
+
+> 本手册进 git，只记录变量名、落点与处置口径；**不写任何 secret 真值**，也不读取或回显本机 `cf.env`、`~/.zprofile` 中的值。
+
+## 1. 范围
+
+覆盖云端 Worker 定时调度、本机 launchd 消费者轮询/claim/ack 这条内部链路的凭证、轮换、健康检查与失败分类。既有公开阅读层级（`/brief`、`/boards`、manifest）与 Webhook 读取仲裁边界不在本文修订范围内。
+
+## 2. 凭证矩阵
+
+| 变量名 | 用途 | 落点 | 是否入库 |
+|---|---|---|---|
+| `TOPHUB_KEY` | 云端 Worker 调 tophubdata 上游聚合接口的 key | Worker 侧 secret；本机 `~/.hotlens/cf.env` 仅历史/回退保留 | 否 |
+| `HOTLENS_POLL_SECRET` | Mac → Worker：`GET /internal/tasks`、`GET /internal/tasks/:job_id`、`POST /internal/claims` 认证 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
+| `HOTLENS_INGEST_SECRET` | Worker → Mac 结果写：`POST /internal/acks` 认证；与 POLL 角色独立、互不复用 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
+| `HOTLENS_INGEST_URL` | 消费者访问 Worker 的 base URL（非密钥） | 本机 `~/.hotlens/cf.env` | 否 |
+| `CF_TOKEN` | legacy 回退：本机脚本写 Cloudflare KV / R2 时使用 | 本机 `~/.hotlens/cf.env`（0600） | 否 |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare 部署与 API 调用 token；本机 `~/.zprofile` 注入，launchd 不读 `.zprofile`，脚本需显式 source | 本机环境，不进仓库 | 否 |
+| `HOTLENS_WEBHOOK_SECRET` / `HOTLENS_WEBHOOK_URL_SECRET` | 上游 Webhook 校验；属退役阶段待移除项，当前链路尚未停用 | Worker 侧 secret | 否 |
+
+## 3. 凭证轮换
+
+1. 本机：更新 `~/.hotlens/cf.env` 中对应变量，保持文件 mode `600`；`set -a` source 后再启动消费者。
+2. 云端：在 Cloudflare Worker secret 侧同步更新同一变量名。
+3. **只改一端会静默 401**：poll/claim/detail 不匹配 `HOTLENS_POLL_SECRET`，ack 不匹配 `HOTLENS_INGEST_SECRET`；失败不回显 secret，日志只记 hashid、条目数与失败类别。
+4. 轮换后按下节健康检查确认链路恢复；不要在仓库、日志、R2 记录或产物文件中粘贴真值。
+
+## 4. 健康检查口径
+
+- 存活：`GET /health/ready`（另有人工 `GET /health`）。
+- 任务队列：`GET /internal/tasks?source=rebang&status=eligible`，返回可 claim 任务计数；单任务 `GET /internal/tasks/:job_id` 查状态。
+- 消费者本机：
+  - 标准输出 `~/.hotlens/consumer-out.log`，标准错误 `~/.hotlens/consumer-err.log`。
+  - 退出码：`0` 正常一轮（含空 eligible）；`2` 凭证缺失，不发起请求；`1` poll/claim 网络或上游失败。
+  - consumer-id 持久化在 `~/.hotlens/consumer-id`（0600）。
+
+## 5. 常见失败分类对照
+
+| 分类 | 触发情形 | 处置口径 |
+|---|---|---|
+| `network` | 本机/云端出口网络不可达、连接被拒 | 不重试风暴；下一轮 launchd 周期再试；记录 `last_error` 类别 |
+| `http` | 上游返回 5xx / 4xx 非条目错误 | 同上；按上游状态码归类 |
+| `timeout` | 单任务 Ego 240s 超时或上游请求超时 | 记 failed ack，其他任务继续 |
+| `schema` | 归一后条目缺失/非法、信封或归属校验不过 | 不落 good 榜；不补假数据 |
+| `coverage` | 榜不在已配置可执行集合内 | 拒绝执行，不入本机抓取范围 |
+
+上游错误码补充：
+
+- `100300`：余额不足，外形近似空榜，必须显式识别为假失败，不得当成功空榜落盘。
+- `100202`：上游 IP 限制；云端出口变为 CF 边缘 IP 时需在 CF 侧确认密钥生效与出口 IP 策略，必要时回退本机出口或谈白名单。
+
+## 6. 回滚与退役边界
+
+- 回滚只关闭调度：Worker 侧 `triggers.crons: []` 移除云端定时；本机 `launchctl bootout gui/$(id -u)/ai.hotlens.ego-consumer` 并移除对应 plist。DO 中未完成任务按保留期留存，不做数据迁移。
+- **绝不恢复上游 Webhook**：不重新注册回调、不重新启用 webhook secret 分支；回滚后若上游仍残留旧订阅，可能继续投递，该残留风险官方文档无处置说明（未验证），退役前需在外部侧确认取消。
+- Webhook 当前尚未停用；退役清单先行：先停 webhook 路由与处理器、移除 webhook secret 绑定，再将 `v2/webhook/...` 转只读归档。
+
+## 7. 安全约束
+
+- secret 仅存在于 0600 本地文件或 Cloudflare secret；仓库、日志、错误消息、R2 记录、消费者产物中不得出现 secret 值或 Authorization 头。
+- 各密钥独立：不把上游 provider key 复用作内部接口 secret；`HOTLENS_POLL_SECRET` 与 `HOTLENS_INGEST_SECRET` 分角色使用。

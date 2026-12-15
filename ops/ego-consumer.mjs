@@ -119,6 +119,7 @@ function readTargets() {
 async function runOnce({ env, fetchImpl, execImpl, home, logs, onAck }) {
   const base = (env.HOTLENS_INGEST_URL ?? "https://api.hotlens.ai").replace(/\/+$/, "");
   const pollSecret = env.HOTLENS_POLL_SECRET;
+  const ingestSecret = env.HOTLENS_INGEST_SECRET;
 
   let eligible;
   try {
@@ -174,14 +175,14 @@ async function runOnce({ env, fetchImpl, execImpl, home, logs, onAck }) {
         source_fetched_at: typeof raw.source_fetched_at === "string" ? raw.source_fetched_at : completedAt,
         last_success_at: typeof raw.last_success_at === "string" ? raw.last_success_at : completedAt,
       }];
-      await ackResult(base, pollSecret, ackBody, fetchImpl);
+      await ackResult(base, ingestSecret, ackBody, fetchImpl);
       onAck?.(ackBody);
       logs.push(`[consumer] ${target.hashid}: ${raw.items.length} items acked`);
     } catch (error) {
       ackBody.status = "failed";
       ackBody.last_error = sanitizeError(error);
       try {
-        await ackResult(base, pollSecret, ackBody, fetchImpl);
+        await ackResult(base, ingestSecret, ackBody, fetchImpl);
       } catch (ackError) {
         logs.push(`[consumer] ack failed for ${claim.job_id}: ${sanitizeError(ackError)}`);
       }

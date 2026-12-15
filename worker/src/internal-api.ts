@@ -51,6 +51,7 @@ type InternalEnv = {
     put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   };
   HOTLENS_POLL_SECRET?: string;
+  HOTLENS_INGEST_SECRET?: string;
 };
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -161,11 +162,11 @@ export function validateAckPayload(json: unknown): AckPayload {
   };
 }
 
-function requireAuth(request: Request, env: InternalEnv): Response | null {
-  if (!env.HOTLENS_POLL_SECRET) {
-    return json({ error: true, status: 503, msg: "Poll secret is not configured." }, 503);
+function requireAuth(request: Request, secret: string | undefined): Response | null {
+  if (!secret) {
+    return json({ error: true, status: 503, msg: "Secret is not configured." }, 503);
   }
-  if (!isAuthorized(request, env.HOTLENS_POLL_SECRET)) {
+  if (!isAuthorized(request, secret)) {
     return json({ error: true, status: 401, msg: "Unauthorized." }, 401);
   }
   return null;
@@ -176,7 +177,7 @@ export async function handleInternalTasksGet(
   env: InternalEnv,
   taskDO: HotlensTaskDO,
 ): Promise<Response> {
-  const auth = requireAuth(request, env);
+  const auth = requireAuth(request, env.HOTLENS_POLL_SECRET);
   if (auth) return auth;
 
   const url = new URL(request.url);
@@ -198,7 +199,7 @@ export async function handleInternalClaims(
   env: InternalEnv,
   taskDO: HotlensTaskDO,
 ): Promise<Response> {
-  const auth = requireAuth(request, env);
+  const auth = requireAuth(request, env.HOTLENS_POLL_SECRET);
   if (auth) return auth;
 
   let body: Record<string, unknown>;
@@ -223,7 +224,7 @@ export async function handleInternalAcks(
   env: InternalEnv,
   taskDO: HotlensTaskDO,
 ): Promise<Response> {
-  const auth = requireAuth(request, env);
+  const auth = requireAuth(request, env.HOTLENS_INGEST_SECRET);
   if (auth) return auth;
 
   const headerLength = Number(request.headers.get("content-length") ?? 0);

@@ -68,10 +68,13 @@ test("empty eligible list exits 0 without claiming or acking", async () => {
 test("only claimed tasks are executed and acked", async () => {
   const executed = [];
   const acks = [];
+  const authByPath = {};
   const { exitCode } = await runConsumer({
     argv: ["--once"],
     env: BASE_ENV,
     fetchImpl: async (url, options) => {
+      const path = String(url).split("/internal/")[1] ?? "";
+      authByPath[path] = options.headers?.authorization;
       if (String(url).endsWith("/internal/claims")) {
         return { ok: true, json: async () => ({ claims: [{ job_id: "j1", fencing_token: "c1:1" }] }) };
       }
@@ -91,6 +94,9 @@ test("only claimed tasks are executed and acked", async () => {
   assert.ok(ackedBoard.source_fetched_at && Number.isFinite(Date.parse(ackedBoard.source_fetched_at)));
   assert.ok(ackedBoard.last_success_at && Number.isFinite(Date.parse(ackedBoard.last_success_at)));
   assert.equal(ackedBoard.items[0].url, "https://example.com/item");
+  // Poll-side uses POLL secret; ack-side uses INGEST secret.
+  assert.equal(authByPath["claims"], "Bearer poll-secret-value");
+  assert.equal(authByPath["acks"], "Bearer ingest-secret-value");
 });
 
 test("ego failure acks failed with last_error while other tasks continue", async () => {
