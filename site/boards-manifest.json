@@ -74,7 +74,7 @@
     },
     {
       "hashid": "Q1Vd5Ko85R",
-      "label": "36Kr",
+      "label": "36Kr 24-Hour Hot List",
       "name": "36氪",
       "domain": "36kr.com",
       "categories": [
@@ -162,7 +162,7 @@
     },
     {
       "hashid": "yjvQDpjobg",
-      "label": "Taobao/Tmall",
+      "label": "Taobao/Tmall Best Sellers",
       "name": "淘宝 ‧ 天猫",
       "domain": "taobao.com",
       "categories": [
@@ -173,7 +173,7 @@
     },
     {
       "hashid": "7Gdab3peQy",
-      "label": "Taobao/Tmall",
+      "label": "Taobao/Tmall Daily Deals",
       "name": "淘宝 ‧ 天猫",
       "domain": "taobao.com",
       "categories": [
@@ -339,7 +339,7 @@
     },
     {
       "hashid": "qndgNRZvLl",
-      "label": "36Kr",
+      "label": "36Kr Most Saved",
       "name": "36氪",
       "domain": "36kr.com",
       "categories": [

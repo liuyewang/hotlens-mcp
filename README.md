@@ -76,10 +76,10 @@ Coverage is deliberately narrow. Thirty-four boards, chosen because they are the
 | Vertical | Boards |
 |---|---|
 | News 综合新闻 | Weibo · Zhihu Daily · MFA · **WeChat Official Accounts*** · Zhihu · Baidu |
-| Technology 科技 | 36Kr ×2 · Huxiu · SSPAI · Juejin · CSDN · GitHub · CYZone · ZCOOL · **WeChat Official Accounts*** |
+| Technology 科技 | 36Kr 24-Hour Hot List · 36Kr Most Saved · Huxiu · SSPAI · Juejin · CSDN · GitHub · CYZone · ZCOOL · **WeChat Official Accounts*** |
 | Entertainment 娱乐 | Bilibili · Douyin · Douban Movies · **WeChat Official Accounts*** · WeChat Read · Xiaohongshu* |
 | Community 社区 | Baidu Tieba |
-| Shopping 购物 | Taobao/Tmall ×2 · Pinduoduo · Remai Today |
+| Shopping 购物 | Taobao/Tmall Best Sellers · Taobao/Tmall Daily Deals · Pinduoduo · Remai Today |
 | Finance 财经 | Xueqiu · Yicai · East Money · Sina Finance |
 | Government 政府与官方数据 | NBS Data Insights · NBS Latest Releases |
 | Newspapers 报纸 | NBD · Southern Metropolis Daily · China Education Daily |

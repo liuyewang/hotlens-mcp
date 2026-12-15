@@ -30,6 +30,20 @@ export function buildBoardsManifest(registry, meta) {
   });
   const stale = Object.keys(meta.presentation ?? {}).filter((id) => !seen.has(id));
   if (stale.length) throw new Error(`stale presentation: ${stale.join(",")}`);
+
+  // 同一垂类内公开标签必须唯一：chip 无 aria-label 覆盖，可见标签即可读名，
+  // 重名会让 AT / 键盘用户无法区分两个榜。
+  const labelByCategory = new Map();
+  for (const board of boards) {
+    for (const category of board.categories) {
+      const slot = labelByCategory.get(category) ?? new Map();
+      const previous = slot.get(board.label);
+      if (previous) throw new Error(`duplicate label: ${board.label} in ${category} (${previous} and ${board.hashid})`);
+      slot.set(board.label, board.hashid);
+      labelByCategory.set(category, slot);
+    }
+  }
+
   return {
     schema_version: 1,
     categories: ORDER.map((id) => ({ id, label: meta.verticals[id] })),

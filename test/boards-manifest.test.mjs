@@ -90,3 +90,25 @@ test("board and vertical labels contain no Han characters; registry names stay o
     assert.doesNotMatch(category.label, han, `vertical label ${category.id} must be English`);
   }
 });
+
+test("platform chip labels are unique within each category (accessible name)", () => {
+  const manifest = buildBoardsManifest(registry, meta);
+  for (const category of manifest.categories) {
+    const labels = manifest.boards
+      .filter((board) => board.categories.includes(category.id))
+      .map((board) => board.label);
+    assert.equal(
+      new Set(labels).size,
+      labels.length,
+      `duplicate chip label in ${category.id}: ${labels.join(" | ")}`,
+    );
+  }
+});
+
+test("rejects two boards in the same category sharing one public label", () => {
+  const dupMeta = {
+    ...meta,
+    boards: { ...meta.boards, "Q1Vd5Ko85R": "36Kr", "qndgNRZvLl": "36Kr" },
+  };
+  assert.throws(() => buildBoardsManifest(registry, dupMeta), /duplicate label/i);
+});

@@ -1,5 +1,5 @@
 {
-  "_readme": "每个榜在对外表格里的显示名。加新榜后必须在这里补一条，否则 gen:boards 会报错点名。label 相同的榜会自动合并成 ×N（比如两个 36氪 显示为 36Kr ×2）。",
+  "_readme": "每个榜在对外表格里的显示名。加新榜后必须在这里补一条，否则 gen:boards 会报错点名。同一垂类内的 label 必须唯一：chip 没有额外 aria-label，重名会让屏幕阅读器/键盘用户无法区分两个榜；描述性英文名（如 `36Kr 24-Hour Hot List`）只作区分，不代表官方产品名。",
   "_caution": "微信公众号（WxPub00001）和微信读书（4KvxEX0dkx）是两个产品，label 必须写成 WeChat Official Accounts 和 WeChat Read，不能都叫 WeChat。",
   "_bold": [
     "WxPub00001"
@@ -19,8 +19,8 @@
     "KqndgxeLl9": "Weibo",
     "KMZd7VOvrO": "Zhihu Daily",
     "3adqZlMeng": "MFA",
-    "Q1Vd5Ko85R": "36Kr",
-    "qndgNRZvLl": "36Kr",
+    "Q1Vd5Ko85R": "36Kr 24-Hour Hot List",
+    "qndgNRZvLl": "36Kr Most Saved",
     "5VaobgvAj1": "Huxiu",
     "Y2KeDGQdNP": "SSPAI",
     "QaqeEaVe9R": "Juejin",
@@ -36,8 +36,8 @@
     "L4MdA5ldxD": "Xiaohongshu",
     "mproPpoq6O": "Zhihu",
     "Om4ejxvxEN": "Baidu Tieba",
-    "yjvQDpjobg": "Taobao/Tmall",
-    "7Gdab3peQy": "Taobao/Tmall",
+    "yjvQDpjobg": "Taobao/Tmall Best Sellers",
+    "7Gdab3peQy": "Taobao/Tmall Daily Deals",
     "ARe1QZ2e7n": "Pinduoduo",
     "x9ozqX7eXb": "Remai Today",
     "X12owXzvNV": "Xueqiu",

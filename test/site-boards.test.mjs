@@ -218,6 +218,35 @@ test("category and platform chips are real buttons with aria-pressed", async () 
   }
 });
 
+test("selecting the second same-category chip selects its board, not the first", async () => {
+  const payload = snapshotEnvelope([
+    richBoard({
+      hashid: DOUYIN,
+      items: [{ title: "Alpha", url: "https://example.com/a" }],
+    }),
+    {
+      hashid: WECHAT,
+      source_fetched_at: "2026-12-03T02:00:00.000Z",
+      items: [{ title: "Beta", url: "https://example.com/b" }],
+    },
+  ]);
+  const fetchImpl = async () => ({ ok: true, json: async () => payload });
+  const { controller } = mountedController(fetchImpl);
+  await controller.loadCategory();
+
+  const buttons = controller.elements.platformRow.querySelectorAll("button");
+  assert.equal(buttons.length, 2);
+  assert.notEqual(buttons[0].textContent, buttons[1].textContent, "labels differ");
+  // No aria-label override: the visible label is the accessible name.
+  assert.equal(buttons[0].getAttribute("aria-label"), null);
+  assert.equal(buttons[1].getAttribute("aria-label"), null);
+
+  buttons[1].dispatch("click");
+  const wechatLabel = manifest.boards.find((board) => board.hashid === WECHAT).label;
+  assert.equal(controller.state.boardHash, WECHAT);
+  assert.equal(controller.elements.heading.textContent, wechatLabel);
+});
+
 test("Expand panels in the same board have unique ids and matching aria-controls", async () => {
   const payload = snapshotEnvelope([
     richBoard({

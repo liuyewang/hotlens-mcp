@@ -143,8 +143,8 @@
 
 - **Load more**：前 `68` cards / `Showing 12 of 180`；点击后 `104` cards / `Showing 24 of 180`；分页窗口 `PAGE_SIZE=12`。
 - **Expand**：首板 `.board-expand` 前 `Expand` / `aria-expanded=false` / 面板 `hidden=true`；点击后 `Collapse` / `aria-expanded=true` / 面板 `hidden=false`；状态与 `aria-expanded` 同步。
-- **分类切换 → Technology**：`114` cards / `Showing 12 of 217 items` / 标题 `36Kr`；`horizontalOverflow=false`；`internalText=false`；`smallTargets=282`（同样 <44px，未达门槛）；平台 chips 10 个（`36Kr` 标签重复 2 次）；`.board-media=0`；`.board-expand=77`；share/save `114`。激活方式为 DOM `.click()`（指针命中被拦截，见 §9.2）。
-- **平台 / 榜单切换 → 36Kr**：`8` cards / `Showing 8 of 8 items`；`smallTargets=20`（<44px，未达门槛）；首个 `36Kr` chip `aria-pressed=true`；重复标签计数 `2`；`.board-expand=0`；share/save `8`；`#load-more hidden=true`。
+- **分类切换 → Technology**：`114` cards / `Showing 12 of 217 items` / 标题 `36Kr`；`horizontalOverflow=false`；`internalText=false`；`smallTargets=282`（同样 <44px，未达门槛）；平台 chips 10 个（线上 `36Kr` 标签重复 2 次；源码标签已于 follow-up 改为唯一名，待下次部署生效，见 §14）；`.board-media=0`；`.board-expand=77`；share/save `114`。激活方式为 DOM `.click()`；follow-up 复测判定该次「指针命中被拦截」为按钮滚出视口后的测试流程假象，见 §9.2 与 §14。
+- **平台 / 榜单切换 → 36Kr**：`8` cards / `Showing 8 of 8 items`；`smallTargets=20`（<44px，未达门槛）；首个 `36Kr` chip `aria-pressed=true`；线上重复标签计数 `2`（源码已改唯一名，待部署生效）；`.board-expand=0`；share/save `8`；`#load-more hidden=true`。
 - **搜索（无结果）**：乱码词 `0` cards；空态 `No results in this board`；出现 `Clear search` 按钮。
 - **搜索（真实词）**：token `费水？` → `1` card；无空态文案。
 - **图片错误兜底**：线上 `.board-media=0`；图片门关闭，不渲染 `<img>`；源码 `onerror` 移除图片路径在线上未被触发。
@@ -191,7 +191,7 @@
 ### 9.2 本轮浏览器内未覆盖项
 
 - **44px 命中区实测偏差（O-1，对照 spec §11.3 / §6.2）**：桌面基线 `smallTargets=180`、Technology `282`、36Kr `20`；390px 基线 `180`、Technology `286`、36Kr `21`。这些元素实测任一边 <44px，**未达 44px 验收门槛**；真机 / 键盘 / AT 复测前不得标 §11.3 通过，不淡化、不记为通过。
-- 桌面 / 移动指针命中对分类 / 平台 chips 的真实可点性：部分 chips 位于视口上沿（实测 rect `y=-25.4`），指针点击被上层元素拦截；激活走 DOM `.click()`。真实鼠标 / 触摸命中未验证，DOM `.click()` 不充当真实 pointer 通过。
+- **分类 / 平台 chips 指针命中（follow-up 复测纠正）**：Task12 记录的 `rect y=-25.4`「被上层元素拦截」，经 follow-up 在真实浏览器复测为按钮滚出视口（off-viewport）后的命中假象——目标在视口内时 `elementFromPoint` 即该 chip，真实 pointer 坐标点击可正常切换分类；滚出视口时命中返回 `null` / 被覆盖。根因是测试流程（未先 `scrollIntoView`），非 sticky header 或 CSS 拦截 bug，无需 CSS 修复（证据见 §14 与 `task-12-followup-report.md`）。真机触摸 / 键盘命中仍未验证。
 - 键盘 Tab / Enter / Space 操作链、focus-visible 可见性：本轮未走键盘序列；仅对实际浏览器判定，不等同完整无障碍审计。
 - 文本对比度实算：未做；颜色对证据不等于 AT 审计。
 - **收藏保存 / 清除 / 持久化（O-3，对照 spec §11.4）**：本轮仅记录 `favoritesStored=false`，未实测 Save 收藏、Remove 取消、Clear saved 及其确认弹窗、跨分类读取已收藏项、刷新后持久化。该路径仅由注入 fake storage 的单测覆盖，真实浏览器内未验证。
@@ -221,14 +221,22 @@
 
 ## 12. 观察到的次要问题（记录，不在 Task 12 扩大前端修复）
 
-1. **平台 chips 重复公开标签（O-2，不只 `36Kr`）**：线上 manifest 存在两对重复标签——`36Kr` ×2（`Q1Vd5Ko85R`、`qndgNRZvLl`，tech）；`Taobao/Tmall` ×2（`yjvQDpjobg`、`7Gdab3peQy`，shopping）。chip 仅按位置 + `aria-pressed` 区分，无额外 `aria-label`；AT / 键盘用户无法分辨同名控件。属信息架构 / 可访问性小瑕疵，未改前端。
-2. **chips 行贴视口上沿**：实测 chip 矩形 `y=-25.4`，指针点击被拦截；DOM `.click()` 可激活。sticky / 滚动布局需真机复核。
+1. **平台 chips 重复公开标签（O-2；follow-up 已在源码修复，待下次部署生效）**：Task12 线上 manifest 存在两对重复标签——`36Kr` ×2（`Q1Vd5Ko85R`、`qndgNRZvLl`，tech）；`Taobao/Tmall` ×2（`yjvQDpjobg`、`7Gdab3peQy`，shopping）。follow-up 已在 `scripts/boards-meta.json` 改为描述性唯一名，并在 manifest 构建器加同垂类标签唯一守卫；线上在下次部署前仍展示旧标签。
+2. **chips 滚出视口后的命中（follow-up 纠正，非 CSS 拦截 bug）**：Task12 记录 `y=-25.4` 指针被拦截；复测确认按钮滚出视口后 `elementFromPoint` 返回 `null` / 被覆盖，`scrollIntoView` 回到视口内后真实 pointer 点击正常激活。根因为测试流程，未改 CSS；sticky header 未压住 chip（header 高 54.6px，chip 复位后 y=88.6px）。
 3. **空 description 保留为空串键**（沿用 Task 11 review M-4）：展示层不渲染空文案；数据卫生小瑕疵，非伪造字段。
 4. **Brief 时间戳偏旧**：`generated_at=2026-12-14T01:10:23.369Z`；Task 11 未补发 Brief，是否随榜单调度刷新属后续排期。
 
-## 13. 边界遵守核对
+## 13. Task12 follow-up（2026-12-15）复核纠正
+
+完整日志见 `.superpowers/sdd/2026-12-04-hotlens-independent-boards/task-12-followup-report.md`。
+
+- **重复标签（代码已改，待部署）**：`Q1Vd5Ko85R` → `36Kr 24-Hour Hot List`；`qndgNRZvLl` → `36Kr Most Saved`；`yjvQDpjobg` → `Taobao/Tmall Best Sellers`；`7Gdab3peQy` → `Taobao/Tmall Daily Deals`。34 榜 / ids / categories / 注册表原始 name 不变；生成产物（README、index.html、boards-manifest.json）已同步；manifest 构建器新增同垂类标签唯一守卫，重名直接报错。
+- **指针命中根因**：复测为 off-viewport 测试流程假象，非产品 / CSS bug；未改前端样式。真机触摸、键盘 Tab/Enter/Space、AT 复测仍未验证。
+- **未做**：未 npm publish / 打 tag / 发 Registry / `wrangler deploy` / 停 Webhook；采集架构与 Worker 未动。
+
+## 14. 边界遵守核对
 
 - 受保护报告 `海外用户体验报告-2026-12-03.md`：全程未读内容、未修改、未暂存、未提交；SHA-256 实测一致。
-- 未改采集架构 / Worker / npm / 站点；未再部署；未删 R2/KV 快照；未远程清浏览器 localStorage。
+- 未改采集架构 / Worker，未发布 npm；站点仅同步四个公开显示名及对应生成文案，尚未再次部署；未删 R2/KV 快照；未远程清浏览器 localStorage。
 - 未伪造物理设备、系统分享、真实剪贴板授权或读屏结果。
 - 报告不声称真实浏览器 / 物理设备 / 完整无障碍验收通过。
