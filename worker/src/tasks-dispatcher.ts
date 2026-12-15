@@ -74,6 +74,28 @@ function classifyResult(result: UpstreamResult): FailureClass {
 /** 上游结果分类：null 表示可作为成功落盘；否则返回失败类别（§9.1）。 */
 export const classifyUpstream = classifyResult;
 
+/**
+ * §5.2 run_slot：UTC 调度槽位转 Asia/Shanghai 日期 + 固定槽位标识。
+ * UTC 00 → 北京 08:00 → `YYYY-MM-DD-0800`；UTC 12 → 北京 20:00 → `YYYY-MM-DD-2000`。
+ * 其余时间属未定义槽位，显式抛错，不伪造槽位标签。
+ */
+export function deriveRunSlot(now: number): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date(now));
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
+  const date = `${part("year")}-${part("month")}-${part("day")}`;
+  const hour = Number.parseInt(part("hour"), 10);
+  if (hour === 8) return `${date}-0800`;
+  if (hour === 20) return `${date}-2000`;
+  throw new Error(`unsupported dispatch slot for epoch ${now}`);
+}
+
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -156,6 +178,7 @@ async function persistMergedCurrent(
   okResults: Map<string, UpstreamResult>,
   failed: Map<string, FailureClass>,
   now: number,
+  runSlot: string,
 ): Promise<void> {
   if (!env.SNAPSHOTS) throw new Error("SNAPSHOTS binding is not configured");
   const existing = (await readCurrent(env)) ?? { boards: [] as CurrentBoard[] };
@@ -178,12 +201,12 @@ async function persistMergedCurrent(
   const payload = {
     schema_version: "2.0",
     category: "watch" as const,
-    run_id: `cloud-${now}`,
+    run_id: `cloud-${runSlot}`,
     attempted_at: new Date(now).toISOString(),
     boards: merged,
   };
   const serialized = JSON.stringify(payload);
-  await env.SNAPSHOTS.put(`v2/snapshots/watch/cloud-${now}.json`, serialized, {
+  await env.SNAPSHOTS.put(`v2/snapshots/watch/cloud-${runSlot}.json`, serialized, {
     httpMetadata: { contentType: "application/json" },
   });
   await env.SNAPSHOTS.put("v2/sources/watch/current.json", serialized, {
@@ -209,12 +232,11 @@ async function createFallbackTask(
   env: DispatchEnv,
   hashid: string,
   failureClass: Exclude<FailureClass, null>,
-  now: number,
+  runSlot: string,
 ): Promise<void> {
   if (!env.TASK_DO) return;
-  const runSlot = new Date(now).toISOString().slice(0, 13);
   await env.TASK_DO.createTask({
-    job_id: `watch:${hashid}:${runSlot}`,
+    job_id: `${runSlot}:watch:${hashid}`,
     source: "watch",
     hashid,
     failure_class: failureClass,
@@ -234,12 +256,13 @@ export async function dispatchScheduled(
 ): Promise<DispatchReport> {
   const eligible = BOARD_REGISTRY.filter((board) => isBoardConfiguredEligible("watch", board.hashid));
   const report: DispatchReport = { attempted: eligible.length, succeeded: 0, fallback: [] };
+  const runSlot = deriveRunSlot(now);
 
   // secret 未配置：明确失败并全部落 fallback，不调用上游，也不回显 secret。
   if (!env.TOPHUB_KEY) {
     for (const board of eligible) {
       report.fallback.push({ hashid: board.hashid, failure_class: "network" });
-      await createFallbackTask(env, board.hashid, "network", now);
+      await createFallbackTask(env, board.hashid, "network", runSlot);
     }
     return report;
   }
@@ -264,12 +287,12 @@ export async function dispatchScheduled(
   });
 
   if (okResults.size > 0) {
-    await persistMergedCurrent(env, okResults, failed, now);
+    await persistMergedCurrent(env, okResults, failed, now, runSlot);
   }
 
   for (const [hashid, failureClass] of failed) {
     report.fallback.push({ hashid, failure_class: failureClass });
-    await createFallbackTask(env, hashid, failureClass, now);
+    await createFallbackTask(env, hashid, failureClass, runSlot);
   }
   report.succeeded = okResults.size;
   return report;

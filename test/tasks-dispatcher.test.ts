@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   classifyUpstream,
+  deriveRunSlot,
   dispatchScheduled,
   type DispatchEnv,
   type UpstreamResult,
@@ -144,7 +145,10 @@ test("partial success reconciles current: good boards survive, failed keep last-
     }),
   );
 
-  const report = await dispatchScheduled(env, 1_733_760_000_000, async (hashid) => {
+  const report = await dispatchScheduled(
+    env,
+    Date.parse("2026-12-09T00:00:00.000Z"),
+    async (hashid) => {
     if (hashid === "KqndgxeLl9") return { status: 200, data: { items: [OK_ITEM] } };
     return { status: 500 };
   });
@@ -190,5 +194,51 @@ test("scheduled wraps the dispatch promise in ctx.waitUntil", async () => {
   const ctx = { waitUntil: (p: Promise<unknown>) => { waited = p; } };
   await worker.scheduled({}, {} as never, ctx);
   assert.ok(waited, "scheduled must hand the dispatch promise to waitUntil");
-  await waited;
+  await waited.catch(() => {
+    /* slot/storage failures surface inside waitUntil; wrapper itself must not throw */
+  });
+});
+
+// --- Task 4 fix round 1: run_slot / job_id 契约（§5.2） ---------------------
+
+test("deriveRunSlot maps the two UTC cron slots to Beijing slot labels", () => {
+  const utc = (iso: string) => Date.parse(iso);
+  assert.equal(deriveRunSlot(utc("2026-12-09T00:00:00.000Z")), "2026-12-09-0800");
+  assert.equal(deriveRunSlot(utc("2026-12-09T12:00:00.000Z")), "2026-12-09-2000");
+  // Cross-day: UTC 00 on the 10th is Beijing 08:00 on the 10th, not the 9th.
+  assert.equal(deriveRunSlot(utc("2026-12-10T00:00:00.000Z")), "2026-12-10-0800");
+});
+
+test("deriveRunSlot rejects undefined slots without faking a 0800 label", () => {
+  // UTC 16:00 is Beijing 00:00 the next day — neither 0800 nor 2000.
+  assert.throws(() => deriveRunSlot(Date.parse("2026-12-09T16:00:00.000Z")), /slot/);
+});
+
+test("fallback task job_id follows slot:source:hashid and run_slot matches", async () => {
+  const { env, taskDO } = makeEnv();
+  await dispatchScheduled(
+    env,
+    Date.parse("2026-12-09T00:00:00.000Z"),
+    async () => ({ status: 500 }),
+  );
+  const records = [...taskDO.tasks.values()] as Array<{
+    job_id: string;
+    source: string;
+    hashid: string;
+    run_slot: string;
+  }>;
+  assert.ok(records.length > 0);
+  for (const record of records) {
+    assert.equal(record.job_id, `${record.run_slot}:watch:${record.hashid}`);
+    assert.equal(record.run_slot, "2026-12-09-0800");
+  }
+});
+
+test("snapshot run_id is stable for the same slot across two dispatches", async () => {
+  const { env, r2 } = makeEnv();
+  const okFetch = async () => ({ status: 200, data: { items: [OK_ITEM] } });
+  await dispatchScheduled(env, Date.parse("2026-12-09T00:00:00.000Z"), okFetch);
+  await dispatchScheduled(env, Date.parse("2026-12-09T00:05:00.000Z"), okFetch);
+  const snapshots = Object.keys(r2.fixtures).filter((k) => k.startsWith("v2/snapshots/"));
+  assert.equal(snapshots.length, 1);
 });

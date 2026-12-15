@@ -23,14 +23,15 @@ binding = "SNAPSHOTS"
 bucket_name = "hotlens-data"
 
 # Task 2/4: task coordination Durable Object. The DO class is re-exported from
-# src/index.ts; the legacy key-value storage backend matches the DO storage surface.
+# src/index.ts; the account has no legacy KV-backed DO namespace, so the new
+# namespace uses the SQLite backend (KV storage API remains compatible).
 [[durable_objects.bindings]]
 name = "TASK_DO"
 class_name = "HotlensTaskDO"
 
 [[migrations]]
 tag = "hotlens-v1"
-new_classes = [ "HotlensTaskDO" ]
+new_sqlite_classes = [ "HotlensTaskDO" ]
 
 # Cloud cron: two UTC slots per day. The worker does not catch up missed slots.
 [triggers]
