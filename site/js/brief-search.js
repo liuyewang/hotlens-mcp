@@ -45,6 +45,22 @@ function datesThrough(end) {
 
 const fold = text => text.normalize("NFKC").toLowerCase().replace(/[‘’]/g, "'").trim().replace(/\s+/g, " ");
 
+// Keep Chinese substring search even next to Latin abbreviations (国产AI工具).
+// Test each occurrence so a partial hit in "retail" cannot hide a later "AI".
+function termMatcher(term, quoted) {
+  if (!quoted && !/^[a-z]{2}$/.test(term)) return text => text.includes(term);
+  const word = /[\p{Script=Latin}\p{Number}\p{Mark}_]/u;
+  const left = word.test(term[0]), right = word.test(term.at(-1));
+  return text => {
+    for (let i = text.indexOf(term); i !== -1; i = text.indexOf(term, i + 1)) {
+      if (left && i && word.test(text[i - 1])) continue;
+      if (right && word.test(text[i + term.length] || "")) continue;
+      return true;
+    }
+    return false;
+  };
+}
+
 // Only dates go over the network. Retain each ranking even when the same
 // source appeared in several editions. A failed request can be retried.
 export function createSearch(view, load) {
@@ -58,7 +74,7 @@ export function createSearch(view, load) {
         continue;
       }
       const term = fold(token[1] ?? token[0]);
-      if (term) groups.at(-1).push(term);
+      if (term) groups.at(-1).push(termMatcher(term, token[1] !== undefined));
     }
     if (!groups.at(-1).length) groups.pop();
     if (!groups.length) return { results: [], missing: [], failed: [] };
@@ -82,9 +98,9 @@ export function createSearch(view, load) {
         let links;
         for (const item of board.items) {
           const title = fold(item.title), original = fold(item.original || ""), gloss = fold(item.gloss);
-          const inTitle = term => title.includes(term) || original.includes(term);
+          const inTitle = matches => matches(title) || matches(original);
           const showGloss = !groups.some(terms => terms.every(inTitle));
-          if (showGloss && !groups.some(terms => terms.every(term => inTitle(term) || gloss.includes(term)))) continue;
+          if (showGloss && !groups.some(terms => terms.every(matches => inTitle(matches) || matches(gloss)))) continue;
           links ??= citationLinks(edition, board);
           results.push({ date, label: board.label, item, ...links(item), showGloss });
         }

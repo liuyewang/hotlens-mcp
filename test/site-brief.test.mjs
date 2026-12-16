@@ -913,3 +913,32 @@ test("duplicate records have no misleading single-story link", async t => {
   assert.equal(root.find(el => el.className === "story-json"), null);
   assert.ok(root.find(el => el.className === "cite-story"));
 });
+
+test("short English terms and quoted phrases use word boundaries without requiring Chinese spaces", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const view = normalizeBrief({ ...flatBrief, date: "2026-12-02", boards: [{
+    platform: "weibo", items: [
+      ["零售", "Retail and air travel", "An airline claims a deal."],
+      ["国产ＡＩ工具", "New tools", "Software"],
+      ["发布", "OpenAI releases a model", "New product"],
+      ["片花", "AI-generated trailer", "Video"],
+      ["新歌", "A song by Li", "Live show"],
+      ["电池", "Power banks", "Devices"],
+      ["笔记", "A headline about rain", "AI in China"],
+      ["软件", "C++ for beginners", "Code"],
+      ["销量", "EV2 sales", "Cars"],
+    ].map(([title, title_en, gloss], i) => ({ ...item(i + 1), title, title_en, gloss }))
+  }] });
+  const search = createSearch(view, () => assert.fail("no earlier edition"));
+  const ranks = async query => (await search(query)).results.map(r => r.item.rank);
+  for (const q of ["AI", "ai", "“AI”", '"ＡＩ"']) assert.deepEqual(await ranks(q), [2, 4, 7]);
+  assert.deepEqual((await search("AI")).results.map(r => r.showGloss), [false, false, true]);
+  assert.deepEqual(await ranks("AI OR OpenAI"), [2, 3, 4, 7]);
+  assert.deepEqual(await ranks('"国产"'), [2]);
+  assert.deepEqual(await ranks("Li"), [5]);
+  assert.deepEqual(await ranks("EV"), []);
+  assert.deepEqual(await ranks('"power bank"'), []);
+  assert.deepEqual(await ranks("power bank"), [6]);
+  assert.deepEqual(await ranks('"C++"'), [8]);
+  assert.deepEqual(await ranks('"[.*"'), []);
+});

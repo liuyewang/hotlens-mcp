@@ -1,4 +1,4 @@
-import { mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-26";
+import { mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-27";
 import { storyKey } from "./js/story-key.js";
 
 /**
