@@ -5,7 +5,7 @@ import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
 import { archiveStats, loadDay, saveDay, todayLocal } from "./store.js";
 import { SERVICE_BOARDS, parseServiceBoard, type ServiceBoardResponse } from "./fromService.js";
 import { BRIEF_PLATFORMS, briefBoard } from "../brief/enrich.js";
-import { listBriefDates, loadBriefs, saveBriefs } from "../brief/store.js";
+import { listBriefDates, loadBriefs, observationKey, saveBriefs } from "../brief/store.js";
 import { loadConfig } from "../config.js";
 import type { HotItem } from "../types.js";
 
@@ -85,6 +85,19 @@ async function main(): Promise<void> {
     }
   }
 
+  // Even raw-only retries must retain the evidence for published corrections.
+  for (const board of todayBrief?.boards ?? []) {
+    const candidates = grouped[board.platform].slice(0, 20);
+    for (const item of board.items) {
+      if (!item.correction) continue;
+      const key = observationKey(item);
+      if (!key || candidates.filter(row => observationKey(row) === key).length !== 1 ||
+          board.items.filter(row => observationKey(row) === key).length !== 1) {
+        throw new Error(`Cannot match corrected ${board.platform} item; preserving the edition for ${date}.`);
+      }
+    }
+  }
+
   const captured_at = new Date().toISOString();
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
   const saveCapture = () => {
@@ -123,7 +136,7 @@ async function main(): Promise<void> {
         // request stays inside the model's comfort zone.
         const previous = prior?.boards.find(board => board?.platform === spec.id);
         const brief = await briefBoard(spec.id, spec.label, items.slice(0, 20), date, config.llm, previous);
-        const action = brief.items === previous?.items ? "reused" : "translated";
+        const action = brief.generated_at === previous?.generated_at ? "reused" : "translated";
         boards.push(brief);
         const wall = ((Date.now() - t0) / 1000).toFixed(1);
         console.log(
@@ -142,6 +155,16 @@ async function main(): Promise<void> {
       const next = boards.find(b => b.platform === old.platform);
       if (!next || next.missing) {
         throw new Error(`Incomplete ${old.platform} translation; preserving the existing archive and brief for ${date}.`);
+      }
+      for (const item of old.items) {
+        if (!item.correction) continue;
+        const key = observationKey(item);
+        const matches = next.items.filter(row => observationKey(row) === key);
+        if (matches.length !== 1) {
+          throw new Error(`Missing corrected ${old.platform} reading; preserving the edition for ${date}.`);
+        }
+        const { title_en, gloss, correction } = item;
+        Object.assign(matches[0], { title_en, gloss, correction });
       }
     }
     if (boards.length > 0) {

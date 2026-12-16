@@ -187,6 +187,10 @@ export async function briefBoard(
       previous.items.every((row, i) => row && observationKey(row) === observationKey(items[i]) &&
         row.heat === items[i].heat && typeof row.title_en === "string" && row.title_en.trim() &&
         typeof row.gloss === "string" && row.gloss.trim())) {
+    // A new edition can reuse the verified wording, but it never ran the error.
+    if (previous.date !== date && previous.items.some(row => row.correction)) {
+      return { ...previous, date, items: previous.items.map(({ correction, ...row }) => row) };
+    }
     return { ...previous, date };
   }
 

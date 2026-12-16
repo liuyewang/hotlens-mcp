@@ -121,6 +121,11 @@ test("repeat captures reuse only complete readings of the same source and model 
   const first = await briefBoard("bilibili", "Bilibili", rows, "2025-12-11", config);
   const next = (items = rows, prev = first, model = config) =>
     briefBoard("bilibili", "Bilibili", items, "2025-12-12", model, prev);
+  const edited = structuredClone(first);
+  edited.items[0].correction = { date: first.date, note: "Updated wording." };
+  const later = await next(rows, edited);
+  assert.deepEqual(later.items, first.items);
+  assert.ok(edited.items[0].correction);
   const reused = await next();
   assert.equal(calls.length, 1);
   assert.ok(calls[0].includes(stamp));

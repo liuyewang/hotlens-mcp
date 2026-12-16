@@ -44,14 +44,14 @@ test("same-day source and translation failures cannot replace a complete edition
         }
         return Response.json({choices:[{message:{content:JSON.stringify({items})}}]});
       }
-      const items = [1, 2].map(rank => ({rank,title:mode + rank,url:"https://example.org/" + rank}));
+      const items = [1, 2].map(rank => ({rank,title:(mode === "sibling" && rank === 1 ? "recovered" : mode) + rank,url:"https://example.org/" + rank}));
       const status = mode === "source" && url.includes("KqndgxeLl9") ? 503 : 200;
       return Response.json({ data: {source_fetched_at:"2025-12-10T14:00:00Z",items} }, {status});
     };
   `);
   const cli = fileURLToPath(new URL("../src/archive/cli.ts", import.meta.url));
-  const run = MODE => promisify(execFile)(process.execPath,
-    ["--import", import.meta.resolve("tsx"), "--import", stub, cli, "--from-api"], {
+  const run = (MODE, ...args) => promisify(execFile)(process.execPath,
+    ["--import", import.meta.resolve("tsx"), "--import", stub, cli, "--from-api", ...args], {
       cwd: root, env: { HOME: root, MODE, TZ: "UTC", HOTLENS_LLM_API_KEY: "fixture",
         HOTLENS_LLM_BASE_URL: "https://mock.invalid", HOTLENS_FREE_BASE: "https://mock.invalid",
         CLOUDFLARE_API_TOKEN: "fixture", CLOUDFLARE_ACCOUNT_ID: "test" },
@@ -76,4 +76,22 @@ test("same-day source and translation failures cannot replace a complete edition
   assert.equal(published.trim().split("\n").length, 3);
   assert.equal(JSON.parse(raw).platforms.weibo[0].title, "recovered1");
   assert.equal(JSON.parse(brief).boards[0].items[0].title, "recovered1");
+
+  const edited = JSON.parse(brief);
+  const weibo = edition => edition.boards.find(b => b.platform === "weibo").items;
+  const corrected = weibo(edited)[0];
+  Object.assign(corrected, { title_en: "Verified", gloss: "Edited context.",
+    correction: { date: day.date, note: "Corrected the figure." } });
+  writeFileSync(join(root, ".hotlens/briefs", day.date + ".json"), JSON.stringify(edited));
+  await run("sibling");
+  const stable = snapshot();
+  for (const edition of [JSON.parse(stable[2]), JSON.parse(stable[0].trim().split("\n").at(-1))]) {
+    assert.deepEqual(weibo(edition)[0], corrected);
+    assert.equal(weibo(edition)[1].title, "sibling2");
+    assert.equal(edition.boards.flatMap(b => b.items).filter(i => i.correction).length, 1);
+  }
+  for (const args of [[], ["--no-brief"]]) {
+    await assert.rejects(run("moved", ...args), e => e.code === 1 && /preserving/.test(e.stderr));
+    assert.deepEqual(snapshot(), stable);
+  }
 });
