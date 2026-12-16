@@ -23,7 +23,8 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync, rmSync } from "node:fs";
+import { checkBoardReading } from "./lib/check-board-reading.mjs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -40,16 +41,12 @@ mkdirSync(briefDir, { recursive: true });
 mkdirSync(snapshotDir, { recursive: true });
 mkdirSync(archiveDir, { recursive: true });
 
-/**
- * Prepare a real BriefDay on disk from the live `/brief` endpoint, in the same
- * envelope `src/brief/store.ts` reads: `{ date, generated_at, model, boards:
- * [{ platform, platform_en, date, generated_at, model, items }] }`. Keep source identity fields for observation matching.
- */
+// Store the public edition intact so the test includes original capture times and corrections.
 async function prepareBrief() {
-  const existing = readdirSync(briefDir).filter((n) => n.endsWith(".json"));
+  const existing = readdirSync(briefDir).filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort();
   // Reuse only when an explicit brief dir was supplied; the default throwaway
   // root starts empty, so a stale caller brief can never leak into the smoke.
-  if (existing.length > 0) return;
+  if (existing.length > 0) return JSON.parse(readFileSync(join(briefDir, existing.at(-1)), "utf8"));
 
   const res = await fetch(`${API_BASE}/brief`, {
     headers: { accept: "application/json", "User-Agent": "HotLens-Public-Check/1.0" },
@@ -57,35 +54,26 @@ async function prepareBrief() {
   });
   if (!res.ok) throw new Error(`GET /brief returned HTTP ${res.status}`);
   const live = await res.json();
-  if (!live || typeof live.date !== "string" || !Array.isArray(live.boards)) {
+  if (!live || !/^\d{4}-\d{2}-\d{2}$/.test(live.date) || !Array.isArray(live.boards)) {
     throw new Error("GET /brief returned an unexpected shape");
   }
 
-  const day = {
-    date: live.date,
-    generated_at: live.generated_at,
-    model: live.model,
-    boards: live.boards.map((board) => ({
-      platform: board.platform,
-      platform_en: board.platform_en,
-      date: live.date,
-      generated_at: live.generated_at,
-      model: live.model,
-      items: board.items.map((item) => ({
-        rank: item.rank,
-        title: item.title,
-        source_fetched_at: item.source_fetched_at ?? null,
-        url: item.url,
-        ...(item.heat ? { heat: item.heat } : {}),
-        title_en: item.title_en,
-        gloss: item.gloss,
-      })),
-    })),
-  };
-  writeFileSync(join(briefDir, `${day.date}.json`), JSON.stringify(day));
+  writeFileSync(join(briefDir, `${live.date}.json`), JSON.stringify(live));
+  return live;
 }
 
-await prepareBrief();
+const edition = await prepareBrief();
+const checks = Object.entries({
+  weibo: "KqndgxeLl9", douyin: "DpQvNABoNE", zhihu: "mproPpoq6O", bilibili: "74KvxwokxM",
+});
+
+function nextBoard(index) {
+  if (index === checks.length) return finish();
+  send({
+    jsonrpc: "2.0", id: 6 + index, method: "tools/call",
+    params: { name: "list_hot_topics", arguments: { board: checks[index][1], lang: "en", limit: 20 } },
+  });
+}
 
 const child = spawn("npx", ["-y", `hotlens-mcp@${version}`], {
   cwd: tmpRoot,
@@ -104,7 +92,7 @@ const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
 let buffer = "";
 let discovered;
 let finished = false;
-const timeout = setTimeout(() => finish(new Error("npm smoke timed out after 60s")), 60000);
+const timeout = setTimeout(() => finish(new Error("npm smoke timed out after 120s")), 120000);
 
 function finish(error) {
   if (finished) return;
@@ -191,9 +179,18 @@ function handle(message) {
   } else if (message.id === 5) {
     assert.notEqual(message.result.isError, true);
     const payload = JSON.parse(message.result.content[0].text);
-    assert.ok(Array.isArray(payload.items));
+    assert.ok(Array.isArray(payload.items) && payload.items.length);
     assert.match(payload.brief_note ?? "", /brief|untranslated/i);
-    finish();
+    nextBoard(0);
+  } else if (message.id >= 6 && message.id < 6 + checks.length) {
+    assert.notEqual(message.result.isError, true);
+    const [platform, hashid] = checks[message.id - 6];
+    const payload = JSON.parse(message.result.content[0].text);
+    assert.equal(payload.board.hashid, hashid);
+    assert.equal(payload.count, payload.items.length);
+    assert.ok(payload.items.every(row => row.board_hashid === hashid));
+    console.log(platform, checkBoardReading(edition, platform, payload.items));
+    nextBoard(message.id - 5);
   }
 }
 
