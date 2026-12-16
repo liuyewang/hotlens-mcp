@@ -738,6 +738,8 @@ test("search citations keep the board capture distinct from the edition and surv
   const key = new URL(first.children[0].href, "https://hotlens.ai").searchParams.get("story");
   assert.ok(text.includes("Source: " + entry.url));
   assert.ok(text.includes("https://api.hotlens.ai/brief/2026-12-02/weibo/" + key));
+  const record = first.find(el => el.className === "story-json");
+  assert.equal(record.href, "https://api.hotlens.ai/brief/2026-12-02/weibo/" + key);
   assert.ok(text.includes(entry.revision) && text.endsWith("https://hotlens.ai" + first.children[0].href));
   mountSearch(view, null, null, {writeText: async () => { throw Error("denied"); }});
   await elements.button.onclick();
@@ -855,6 +857,9 @@ test("quick read includes the fourth platform and offers an exact link separate 
   row.find(el => el.className === "cite-story").fire("click");
   assert.equal(text.split("\n\n")[1], link);
   assert.ok(text.includes("Context 8"));
+  const record = row.find(el => el.className === "story-details").find(el => el.className === "story-json");
+  assert.equal(record.href, text.split("\n\n")[2]);
+  assert.equal(record.type, "application/json");
 });
 
 test("duplicate records have no misleading single-story link", async t => {
@@ -862,5 +867,6 @@ test("duplicate records have no misleading single-story link", async t => {
   data.boards[0].items.push(item(1));
   const { root } = await mountBrief(t, { fetchImpl: async () => Response.json(data) });
   assert.equal(root.find(el => el.className === "story-link"), null);
+  assert.equal(root.find(el => el.className === "story-json"), null);
   assert.ok(root.find(el => el.className === "cite-story"));
 });

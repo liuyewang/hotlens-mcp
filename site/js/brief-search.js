@@ -23,6 +23,20 @@ export function citationLinks(edition, board) {
   };
 }
 
+// An edition fallback must never be described as an individual record.
+export function appendStoryRecord(parent, { href, json }, title) {
+  if (!href.endsWith("#story")) return;
+  const record = document.createElement("a");
+  record.className = "story-json";
+  record.href = json;
+  record.type = "application/json";
+  record.target = "_blank";
+  record.rel = "noopener noreferrer";
+  record.textContent = "Story JSON";
+  record.setAttribute("aria-label", "Story JSON for " + title);
+  parent.append(record);
+}
+
 function datesThrough(end) {
   return Array.from({ length: 7 }, (_, i) =>
     new Date(Date.parse(end) - i * 86400000).toISOString().slice(0, 10)
@@ -89,7 +103,9 @@ export function mountSearch(view, load, beijingTime, clipboard) {
   const status = panel.querySelector('[role="status"]');
   const list = panel.querySelector("ol");
   const days = datesThrough(view.date);
-  panel.querySelector("label").textContent = `Search editions · ${days.at(-1)} to ${days[0]}`;
+  const range = document.createElement("span");
+  range.textContent = `${days.at(-1)} to ${days[0]}`;
+  panel.querySelector("label").replaceChildren("Search editions ", range);
   const search = createSearch(view, load);
   list.replaceChildren();
   status.textContent = "";
@@ -178,7 +194,9 @@ export function mountSearch(view, load, beijingTime, clipboard) {
       copy.textContent = "Copy citation";
       copy.setAttribute("aria-label", "Copy citation for " + item.title + " · " + source.textContent);
       copy.setAttribute("aria-live", "polite");
-      footer.append(capture, copy);
+      footer.append(capture);
+      appendStoryRecord(footer, { href, json }, item.title);
+      footer.append(copy);
       row.append(link, footer);
       let manual;
       copy.onclick = async () => {

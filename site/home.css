@@ -52,7 +52,8 @@
 #search-toggle:hover, #search-toggle[aria-expanded=true] { color: white; background: var(--blue); }
 #search-toggle, .calendar { border: 1px solid var(--line); box-shadow: none; border-radius: 12px; }
 #brief-search { padding: 22px 0 12px; border-bottom: 1px solid var(--line); }
-#brief-search label { font-size: 14px; font-weight: 600; }
+#brief-search label { display: block; font-size: 14px; font-weight: 600; }
+#brief-search label span { display: inline-block; font-size: inherit; }
 #brief-search > div { display: flex; gap: 10px; margin: 10px 0; }
 #brief-query { flex: 1; min-width: 0; border: 1px solid #92a6be; border-radius: 12px; padding: 8px 14px; font-size: 16px; }
 #brief-search button:disabled { opacity: .6; cursor: wait; }
@@ -60,8 +61,16 @@
 #brief-search [role=status] { color: var(--ink); font-weight: 550; }
 #brief-search ol { max-height: 53vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 #brief-search li { border-top: 1px solid var(--line); }
-#brief-search a { display: grid; gap: 4px; padding: 14px 6px 0; text-decoration: none; overflow-wrap: anywhere; }
-#brief-search li div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 6px 4px; }
+#brief-search li > a { display: grid; gap: 4px; padding: 14px 6px 0; text-decoration: none; overflow-wrap: anywhere; }
+#brief-search li div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; padding: 0 6px 4px; }
+#brief-search li div small { margin-right: auto; }
+#brief-search li .story-json, .brief-list .story-json {
+ display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; color: var(--blue);
+ text-decoration: underline; text-underline-offset: 3px; letter-spacing: normal; font-weight: 550;
+}
+@media (max-width: 620px) {
+ #brief-search li div small { flex-basis: 100%; margin-top: 6px; }
+}
 #brief-search li button { flex: none; min-height: 44px; font-size: 13px; color: var(--blue); font-weight: 600; }
 #brief-search li button:hover { text-decoration: underline; }
 #brief-search textarea { width: 100%; font: inherit; }

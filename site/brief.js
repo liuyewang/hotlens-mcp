@@ -1,4 +1,4 @@
-import { mountSearch, citationLinks } from "./js/brief-search.js?v=20261216-23";
+import { mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-24";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -430,6 +430,7 @@ export async function initLiveBrief(root, options = {}) {
           citeStory.setAttribute("aria-label", "Copy citation for " + entry.title);
           citeStory.addEventListener("click", () => cite([entry], citeStory));
           details.append(source);
+          appendStoryRecord(details, linksFor(entry), entry.title);
           const tools = document.createElement("div");
           tools.className = "story-tools";
           tools.append(citeStory);
