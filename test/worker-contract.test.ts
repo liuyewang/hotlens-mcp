@@ -1013,3 +1013,24 @@ test("a lone push or snapshot reports the same freshness on board and category r
     }
   }
 });
+
+test("a late capture improves last-good content without erasing a later failed attempt", async () => {
+  const { mergePublishedShard } = await import("../worker/src/source-current-merge.ts");
+  const capture = (hour: number) => {
+    const stamp = new Date(Date.UTC(2026, 11, 3, hour)).toISOString();
+    return { ...board, source_fetched_at: stamp, last_success_at: stamp, last_attempt_at: stamp,
+      items: [{ ...board.items[0], title: "captured at " + hour }] };
+  };
+  const failure = { ...capture(1), last_attempt_at: capture(4).last_attempt_at,
+    degraded: true, stale: true, last_error: "offline" };
+  const publish = (row: typeof board) => ({ boards: [row], counts: { attempted: 1, succeeded: 1 } });
+  for (const late of [capture(2), { ...capture(2), last_attempt_at: capture(5).last_attempt_at },
+    { ...capture(2), degraded: true, stale: true,
+    last_attempt_at: capture(3).last_attempt_at, last_error: "old error" }]) {
+    const merged = mergePublishedShard({ boards: [failure] }, publish(late));
+    assert.deepEqual(merged.boards[0], { ...capture(2), degraded: true, stale: true,
+      last_attempt_at: failure.last_attempt_at, last_error: "offline" });
+    assert.deepEqual(merged.counts, { attempted: 1, succeeded: 1, served: 1, degraded: 1 });
+    assert.deepEqual(mergePublishedShard(merged, publish(capture(5))).boards, [capture(5)]);
+  }
+});

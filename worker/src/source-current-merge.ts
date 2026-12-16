@@ -34,13 +34,20 @@ export function mergeCurrentBoards(
       const saved = boards[index];
       const previous = Date.parse(saved.source_fetched_at ?? "");
       const next = Date.parse(board.source_fetched_at ?? "");
+      const attempted = Date.parse(String(board.last_attempt_at ?? ""));
+      const priorAttempt = Date.parse(String(saved.last_attempt_at ?? ""));
       if (board.items.length && next <= now && !(previous <= now && previous >= next)) {
-        boards[index] = board;
+        // Delayed uploads can improve last-good content while still predating
+        // the latest failure. A later receipt alone does not prove recovery.
+        const keepFailure = saved.degraded && next < priorAttempt && priorAttempt <= now &&
+          !(board.degraded && attempted <= now && attempted >= priorAttempt);
+        boards[index] = keepFailure ? {
+          ...board, degraded: true, stale: true,
+          last_attempt_at: saved.last_attempt_at, last_error: saved.last_error,
+        } : board;
       } else {
         // 旧采集器可能在读取 last-good 后遇到另一个写入者。只合并较新的失败标记，
         // 不让它提交的旧副本或空榜替换已发布内容。
-        const attempted = Date.parse(String(board.last_attempt_at ?? ""));
-        const priorAttempt = Date.parse(String(saved.last_attempt_at ?? ""));
         if (!board.degraded || !(attempted <= now) || previous >= attempted || priorAttempt >= attempted) continue;
         boards[index] = {
           ...saved, degraded: true, stale: true,
