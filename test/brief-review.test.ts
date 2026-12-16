@@ -109,3 +109,14 @@ test("review Weibo price claims even when only one English field omits attributi
   assert.deepEqual(reviewAmounts(rows, "weibo"), [1, 2, 6]);
   assert.deepEqual(reviewAmounts(rows, "zhihu"), []);
 });
+
+test("Fate Trigger stays searchable by its published English name even when the gloss is correct", async () => {
+  const { reviewNames } = await import("../src/brief/review.js");
+  const title = "《命运扳机》12月11日「双生测试」PV";
+  assert.deepEqual(reviewNames([
+    { rank: 5, title, title_en: "Destiny Trigger trailer", gloss: "Fate Trigger" },
+    { rank: 6, title, title_en: "Fate Trigger trailer", gloss: "Destiny Trigger" },
+    { rank: 7, title, title_en: "Fate Trigger trailer", gloss: "Two modes" },
+    { rank: 8, title: "命运的扳机", title_en: "Trigger of destiny", gloss: "" },
+  ]), [5, 6]);
+});

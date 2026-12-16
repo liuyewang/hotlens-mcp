@@ -62,6 +62,8 @@ export function reviewNames(items: Pick<BriefItem, "rank" | "title" | "title_en"
   return items.filter(({ title, title_en, gloss }) =>
     (title.includes("甲亢哥") && (!/\bIShowSpeed\b/i.test(title_en) ||
       /\bhyperthyroid\s+(?:bro|guy)\b/i.test(title_en + " " + gloss))) ||
+    (title.includes("《命运扳机》") && (!/\bFate Trigger\b/i.test(title_en) ||
+      /\bDestiny Trigger\b/i.test(title_en + " " + gloss))) ||
     (title.includes("《无限大》") && !/\bANANTA\b/i.test(title_en)) ||
     (title.includes("原神") && title.includes("安娜丝塔夏") && (
       !/\bAnastasya\b/i.test(title_en) || /\bAnastasia\b/i.test(title_en + " " + gloss) ||
