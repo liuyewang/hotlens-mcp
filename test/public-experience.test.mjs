@@ -280,3 +280,45 @@ test("the first installed prompt reads English without local history and copies 
   await button.listeners.click();
   assert.equal(selection.ranges[0].node, code);
 });
+
+test("shared RSS links open feed choices and both copy actions give feedback beside the feeds", async () => {
+  const html = read("site/index.html");
+  const panel = html.split('<details id="feed-options">')[1].split("</details>")[0];
+  const script = extractInlineCopyScript(html);
+  for (const hash of ["#brief", "#follow", "#feed-options"]) {
+    const listeners = {};
+    const choices = {open:false};
+    const follow = {addEventListener: (type, fn) => listeners[type] = fn};
+    const window = {location:{hash}, addEventListener:(type, fn) => listeners[type] = fn};
+    vm.runInNewContext(script, { window, document: {
+      querySelector: sel => ({".follow":follow, "#feed-options":choices})[sel],
+      querySelectorAll: () => []
+    }});
+    assert.equal(choices.open, hash !== "#brief");
+    window.location.hash = "#follow";
+    listeners.hashchange();
+    assert.ok(choices.open);
+    choices.open = false;
+    listeners.click();
+    assert.ok(choices.open);
+  }
+  assert.match(panel, /role="status"/);
+  for (const feed of ["brief", "headlines"]) {
+    const url = "https://api.hotlens.ai/" + feed + ".xml";
+    const code = {textContent:url};
+    const button = makeButton({copy:url, code});
+    const near = {textContent:""};
+    button.closest = selector => selector === "#feed-options" ? {querySelector: () => near} : null;
+    let copied;
+    const {status} = runCopyScript({buttons:[button],writeText:async v=>copied=v});
+    await button.listeners.click();
+    assert.equal(copied,url);
+    assert.match(near.textContent,/Copied/);
+    assert.equal(status.textContent,"");
+    const {selection} = runCopyScript({buttons:[button]});
+    await button.listeners.click();
+    assert.equal(selection.ranges[0].node,code);
+    assert.match(near.textContent,/selected/i);
+    assert.match(near.textContent,/tap/i);
+  }
+});

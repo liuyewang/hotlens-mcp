@@ -134,16 +134,17 @@
       <div id="follow">
       <details id="feed-options">
         <summary>Subscribe via RSS</summary>
-        <p>Choose the <a href="https://api.hotlens.ai/brief.xml">daily brief</a> for one update per edition.</p>
+        <p>In your RSS reader, choose Add Feed and paste one address below. For one update per edition, copy the <a href="https://api.hotlens.ai/brief.xml">daily brief</a>.</p>
         <div class="install-box">
           <code>https://api.hotlens.ai/brief.xml</code>
-          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/brief.xml">Copy</button>
+          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/brief.xml" aria-label="Copy daily brief feed URL">Copy</button>
         </div>
         <p>Choose <a href="https://api.hotlens.ai/headlines.xml">headlines by board</a> to filter by platform. Each board gets its own entry with one English headline.</p>
         <div class="install-box">
           <code>https://api.hotlens.ai/headlines.xml</code>
-          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/headlines.xml">Copy</button>
+          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/headlines.xml" aria-label="Copy headlines by board feed URL">Copy</button>
         </div>
+        <span role="status" aria-live="polite"></span>
       </details>
       <details id="assistant-prompt">
         <summary>Ask an AI assistant about Weibo</summary>
@@ -282,12 +283,19 @@ Report the edition date and up to three Weibo stories. Include each rank, Chines
 
 <script type="module" src="/brief.js?v=20261216-29"></script>
 <script>
-  document.querySelector(".follow")?.addEventListener("click", () => {
-    document.querySelector("#feed-options").open = true;
-  });
+  const feeds = document.querySelector("#feed-options");
+  if (feeds) {
+    function openLinkedFeeds() {
+      if (["#follow", "#feed-options"].includes(window.location.hash)) feeds.open = true;
+    }
+    openLinkedFeeds();
+    window.addEventListener("hashchange", openLinkedFeeds);
+    document.querySelector(".follow")?.addEventListener("click", () => { feeds.open = true; });
+  }
   for (const button of document.querySelectorAll("button[data-copy]")) {
     button.addEventListener("click", async () => {
-      const copyStatus = button.parentElement.querySelector('[role="status"]') ?? document.querySelector("#copy-status");
+      const feedOptions = button.closest?.("#feed-options");
+      const copyStatus = feedOptions?.querySelector('[role="status"]') ?? button.parentElement.querySelector('[role="status"]') ?? document.querySelector("#copy-status");
       const code = (button.closest?.(".client-config") ?? button.parentElement).querySelector("code");
       const text = button.dataset.copy || code?.textContent;
       if (!text) return;
@@ -295,7 +303,7 @@ Report the edition date and up to three Weibo stories. Include each rank, Chines
         if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
         await navigator.clipboard.writeText(text);
         button.textContent = "Copied";
-        copyStatus.textContent = "Copied to clipboard.";
+        copyStatus.textContent = feedOptions ? "Copied. Paste this address into your RSS reader." : "Copied to clipboard.";
       } catch {
         if (code) {
           const range = document.createRange();
@@ -304,7 +312,9 @@ Report the edition date and up to three Weibo stories. Include each rank, Chines
           selection.removeAllRanges();
           selection.addRange(range);
           button.textContent = "Select & copy";
-          copyStatus.textContent = "Automatic copy failed. The text is selected; press Ctrl+C or Command+C.";
+          copyStatus.textContent = feedOptions
+            ? "Address selected. Tap Copy in the selection menu or press Ctrl+C or Command+C."
+            : "Automatic copy failed. The text is selected; press Ctrl+C or Command+C.";
         } else {
           button.textContent = "Select & copy";
           copyStatus.textContent = `Automatic copy failed. Copy this manually: ${text}`;

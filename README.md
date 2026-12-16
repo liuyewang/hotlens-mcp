@@ -9,7 +9,7 @@
 
 34 Chinese boards, a free English daily brief, and optional BYOK explanations.
 
-[Read the latest English brief](https://hotlens.ai/#brief) · [Subscribe via RSS](https://api.hotlens.ai/brief.xml) · [Browse original headlines](https://hotlens.ai/boards) · [Get the brief as JSON](https://api.hotlens.ai/brief)
+[Read the latest English brief](https://hotlens.ai/#brief) · [Subscribe via RSS](https://hotlens.ai/#follow) · [Browse original headlines](https://hotlens.ai/boards) · [Get the brief as JSON](https://api.hotlens.ai/brief)
 
 [Set up MCP](#quick-start) · [Get English in your client](#first-english-brief) · [Python](#weibo-hot-search-in-python) · [n8n](#filter-bilingual-headlines-in-n8n) · [Cite HotLens](#how-to-cite-hotlens)
 
