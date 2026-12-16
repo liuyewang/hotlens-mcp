@@ -1,3 +1,4 @@
+import { storyKey } from "../site/js/story-key.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -72,8 +73,14 @@ test("the bilingual comparison is discoverable and readable without JavaScript",
   assert.ok(article.includes('<link rel="canonical" href="https://hotlens.ai' + slug + '">'));
   assert.ok(read("sitemap.xml").includes("<loc>https://hotlens.ai" + slug + "</loc>"));
   assert.ok(read("llms.txt").includes("https://hotlens.ai" + slug));
-  for (const date of ["2026-12-13", "2026-12-14", "2026-12-16"]) {
-    assert.ok(article.includes("https://api.hotlens.ai/brief/" + date));
+  const records = [...article.matchAll(/(<div class="label">[\s\S]*?<p class="links">.*?<\/p>)/g)];
+  assert.equal(records.length, 4);
+  for (const [, section] of records) {
+    const [, board, rank, day] = section.match(/(Weibo|Zhihu) Hot .*?#(\d+) · Dec (\d+) edition/);
+    const original = section.match(/lang="zh-Hans">(.+?)<\/p>/)[1].replaceAll(/<\/?mark>/g, "");
+    const url = section.match(/class="links"><a href="([^"]+)"/)[1];
+    const key = storyKey({ rank: Number(rank), original, url });
+    assert.ok(section.includes(`href="https://api.hotlens.ai/brief/2026-12-${day}/${board.toLowerCase()}/${key}"`));
   }
   assert.ok(article.replaceAll("<mark>", "").replaceAll("</mark>", "").includes("拟禁止在飞机上使用充电宝"));
   assert.ok(article.replaceAll("<mark>", "").replaceAll("</mark>", "").includes("仅3C认证的充电宝或不能登机"));
@@ -98,7 +105,8 @@ test("static readers can follow the dated Douyin example without running the bri
   assert.ok(guide.includes("https://hotlens.ai/#douyin-history"));
   const example = html.match(/<div id="douyin-history">([\s\S]*?)<\/div>/)?.[1] || "";
   for (const [day, rank] of [["06", 1], ["07", 11], ["08", 16]]) {
-    assert.ok(example.includes('href="https://api.hotlens.ai/brief/2026-12-' + day + '">#' + rank + ' '));
+    const key = storyKey({ rank, original: "#我要上热门 #养狗欢乐多 #不养狗不知其乐", url: "https://www.douyin.com/video/7714363336838638763" });
+    assert.ok(example.includes('href="https://api.hotlens.ai/brief/2026-12-' + day + '/douyin/' + key + '">#' + rank + ' '));
   }
   assert.match(example, /December 15 was unavailable/);
   for (const text of [example, guide]) assert.ok(text.includes("examples/douyin-history.mjs"));
@@ -170,7 +178,8 @@ test("Douyin dataset page matches the public CSV, including the two kinds of gap
   for (let day = 10; day <= 16; day++) {
     const edition = rows.filter(row => row[0] === "2026-12-" + day);
     const match = edition.find(row => row[2] === video);
-    const expected = match ? '<a href="' + match[5] + '">#' + match[1] + '</a>'
+    const key = match && storyKey({ rank: Number(match[1]), original: "女生沉浸式第一视角带你体验重庆金佛山飞拉达！#运动相机 #大疆actino6 #国庆 #旅行 #金佛山飞拉达", url: video });
+    const expected = match ? '<a href="' + match[5] + '/douyin/' + key + '">#' + match[1] + '</a>'
       : edition.length ? '<span aria-label="Absent from sample">–</span>' : '<span aria-label="Edition unavailable">?</span>';
     assert.ok(page.includes("<li>" + day + expected + "</li>"));
   }
