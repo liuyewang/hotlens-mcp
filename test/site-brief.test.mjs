@@ -183,6 +183,8 @@ class FakeElement {
     this.textContent = "";
   }
   select() { this.selected = true; }
+  focus(options) { this.focused = options; }
+  scrollIntoView(options) { this.scrolled = options; }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = [...nodes]; }
@@ -464,9 +466,14 @@ test("board excerpts expand to the full edition and copy exactly the visible sou
   const more = root.find(el => el.textContent === "Show all 7 stories");
   assert.ok(more && !more.hidden);
   assert.equal(more.attributes["aria-expanded"], "false");
+  const original = list.children[1].find(el => el.tag === "details");
+  original.open = true;
   more.fire("click");
   assert.equal(more.attributes["aria-expanded"], "true");
   assert.equal(list.children.length, 7);
+  assert.deepEqual(list.children[5].scrolled, { block: "start" });
+  assert.deepEqual(list.children[5].children[0].focused, { preventScroll: true });
+  assert.equal(list.children[1].find(el => el.tag === "details").open, true);
   root.find(el => el.textContent === "Copy 7 stories with links").fire("click");
   assert.ok(copies[1].includes("Story 7\nContext 7\nBoard capture time unknown\nWeibo · #4 · example.org\nhttps://example.org/search?q=rain&order=rank#top"));
   assert.ok(copies[1].includes("Story 4\nContext 4\nBoard capture time unknown\nWeibo · #4 · example.com\nhttps://example.com/4"));
@@ -608,6 +615,7 @@ test("a citation opens the exact bilingual story beyond the preview even with du
   location.searchParams.set("private", "omit");
   const opened = (await mount()).root;
   const row = opened.find(el => el.attributes["aria-current"] === "true");
+  assert.deepEqual(row.scrolled, { block: "start" });
   assert.equal(row.find(el => el.tag === "a").textContent, "Story 6");
   assert.equal(row.find(el => el.className === "brief-original").textContent, "星光大赏阵容");
   const report = row.find(el => el.className === "story-correction");
@@ -1154,4 +1162,20 @@ test("a compact Chinese film title finds spaced sequel numbers but preserves exa
   assert.equal(results[0].item.original, originals[0]);
   assert.deepEqual((await search('"流浪地球3"')).results.map(r => r.item.rank), [2]);
   assert.deepEqual((await search('"流浪地球 3"')).results.map(r => r.item.rank), [1,5]);
+});
+
+test("a shared story keeps its exact public recovery link on outage without forwarding other parameters", async t => {
+  t.after(() => { delete globalThis.location; });
+  for (const [query, code, expected] of [
+    ["brief=2026-12-10&board=zhihu&story=1xatgegmp0hn3&private=omit", 503, "/2026-12-10/zhihu/1xatgegmp0hn3"],
+    ["brief=2026-12-10&board=zhihu&story=1xatgegmp0hn3", 404, null],
+    ["brief=2026-12-10&board=zhihu&story=bad%2Fkey", 503, null],
+    ["brief=2026-12-10", 503, "/2026-12-10"],
+  ]) {
+    globalThis.location = new URL("https://hotlens.ai/?" + query);
+    const { root } = await mountBrief(t, { fetchImpl: async () => new Response(null, { status: code }) });
+    const raw = root.find(el => el.className === "brief-raw");
+    assert.equal(raw?.href ?? null, expected && BRIEF_URL + expected);
+    if (raw) assert.equal(raw.rel, "noreferrer");
+  }
 });

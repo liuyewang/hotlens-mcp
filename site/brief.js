@@ -1,4 +1,4 @@
-import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-33";
+import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-34";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -369,7 +369,7 @@ export async function initLiveBrief(root, options = {}) {
       }
       copy.addEventListener("click", () => cite(visibleItems));
 
-      const renderBoard = () => {
+      const renderBoard = (keepPreview = false) => {
         for (const [index, button] of [...tabs.children].entries()) {
           button.setAttribute("aria-pressed", String(index === activeBoard));
         }
@@ -383,8 +383,10 @@ export async function initLiveBrief(root, options = {}) {
         manual.hidden = hint.hidden = true;
         copy.textContent = visibleItems.length === 1 ? "Copy story with link" : `Copy ${visibleItems.length} stories with links`;
         list.setAttribute("data-quick", String(!!quick));
-        list.replaceChildren();
-        for (const entry of visibleItems) {
+        // Keep open originals and the selected citation when changing list length.
+        const retained = keepPreview ? [...list.children].slice(0, PREVIEW_SIZE) : [];
+        list.replaceChildren(...retained);
+        for (const entry of visibleItems.slice(retained.length)) {
           const row = document.createElement("li");
           const link = document.createElement("a");
           link.href = entry.url;
@@ -499,7 +501,14 @@ export async function initLiveBrief(root, options = {}) {
       more.addEventListener("click", () => {
         expanded = !expanded;
         if (!expanded && target && selected.items.indexOf(target) >= PREVIEW_SIZE) syncBoardAddress();
-        renderBoard();
+        renderBoard(true);
+        if (expanded) {
+          const next = list.children[PREVIEW_SIZE];
+          next?.children[0]?.focus?.({ preventScroll: true });
+          next?.scrollIntoView?.({ block: "start" });
+        } else {
+          more.scrollIntoView?.({ block: "nearest" });
+        }
       });
       views.forEach((board, index) => {
         const button = document.createElement("button");
@@ -527,7 +536,7 @@ export async function initLiveBrief(root, options = {}) {
       actions.append(more, copy, feedback, edition, raw);
       root.append(tabs, list, actions);
       renderBoard();
-      if (target) list.children[selected.items.indexOf(target)]?.scrollIntoView?.({ block: "center" });
+      if (target) list.children[selected.items.indexOf(target)]?.scrollIntoView?.({ block: "start" });
     } catch (error) {
       const reason = error?.name === "AbortError" ? "The request timed out. Please try again."
         : error instanceof Error ? error.message : String(error);
@@ -539,7 +548,17 @@ export async function initLiveBrief(root, options = {}) {
       if (dated) {
         if (error?.status === 404 && validEdition(date)) mountSearch({ date, missing: true }, loadEdition, beijingTime, options.clipboard);
         root.replaceChildren(editionLink());
-        if (validEdition(date)) root.append(retry);
+        if (validEdition(date)) {
+          root.append(retry);
+          if (error?.status !== 404) {
+            const raw = document.createElement("a");
+            raw.className = "brief-raw";
+            raw.rel = "noreferrer";
+            raw.href = BRIEF_URL + "/" + date + (linking ? "/" + params.get("board") + "/" + params.get("story") : "");
+            raw.textContent = linking ? "Try this story’s JSON" : "Try this edition’s JSON";
+            root.append(raw);
+          }
+        }
         return;
       }
       const raw = document.createElement("a");

@@ -145,7 +145,7 @@
 .brief-list .story-feedback a:hover { text-decoration: underline; }
 .brief-original { margin: 7px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
 .brief-list[data-quick=false] li[aria-current=true] {
-  scroll-margin-top: 80px;
+  scroll-margin-top: 8px;
   background: linear-gradient(90deg, #087aff0d, transparent);
   box-shadow: -8px 0 var(--blue);
   padding-left: 12px;
@@ -165,7 +165,7 @@
 }
 .brief-actions button:hover, .brief-app > button:hover, .button:hover { color: white; background: var(--blue); }
 .brief-actions span { color: #206446; }
-.brief-app > a, .brief-app > button { margin-block: 8px; }
+.brief-app > a, .brief-app > button { margin-block: 4px; min-height: 44px; display: inline-flex; align-items: center; }
 .brief-app textarea { width: 100%; margin-block: 12px; border-radius: 12px; padding: 16px; }
 .brief-api { color: var(--muted); margin: 6px 0 36px; font-size: 14px; }
 summary { width: fit-content; padding: 12px 0; font-weight: 550; color: var(--blue); }
