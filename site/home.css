@@ -68,6 +68,13 @@
 }
 .brief-list a::after { display: inline-block; content: "↗"; font-size: .75em; margin-left: .32em; color: var(--muted); font-weight: 400; }
 .brief-list a:hover { color: var(--blue); }
+.brief-original { margin: 7px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.brief-list[data-quick=false] li[aria-current=true] {
+  scroll-margin-top: 80px;
+  background: linear-gradient(90deg, #087aff0d, transparent);
+  box-shadow: -8px 0 var(--blue);
+  padding-left: 12px;
+}
 .brief-gloss { margin: 12px 0 0; color: #475972; line-height: 1.55; font-size: 16px; letter-spacing: -.012em; max-width: 72ch; }
 .brief-source {
   order: -1; display: flex; gap: 9px; align-items: center; color: var(--muted);

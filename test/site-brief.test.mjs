@@ -488,7 +488,7 @@ test("a reader can cite one story without copying other headlines", async t => {
   cite.fire("click");
   await new Promise(resolve => setImmediate(resolve));
   assert.match(copied, /Story 4\nContext 4\nBoard capture time unknown\nDouyin · #4 · example.com\nhttps:\/\/example.com\/4/);
-  assert.ok(copied.includes("https://hotlens.ai/?brief=2026-12-03#brief"));
+  assert.ok(copied.includes("https://hotlens.ai/?brief=2026-12-03&board=douyin&story="));
   assert.doesNotMatch(copied, /Story 1|Story 7/);
 });
 
@@ -550,4 +550,27 @@ test("dated headline links select a board and missing boards fall back to the ov
     const { root } = await mountBrief(t, { fetchImpl: async () => Response.json(mixedBrief) });
     assert.equal(root.find(el => el.tag === "button" && el.textContent === tab).attributes["aria-pressed"], "true");
   }
+});
+
+test("a citation opens the exact bilingual story beyond the preview even with duplicate ranks", async t => {
+  t.after(() => { delete globalThis.location; });
+  const data = structuredClone(mixedBrief);
+  data.boards[0].items.push(item(4), item(5), { ...item(6), rank: 4, title: "星光大赏阵容" });
+  let copied;
+  const mount = () => mountBrief(t, { fetchImpl: async () => Response.json(data),
+    clipboard: { writeText: async text => copied = text } });
+  const { root } = await mount();
+  root.find(el => el.textContent === "Weibo").fire("click");
+  root.find(el => el.className === "brief-more").fire("click");
+  root.find(el => el.tag === "ol").children[5].find(el => el.className === "cite-story").fire("click");
+  globalThis.location = new URL(copied.split("\n\n")[1]);
+  assert.equal(location.searchParams.get("board"), "weibo");
+  const opened = (await mount()).root;
+  const row = opened.find(el => el.attributes["aria-current"] === "true");
+  assert.equal(row.find(el => el.tag === "a").textContent, "Story 6");
+  assert.equal(row.find(el => el.className === "brief-original").textContent, "星光大赏阵容");
+  data.boards[0].items.pop();
+  const changed = (await mount()).root;
+  assert.equal(changed.find(el => el.attributes["aria-current"] === "true"), null);
+  assert.ok(changed.find(el => el.textContent.includes("Story unavailable")));
 });

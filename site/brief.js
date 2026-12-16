@@ -161,6 +161,16 @@ function readingViews(boards) {
   return views;
 }
 
+// Stable across translation edits. Rank alone is not unique in historical editions.
+function storyKey(item) {
+  const identity = JSON.stringify([item.rank, item.original, item.url]);
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(identity)) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  }
+  return hash.toString(36);
+}
+
 function sourceLabel(item) {
   const rank = Number.isInteger(item.rank) && item.rank > 0 ? `#${item.rank} · ` : "";
   return `${item.source} · ${rank}${new URL(item.url).hostname}`;
@@ -260,7 +270,15 @@ export async function initLiveBrief(root, options = {}) {
       const more = document.createElement("button");
       more.type = "button";
       more.className = "brief-more";
-      let expanded = false;
+      const selected = views[activeBoard];
+      const linking = dated && params.has("story");
+      const matches = linking && requested && selected.platform === requested
+        ? selected.items.filter(item => storyKey(item) === params.get("story")) : [];
+      const target = matches.length === 1 ? matches[0] : null;
+      let expanded = !!target && selected.items.indexOf(target) >= PREVIEW_SIZE;
+      if (linking && !target) {
+        meta.textContent = "Story unavailable in this edition. Check the original source in your citation.";
+      }
       let visibleItems;
       const copy = document.createElement("button");
       copy.type = "button";
@@ -275,7 +293,9 @@ export async function initLiveBrief(root, options = {}) {
         const current = visibleItems;
         const text = [
           `HotLens · ${view.date} · Generated ${generated.toISOString()}`,
-          webUrl,
+          trigger
+            ? `https://hotlens.ai/?brief=${view.date}&board=${encodeURIComponent(items[0].platform)}&story=${storyKey(items[0])}#story`
+            : webUrl,
           jsonUrl,
           `AI-generated English context. Verify the sources.${stale ? " This brief may be stale." : ""}`,
           ...items.map(item => [
@@ -336,7 +356,18 @@ export async function initLiveBrief(root, options = {}) {
             : "Capture time unknown";
           source.textContent = sourceLabel(entry) + " · " + capture;
           row.setAttribute("data-platform", entry.platform);
+          if (entry === target) {
+            row.id = "story";
+            row.setAttribute("aria-current", "true");
+          }
           row.append(link);
+          if (entry.original && entry.original !== entry.title) {
+            const original = document.createElement("p");
+            original.className = "brief-original";
+            original.lang = "zh-Hans";
+            original.textContent = entry.original;
+            row.append(original);
+          }
           if (entry.gloss.trim()) row.append(gloss);
           const citeStory = document.createElement("button");
           citeStory.type = "button";
@@ -378,6 +409,8 @@ export async function initLiveBrief(root, options = {}) {
       actions.append(more, copy, feedback, edition, raw);
       root.append(tabs, list, actions, manual);
       renderBoard();
+      if (target) list.children[selected.items.indexOf(target)]?.scrollIntoView?.({ block: "center" });
+      else if (linking) meta.scrollIntoView?.({ block: "center" });
     } catch (error) {
       const reason = error?.name === "AbortError" ? "The request timed out. Please try again."
         : error instanceof Error ? error.message : String(error);
