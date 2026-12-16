@@ -49,6 +49,22 @@ li span {border:1px dashed var(--line); line-height:54px}
 figure p {margin:0; color:var(--muted); font-size:15px}
 code {font-size:.87em}
 blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px; overflow-wrap:anywhere}
+
+#next-day {scroll-margin-top:12px}
+.pairs {margin:20px 0}
+.pairs details {border-bottom:1px solid var(--line)}
+.pairs summary {display:grid; grid-template-columns:1.1em 7em 1fr 4em; align-items:center; gap:8px; min-height:48px; font-weight:600; font-size:clamp(13px,2vw,16px); font-variant-numeric:tabular-nums}
+.pairs summary::-webkit-details-marker {display:none}
+.pairs summary::before {content:"+"; color:var(--blue); font-size:20px}
+.pairs details[open] summary::before {content:"−"}
+.pairs summary:hover, .pairs details[open] summary {color:var(--blue)}
+.pairs summary strong {text-align:right}
+.slots {display:grid; grid-template-columns:repeat(20,1fr); gap:clamp(1px,.45vw,4px)}
+.slots i {height:18px; background:var(--line); border-radius:2px}
+.slots .hit {background:var(--blue)}
+.moves {display:flex; flex-wrap:wrap; gap:0 18px; padding:0 0 10px 24px}
+.moves a {line-height:44px; font-variant-numeric:tabular-nums}
+@media(max-width:480px){.pairs summary{grid-template-columns:12px 6.2em 1fr 3.6em;gap:5px}.slots i{border-radius:1px}}
 </style>
 </head>
 <body>
@@ -59,7 +75,7 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 <main>
 <small>Douyin rankings &nbsp; / &nbsp; December 6–16, 2026</small>
 <h1>Which videos kept coming back?</h1>
-<p class="lead">Of 152 Douyin videos in ten English briefs, 36 appeared more than once. One turned up in five editions.</p>
+<p class="lead">Of 152 Douyin videos in ten English briefs, 36 appeared more than once. One turned up in five editions. <a href="#next-day">See which videos returned the next day</a>.</p>
 <a href="/douyin-ranks-2026-12-06-to-16.csv" download>Download 199 rankings (CSV)</a>
 <figure>
 <figcaption>One <a href="https://www.douyin.com/video/7683484394523619200">video</a> across seven December dates</figcaption>
@@ -74,7 +90,52 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 </ol>
 <p>Open a rank to check its source. The <a href="https://api.hotlens.ai/brief/2026-12-12">Dec 12 sample</a> omitted this video (–). The entire Dec 15 edition was unavailable (?). Neither gap tells us where the video ranked.</p>
 </figure>
-<h2>How to reproduce the count</h2>
+<section id="next-day">
+<h2>How many videos returned the next day?</h2>
+<p>In eight pairs of consecutive editions, <strong>40 of 160</strong> starting slots (25%) featured a video that appeared again the next day. Those 40 matches came from 33 distinct videos. A video could return more than once.</p>
+<figure>
+<figcaption>Which starting ranks showed up again?</figcaption>
+<p>Read each row from #1 to #20. Blue marks a video found in the next edition at any rank. Open a pair to see the rank changes and follow the video links.</p>
+<div class="pairs">
+<details data-day="6">
+<summary>Dec 6 → 7<span class="slots" aria-hidden="true"><i class="hit"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i></span><strong>5 / 20</strong></summary>
+<div class="moves"><a href="https://www.douyin.com/video/7714363336838638763">#1 → #11</a> <a href="https://www.douyin.com/video/7715290499225567731">#3 → #16</a> <a href="https://www.douyin.com/video/7714607979965779240">#7 → #14</a> <a href="https://www.douyin.com/video/7715382671928829056">#14 → #17</a> <a href="https://www.douyin.com/video/7714266379305684234">#20 → #15</a></div>
+</details>
+<details data-day="7">
+<summary>Dec 7 → 8<span class="slots" aria-hidden="true"><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i></span><strong>4 / 20</strong></summary>
+<div class="moves"><a href="https://www.douyin.com/video/7715425688434265762">#6 → #6</a> <a href="https://www.douyin.com/video/7715750354633248063">#9 → #17</a> <a href="https://www.douyin.com/video/7714363336838638763">#11 → #16</a> <a href="https://www.douyin.com/video/7715724610171437690">#20 → #14</a></div>
+</details>
+<details data-day="8">
+<summary>Dec 8 → 9<span class="slots" aria-hidden="true"><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i></span><strong>5 / 20</strong></summary>
+<div class="moves"><a href="https://www.douyin.com/video/7715054250245936868">#3 → #19</a> <a href="https://www.douyin.com/video/7715425688434265762">#6 → #17</a> <a href="https://www.douyin.com/video/7716176659287739702">#8 → #5</a> <a href="https://www.douyin.com/video/7715639532431707747">#15 → #13</a> <a href="https://www.douyin.com/video/7715706339422506259">#18 → #14</a></div>
+</details>
+<details data-day="9">
+<summary>Dec 9 → 10<span class="slots" aria-hidden="true"><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="hit"></i><i class="miss"></i></span><strong>6 / 20</strong></summary>
+<div class="moves"><a href="https://www.douyin.com/video/7716376186096827814">#1 → #8</a> <a href="https://www.douyin.com/video/7716409263819929274">#4 → #10</a> <a href="https://www.douyin.com/video/7716469861694982052">#11 → #5</a> <a href="https://www.douyin.com/video/7715706339422506259">#14 → #12</a> <a href="https://www.douyin.com/video/7715620820018660328">#18 → #13</a> <a href="https://www.douyin.com/video/7715054250245936868">#19 → #20</a></div>
+</details>
+<details data-day="10">
+<summary>Dec 10 → 11<span class="slots" aria-hidden="true"><i class="hit"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i></span><strong>3 / 20</strong></summary>
+<div class="moves"><a href="https://www.douyin.com/video/7716775976273107698">#1 → #12</a> <a href="https://www.douyin.com/video/7716841828406644131">#2 → #19</a> <a href="https://www.douyin.com/video/7683484394523619200">#9 → #20</a></div>
+</details>
+<details data-day="11">
+<summary>Dec 11 → 12<span class="slots" aria-hidden="true"><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="hit"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i></span><strong>5 / 20</strong></summary>
+<div class="moves"><a href="https://www.douyin.com/video/7716667753110002938">#8 → #17</a> <a href="https://www.douyin.com/video/7717184463835114122">#11 → #7</a> <a href="https://www.douyin.com/video/7716775976273107698">#12 → #14</a> <a href="https://www.douyin.com/video/7717244023791221414">#14 → #6</a> <a href="https://www.douyin.com/video/7716848389446810789">#17 → #12</a></div>
+</details>
+<details data-day="12">
+<summary>Dec 12 → 13<span class="slots" aria-hidden="true"><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i></span><strong>5 / 20</strong></summary>
+<div class="moves"><a href="https://www.douyin.com/video/7717519640763061937">#4 → #20</a> <a href="https://www.douyin.com/video/7717508639561892721">#5 → #14</a> <a href="https://www.douyin.com/video/7717255661340834916">#9 → #12</a> <a href="https://www.douyin.com/video/7716862028702730186">#10 → #4</a> <a href="https://www.douyin.com/video/7717574124659652682">#16 → #18</a></div>
+</details>
+<details data-day="13">
+<summary>Dec 13 → 14<span class="slots" aria-hidden="true"><i class="miss"></i><i class="hit"></i><i class="hit"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="hit"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i><i class="miss"></i></span><strong>7 / 20</strong></summary>
+<div class="moves"><a href="https://www.douyin.com/video/7717633293629295923">#2 → #11</a> <a href="https://www.douyin.com/video/7717649593416179889">#3 → #19</a> <a href="https://www.douyin.com/video/7716862028702730186">#4 → #10</a> <a href="https://www.douyin.com/video/7717913615538780275">#8 → #15</a> <a href="https://www.douyin.com/video/7717601226195569939">#11 → #5</a> <a href="https://www.douyin.com/video/7717950890925124712">#13 → #13</a> <a href="https://www.douyin.com/video/7683484394523619200">#15 → #12</a></div>
+</details>
+</div>
+<p>Across the 40 matches, 14 moved up, 24 moved down and two held the same rank. A gray slot only means the video was missing from the next sample.</p>
+</figure>
+<p>The Dec 6–14 editions each contained 20 videos captured around 10 pm in Shanghai the previous evening. Four videos appeared on both Dec 14 and Dec 16. We excluded that comparison because Dec 15 was missing.</p>
+<p><a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/douyin-next-day.sql">Reproduce the eight comparisons in DuckDB</a> using the CSV above. Match the full video URL across edition dates exactly one day apart.</p>
+</section>
+<h2>How to count distinct videos</h2>
 <p>Group rows by <code>video_url</code> and count distinct <code>edition</code> dates. Keep the full URL so your spreadsheet preserves the 19-digit ID. We found 116 videos in one edition, 27 in two, eight in three and one in five. All 36 returning videos had more than one <code>rank</code>.</p>
 <p>The briefs cover selected videos. They cannot tell us how long a video stayed on Douyin’s chart. The last capture was at 08:00 in Shanghai, while the earlier nine were around 22:00 the evening before each edition.</p>
 <h2>How to cite a rank</h2>

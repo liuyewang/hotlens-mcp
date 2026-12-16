@@ -297,6 +297,16 @@ On December 16, 2026, the ten available editions in this window contained 199 Do
 
 The JSON groups appearances by video ID, kept as a string. Each appearance includes the dated source, original and English headlines, rank, raw metric label and capture time. Use `captured` for the board observation. Video publication times are unknown. Check `gaps` before comparing dates. If no edition supplies a Douyin board, the three sample counts are null.
 
+### Which Douyin videos appeared again the next day?
+
+[Expand any pair of dates](https://hotlens.ai/douyin-rankings-dec-2026#next-day) to see the starting ranks and the original videos. Across eight consecutive-day comparisons, 40 of 160 starting slots had a match in the next edition. Those matches involved 33 distinct videos. December 14 and 16 share four videos, but the missing December 15 edition rules out a next-day comparison.
+
+Run [the SQL query](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/douyin-next-day.sql) from the repository root with DuckDB. It reads the local CSV. The last row combines the eight pairs.
+
+```sh
+duckdb :memory: < examples/douyin-next-day.sql
+```
+
 ### Read a sourced headline in Python
 
 Use a descriptive application name in the request headers. The default Python client received HTTP 403 in our test. Treat a failed request as unavailable data.

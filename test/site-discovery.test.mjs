@@ -203,3 +203,44 @@ test("direct visitors can report use and corrections without forwarding searches
     }
   }
 });
+
+test("next-day chart checks each starting rank against the very next calendar edition", () => {
+  const read = file => readFileSync(new URL("../site/" + file, import.meta.url), "utf8");
+  const page = read("douyin-rankings-dec-2026.html");
+  const days = new Map();
+  for (const line of read("douyin-ranks-2026-12-06-to-16.csv").trim().split(/\r?\n/).slice(1)) {
+    const [date, rank, url] = line.split(",");
+    const day = Number(date.slice(-2));
+    if (!days.has(day)) days.set(day, new Map());
+    days.get(day).set(url, Number(rank));
+  }
+  const pairs = [...page.matchAll(/<details data-day="(\d+)">([\s\S]*?)<\/details>/g)];
+  assert.deepEqual(pairs.map(m => Number(m[1])), [6,7,8,9,10,11,12,13]);
+  const matched = new Set();
+  let up = 0, same = 0, down = 0;
+  for (const [, date, row] of pairs) {
+    const start = days.get(+date), end = days.get(+date + 1);
+    assert.equal(start.size, 20);
+    assert.equal(end.size, 20);
+    const cells = [...row.matchAll(/<i class="(hit|miss)"><\/i>/g)];
+    assert.equal(cells.length, 20);
+    const links = [...row.matchAll(/href="([^"]+)">#(\d+) → #(\d+)<\/a>/g)];
+    const matches = [...start].filter(([url]) => end.has(url));
+    assert.equal(links.length, matches.length);
+    assert.ok(row.includes(`Dec ${date} → ${+date + 1}`));
+    assert.ok(row.includes(`>${matches.length} / 20<`));
+    for (const [url, rank] of start) {
+      assert.equal(cells[rank-1][1], end.has(url) ? "hit" : "miss");
+      if (!end.has(url)) continue;
+      const next = end.get(url);
+      assert.ok(links.some(([,href,a,b]) => href === url && +a === rank && +b === next));
+      matched.add(url);
+      if (next < rank) up++;
+      else if (next === rank) same++;
+      else down++;
+    }
+  }
+  assert.deepEqual([matched.size,up,same,down], [33,14,2,24]);
+  assert.match(page, /40 of 160/);
+  assert.ok(page.includes("examples/douyin-next-day.sql"));
+});
