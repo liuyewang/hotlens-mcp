@@ -73,6 +73,34 @@ describe("archive store", () => {
     assert.equal(loadDay("2026-12-04")?.platforms.weibo[0].title, "kept");
   });
 
+  it("keeps the full capture when a narrower query repeats its exact prefix", () => {
+    const date = "2026-12-06";
+    const captured_at = date + "T00:00:00Z";
+    const rows = [item("weibo", 1, "first"), item("weibo", 2, "second")]
+      .map(row => ({ ...row, fetched_at: captured_at }));
+    saveDay({ date, captured_at, platforms: { weibo: rows } });
+    mergeIntoDay(date, { weibo: [{ ...rows[0], heat: undefined }] });
+    assert.equal(loadDay(date)?.captured_at, captured_at);
+    mergeIntoDay(date, { weibo: rows.slice(0, 1), zhihu: [item("zhihu", 1, "added")] });
+    assert.deepEqual(loadDay(date)?.platforms.weibo, rows);
+    assert.equal(loadDay(date)?.platforms.zhihu[0].title, "added");
+    const newer = { ...rows[0], fetched_at: date + "T10:00:00Z" };
+    mergeIntoDay(date, { weibo: [newer] });
+    assert.deepEqual(loadDay(date)?.platforms.weibo, [newer]);
+  });
+
+  it("preserves extra MCP boards alongside a scheduled capture but accepts changed flags", () => {
+    const date = "2026-12-07";
+    const rows = [item("other", 1, "one"), item("other", 2, "two")];
+    saveDay({ date, captured_at: date + "T01:00:00Z", produced_by: "archive-cli", platforms: {} });
+    mergeIntoDay(date, { other: rows });
+    mergeIntoDay(date, { other: rows.slice(0, 1) });
+    assert.deepEqual(loadDay(date)?.platforms.other, rows);
+    const stale = { ...rows[0], stale: true };
+    mergeIntoDay(date, { other: [stale] });
+    assert.deepEqual(loadDay(date)?.platforms.other, [stale]);
+  });
+
   it("a three-item lookup cannot replace the capture behind a scheduled brief", () => {
     const date = "2026-12-05";
     const captured_at = date + "T01:10:00Z";

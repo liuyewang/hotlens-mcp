@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { archiveDir, prepareStore } from "../storage.js";
 import { join } from "node:path";
@@ -120,11 +121,20 @@ export function mergeIntoDay(
 ): string {
   const existing = loadDay(date);
   const merged: Record<string, HotItem[]> = { ...(existing?.platforms ?? {}) };
+  // A cached top-one lookup can repeat the start of a much larger capture.
+  // Compare the persisted representation, including times and freshness flags.
+  const updates = Object.entries(incoming).filter(([key, items]) => {
+    if (!items.length) return false;
+    const previous = merged[key];
+    if (!previous || previous.length <= items.length) return true;
+    return !isDeepStrictEqual(previous.slice(0, items.length), JSON.parse(JSON.stringify(items)));
+  });
+  if (existing && !updates.length && !options.failed?.length) return pathFor(date);
   // The CLI snapshot is evidence for the published edition. A later MCP
   // lookup may be limited to three rows or belong to a different time slot.
   if (existing?.produced_by === "archive-cli") {
     const scheduled = existing.scheduled_platforms ?? Object.keys(merged).filter(key => merged[key].length);
-    const additions = Object.entries(incoming).filter(([key, items]) => items.length && !scheduled.includes(key));
+    const additions = updates.filter(([key]) => !scheduled.includes(key));
     if (!additions.length) return pathFor(date);
     return saveDay({
       ...existing,
@@ -132,9 +142,7 @@ export function mergeIntoDay(
       platforms: { ...merged, ...Object.fromEntries(additions) },
     });
   }
-  for (const [key, items] of Object.entries(incoming)) {
-    if (items.length > 0) merged[key] = items;
-  }
+  for (const [key, items] of updates) merged[key] = items;
   return saveDay({
     date,
     captured_at: new Date().toISOString(),
