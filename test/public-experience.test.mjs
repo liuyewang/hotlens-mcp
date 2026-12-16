@@ -23,6 +23,16 @@ test("public onboarding is complete and does not promise universal English", () 
   assert.equal(registry.description, pkg.description);
 });
 
+test("registry links point to the public package's source and homepage", () => {
+  const pkg = JSON.parse(read("package.json"));
+  const registry = JSON.parse(read("server.json"));
+  assert.equal(registry.name, pkg.mcpName);
+  assert.equal(registry.title, "HotLens MCP");
+  assert.equal(registry.websiteUrl, pkg.homepage);
+  assert.equal(registry.repository.source, "github");
+  assert.equal(`git+${registry.repository.url}.git`, pkg.repository.url);
+});
+
 test("first-run navigation and table semantics survive narrow screens", () => {
   const site = read("site/index.html") + read("site/home.css");
   assert.match(site, /class="nav-primary" href="#brief"/);

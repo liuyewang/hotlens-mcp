@@ -1,6 +1,13 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.liuyewang/hotlens-mcp",
+  "title": "HotLens MCP",
+  "websiteUrl": "https://hotlens.ai",
+  "repository": {
+    "url": "https://github.com/liuyewang/hotlens-mcp",
+    "source": "github",
+    "id": "1480296681"
+  },
   "description": "34 Chinese boards, a free English daily brief, and optional BYOK explanations.",
   "version": "0.10.2",
   "packages": [
