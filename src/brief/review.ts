@@ -47,3 +47,13 @@ export function reviewWeiboMedia(items: Pick<BriefItem, "rank" | "title" | "titl
     text => media.test(text.replace(/\bpublic image\b/gi, ""))
   )).map(row => row.rank);
 }
+
+// A standalone headline must identify its subject even when readers skip the
+// gloss. Keep these checks advisory: nicknames can refer to someone else.
+export function reviewNames(items: Pick<BriefItem, "rank" | "title" | "title_en" | "gloss">[]) {
+  return items.filter(({ title, title_en, gloss }) =>
+    (title.includes("甲亢哥") && (!/\bIShowSpeed\b/i.test(title_en) ||
+      /\bhyperthyroid\s+(?:bro|guy)\b/i.test(title_en + " " + gloss))) ||
+    (title.includes("《无限大》") && !/\bANANTA\b/i.test(title_en))
+  ).map(row => row.rank);
+}

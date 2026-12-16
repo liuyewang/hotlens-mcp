@@ -65,3 +65,19 @@ test("amount review catches reversed balances and added currencies for editorial
   const rows = cases.map(([title, title_en, gloss], i) => ({rank:i+1, title, title_en, gloss}));
   assert.deepEqual(reviewAmounts(rows), [1, 2, 3, 4]);
 });
+
+test("flag missing verified English names without changing text or matching ordinary phrases", async () => {
+  const { reviewNames } = await import("../src/brief/review.js");
+  const rows = [
+    { rank: 1, title: "甲亢哥被深圳全景震撼到词穷", title_en: "Hyperthyroid guy", gloss: "A skyline" },
+    { rank: 2, title: "《无限大》游戏内容介绍", title_en: "Infinity gameplay", gloss: "" },
+    { rank: 3, title: "#甲亢哥 #许昕", title_en: "Xu Xin takes on IShowSpeed", gloss: "" },
+    { rank: 4, title: "潜力无限大", title_en: "Infinite potential", gloss: "" },
+    { rank: 5, title: "《无限大》游戏内容介绍", title_en: "Ananta gameplay", gloss: "" },
+    { rank: 6, title: "甲亢哥", title_en: "Jiakang Ge", gloss: "IShowSpeed" },
+    { rank: 7, title: "甲亢哥", title_en: "IShowSpeed", gloss: "A hyperthyroid guy" },
+  ];
+  const before = structuredClone(rows);
+  assert.deepEqual(reviewNames(rows), [1, 2, 6, 7]);
+  assert.deepEqual(rows, before);
+});

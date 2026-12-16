@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { reviewAmounts, reviewWeiboMedia, reviewZhihu } from "../brief/review.js";
+import { reviewAmounts, reviewNames, reviewWeiboMedia, reviewZhihu } from "../brief/review.js";
 import { publishBrief } from "./publish.js";
 import { loadDotEnv } from "../env.js";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
@@ -178,6 +178,8 @@ async function main(): Promise<void> {
       };
       const ranks = (values: number[]) => values.map(n => "#" + n).join(",") || "-";
       for (const board of boards) {
+        const names = reviewNames(board.items);
+        if (names.length) console.warn(`[hotlens brief] review ${board.platform} ${date} names=${ranks(names)}`);
         const amounts = reviewAmounts(board.items);
         if (amounts.length) console.warn(`[hotlens brief] review ${board.platform} ${date} currency=${ranks(amounts)}`);
       }
