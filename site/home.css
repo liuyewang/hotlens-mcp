@@ -23,6 +23,30 @@
 .calendar input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer; }
 .calendar:focus-within { outline: 3px solid #1674dc; outline-offset: 4px; }
 .calendar:hover { box-shadow: 0 1px 6px #173e701f, 0 0 0 1px #779cd2; }
+.edition { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#search-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  background: white; color: var(--blue); border-radius: 30px;
+  box-shadow: 0 2px 4px #173e700d, 0 0 0 1px #173e700e;
+  font-size: 14px; font-weight: 600; padding: 0 15px; min-height: 44px;
+}
+#search-toggle:hover, #search-toggle[aria-expanded=true] { color: white; background: var(--blue); }
+@media (max-width: 410px) {
+  #search-toggle { padding: 0; width: 44px; }
+  #search-toggle span { display: none; }
+}
+#brief-search { padding: 22px 0 12px; border-bottom: 1px solid var(--line); }
+#brief-search label { font-size: 14px; font-weight: 600; }
+#brief-search > div { display: flex; gap: 10px; margin: 10px 0; }
+#brief-query { flex: 1; min-width: 0; border: 1px solid #92a6be; border-radius: 12px; padding: 8px 14px; font-size: 16px; }
+#brief-search button:disabled { opacity: .6; cursor: wait; }
+#brief-search p { font-size: 14px; color: var(--muted); margin: 6px 0; }
+#brief-search [role=status] { color: var(--ink); font-weight: 550; }
+#brief-search ol { max-height: 53vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+#brief-search a { display: grid; gap: 4px; padding: 14px 6px; text-decoration: none; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#brief-search a:hover, #brief-search a:focus-visible { background: var(--pale); color: var(--blue); outline-offset: -3px; }
+#brief-search small { color: var(--blue); font-size: 13px; }
+#brief-search span { color: var(--muted); font-size: 15px; }
 .edition-notes {
  display: flex; align-items: center; justify-content: space-between; margin: 20px 0 9px;
  gap: 8px; font-size: 14px; color: var(--muted);

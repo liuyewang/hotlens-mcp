@@ -158,11 +158,12 @@ test("fetchBrief aborts once the timeoutMs budget is exceeded", async () => {
 test("fetchBrief requests the fixed brief URL with a JSON accept header", async () => {
   let seen;
   const fetchImpl = async (url, options) => {
-    seen = { url, accept: options.headers.accept };
+    seen = { url, accept: options.headers.accept, cache: options.cache };
     return Response.json({ ok: true, data: { date: "2026-12-03", generated_at: generatedAt, boards: [] } });
   };
   await fetchBrief({ fetchImpl });
   assert.equal(seen.url, BRIEF_URL);
+  assert.equal(seen.cache, "no-cache");
   assert.match(seen.accept, /application\/json/);
 });
 
@@ -574,4 +575,44 @@ test("a citation opens the exact bilingual story beyond the preview even with du
   const changed = (await mount()).root;
   assert.equal(changed.find(el => el.attributes["aria-current"] === "true"), null);
   assert.ok(changed.find(el => el.textContent.includes("Story unavailable")));
+});
+
+test("a seven-day search keeps terms local, preserves repeated rankings and retries only failed reads", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const calls = [];
+  const make = date => ({ ...flatBrief, date, boards: [{ ...flatBrief.boards[0],
+    items: [{ ...item(1), title: "现在就出发", gloss: "Natural High" }] }] });
+  const search = createSearch(normalizeBrief(make("2026-12-16")), date => fetchBrief({date, fetchImpl: async url => {
+    calls.push(url);
+    if (date.endsWith("15")) return new Response("", {status:404});
+    if (date.endsWith("14") && calls.length <= 6) return new Response("", {status:503});
+    return Response.json(make(date));
+  }}));
+  assert.deepEqual(calls, []);
+  const first = await search("  NATURAL   high ");
+  assert.deepEqual(first.missing, ["2026-12-15"]);
+  assert.deepEqual(first.failed, ["2026-12-14"]);
+  assert.equal(first.results.length, 5);
+  assert.deepEqual(calls, [15,14,13,12,11,10].map(day=>BRIEF_URL+"/2026-12-"+day));
+  const retry = await search("现在就出发");
+  assert.equal(calls.length,7);
+  assert.deepEqual(retry.failed, []);
+  assert.equal(retry.results.length,6);
+  assert.equal(new Set(retry.results.map(x=>x.href)).size,6);
+  assert.match(retry.results[1].href,/brief=2026-12-14&board=weibo&story=[a-z0-9]+#story$/);
+  assert.equal((await search("absent")).results.length,0);
+  assert.equal(calls.length,7);
+});
+
+test("a missing selected edition still allows searching earlier dates without going before launch", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const dates = [];
+  const search = createSearch({date: "2026-12-03", missing: true}, async date => {
+    dates.push(date);
+    return normalizeBrief({ ...flatBrief, date });
+  });
+  const found = await search("Story 1");
+  assert.deepEqual(dates, ["2026-12-02"]);
+  assert.equal(found.results[0].date, "2026-12-02");
+  assert.deepEqual(found.missing, ["2026-12-03"]);
 });

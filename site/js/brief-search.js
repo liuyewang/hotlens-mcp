@@ -1,0 +1,125 @@
+import { storyKey } from "./story-key.js";
+
+function datesThrough(end) {
+  return Array.from({ length: 7 }, (_, i) =>
+    new Date(Date.parse(end) - i * 86400000).toISOString().slice(0, 10)
+  ).filter(date => date >= "2026-12-02");
+}
+
+const fold = text => text.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+
+// Only dates go over the network. Retain each ranking even when the same
+// source appeared in several editions. A failed request can be retried.
+export function createSearch(view, load) {
+  const days = datesThrough(view.date);
+  const cache = new Map([[view.date, view.missing ? null : view]]);
+  return async query => {
+    const term = fold(query);
+    if (!term) return { results: [], missing: [], failed: [] };
+    await Promise.all(days.map(async date => {
+      if (cache.has(date)) return;
+      try {
+        const edition = await load(date);
+        if (edition.boards.length) cache.set(date, edition);
+      } catch (error) {
+        if (error?.status === 404) cache.set(date, null);
+      }
+    }));
+    const results = [], missing = [], failed = [];
+    for (const date of days) {
+      const edition = cache.get(date);
+      if (!edition) {
+        (edition === null ? missing : failed).push(date);
+        continue;
+      }
+      for (const board of edition.boards) {
+        for (const item of board.items) {
+          if (![item.title, item.original, item.gloss].some(value => value && fold(value).includes(term))) continue;
+          const href = `/?brief=${date}&board=${encodeURIComponent(board.platform)}&story=${storyKey(item)}#story`;
+          results.push({ date, label: board.label, item, href });
+        }
+      }
+    }
+    return { results, missing, failed };
+  };
+}
+
+export function mountSearch(view, load) {
+  const toggle = document.querySelector("#search-toggle");
+  if (!toggle || view.date < "2026-12-02" || (!view.missing && !view.boards.length)) return;
+  const panel = document.querySelector("#brief-search");
+  const field = panel.querySelector("input");
+  const submit = panel.querySelector("button");
+  const status = panel.querySelector('[role="status"]');
+  const list = panel.querySelector("ol");
+  const days = datesThrough(view.date);
+  panel.querySelector("label").textContent = `Search editions · ${days.at(-1)} to ${days[0]}`;
+  const search = createSearch(view, load);
+  list.replaceChildren();
+  status.textContent = "";
+  submit.disabled = false;
+  let revision = 0;
+  toggle.hidden = false;
+  function show(open) {
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    (open ? field : toggle).focus();
+  }
+  toggle.onclick = () => show(panel.hidden);
+  field.oninput = () => {
+    revision++;
+    list.replaceChildren();
+    status.textContent = "";
+  };
+  panel.onkeydown = event => {
+    if (event.key === "Escape") show(false);
+    if (event.key === "Enter" && event.target === field && !event.isComposing) submit.click();
+  };
+  async function run() {
+    const current = revision;
+    const query = field.value.trim();
+    list.replaceChildren();
+    if (!query) {
+      status.textContent = "Enter an English or Chinese phrase.";
+      field.focus();
+      return;
+    }
+    submit.disabled = true;
+    status.textContent = "Searching available editions…";
+    const { results, missing, failed } = await search(query);
+    if (submit.onclick !== run) return;
+    submit.disabled = false;
+    if (current !== revision || field.value.trim() !== query) return;
+    const count = days.length - missing.length - failed.length;
+    status.textContent = [
+      count ? `${results.length} ${results.length === 1 ? "match" : "matches"} across ${count} edition${count === 1 ? "" : "s"}.` : "No editions could be searched.",
+      missing.length ? "No edition on " + missing.join(", ") + "." : "",
+      failed.length ? "Could not load " + failed.join(", ") + ". Search again to retry." : "",
+    ].filter(Boolean).join(" ");
+    for (const { date, label, item, href } of results) {
+      const row = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = href;
+      const source = document.createElement("small");
+      source.textContent = [date, label, item.rank && "#" + item.rank].filter(Boolean).join(" · ");
+      const title = document.createElement("strong");
+      title.textContent = item.title;
+      link.append(source, title);
+      if (item.original) {
+        const original = document.createElement("span");
+        original.lang = "zh-Hans";
+        original.textContent = item.original;
+        link.append(original);
+      }
+      if (item.gloss && fold(item.gloss).includes(fold(query))) {
+        const context = document.createElement("span");
+        context.textContent = item.gloss;
+        link.append(context);
+      }
+      row.append(link);
+      list.append(row);
+    }
+    list.scrollTop = 0;
+  }
+  submit.onclick = run;
+}

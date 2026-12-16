@@ -1,3 +1,4 @@
+import { mountSearch } from "./js/brief-search.js";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -128,11 +129,13 @@ export async function fetchBrief({ fetchImpl = globalThis.fetch, timeoutMs = 800
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl(date ? `${BRIEF_URL}/${date}` : BRIEF_URL, {
+      // A dated edition can receive translation corrections without changing its URL.
+      cache: "no-cache",
       headers: { accept: "application/json" },
       signal: controller.signal,
     });
     if (!response.ok) {
-      if (date && response.status === 404) throw new Error(`No brief available for ${date}.`);
+      if (date && response.status === 404) throw Object.assign(new Error(`No brief available for ${date}.`), { status: 404 });
       throw new Error(`Brief request failed: HTTP ${response.status}`);
     }
     const view = normalizeBrief(await response.json(), now);
@@ -208,6 +211,7 @@ export async function initLiveBrief(root, options = {}) {
       }
     });
   }
+  const loadEdition = day => fetchBrief({ ...options, date: day });
   let activeBoard = 0;
 
   const load = async () => {
@@ -216,6 +220,7 @@ export async function initLiveBrief(root, options = {}) {
     try {
       const view = await fetchBrief({ ...options, date });
       showDate(view.date);
+      mountSearch(view, loadEdition);
       const correction = document.querySelector("#brief-correction");
       if (correction) {
         const draft = new URL(correction.href);
@@ -414,6 +419,7 @@ export async function initLiveBrief(root, options = {}) {
       retry.textContent = "Retry";
       retry.addEventListener("click", load);
       if (dated) {
+        if (error?.status === 404 && validEdition(date)) mountSearch({ date, missing: true }, loadEdition);
         root.replaceChildren(editionLink());
         if (validEdition(date)) root.append(retry);
         return;
