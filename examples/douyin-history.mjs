@@ -1,0 +1,64 @@
+// Node 18+. One GET per edition. Keep video IDs as strings (too long for Number).
+import { pathToFileURL } from "node:url";
+
+const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date)
+  && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date);
+const time = value => typeof value === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(value)
+  ? Date.parse(value) : NaN;
+
+export async function history(first, last, get = fetch) {
+  const days = 1 + (Date.parse(last) - Date.parse(first)) / 86400000;
+  if (!validDate(first) || !validDate(last) || days < 1 || days > 14) {
+    throw Error("Provide YYYY-MM-DD start and end dates covering 1 to 14 days.");
+  }
+  const byId = new Map();
+  const gaps = [];
+  let observations = 0;
+  for (let i = 0; i < days; i++) {
+    const date = new Date(Date.parse(first) + i * 86400000).toISOString().slice(0, 10);
+    const source = "https://api.hotlens.ai/brief/" + date;
+    const response = await get(source, { redirect: "error", signal: AbortSignal.timeout(12000) });
+    if (response.status === 404) {
+      gaps.push({ date, reason: "edition unavailable" });
+      continue;
+    }
+    if (!response.ok) throw Error(date + ": HTTP " + response.status);
+    const brief = await response.json();
+    if (brief.date !== date || !Number.isFinite(time(brief.generated_at)) || !Array.isArray(brief.boards)) {
+      throw Error(date + ": invalid edition");
+    }
+    const boards = brief.boards.filter(b => b.platform === "douyin");
+    if (!boards.length) {
+      gaps.push({ date, reason: "Douyin unavailable" });
+      continue;
+    }
+    const items = boards[0].items;
+    if (boards.length !== 1 || !Array.isArray(items) || !items.length) throw Error(date + ": invalid board");
+    const seen = new Set();
+    for (const item of items) {
+      const id = /^https:\/\/www\.douyin\.com\/video\/(\d+)$/.exec(item.url)?.[1];
+      const captured = item.source_fetched_at ?? null;
+      if (!id || seen.has(id) || !Number.isSafeInteger(item.rank) || item.rank < 1 ||
+          (captured !== null && !(time(captured) <= time(brief.generated_at)))) {
+        throw Error(date + ": invalid observation or duplicate video");
+      }
+      seen.add(id);
+      if (!byId.has(id)) byId.set(id, { id, url: item.url, appearances: [] });
+      byId.get(id).appearances.push({
+        edition: date, source, captured, rank: item.rank, heat: item.heat ?? null,
+        title: item.title, title_en: item.title_en,
+      });
+      observations++;
+    }
+  }
+  const videos = [...byId.values()];
+  const changed = videos.filter(v => new Set(v.appearances.map(a => a.rank)).size > 1);
+  return { first, last, editionsWithDouyin: days - gaps.length, gaps,
+    observations: observations || null, distinctVideos: videos.length || null,
+    videosWithDifferentRanks: observations ? changed.length : null, videos };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const report = await history(process.argv[2], process.argv[3]);
+  console.log(JSON.stringify(report, null, 2));
+}

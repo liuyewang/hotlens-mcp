@@ -220,6 +220,20 @@ A morning edition can use the previous evening’s rankings. For example, the [D
 
 When joining a brief to a board, match platform, capture time, rank, original title and URL. A matching search link alone can refer to a different ranking.
 
+### How often did the same Douyin video appear at a different rank?
+
+One [video tagged 养狗欢乐多 (the joys of owning a dog)](https://www.douyin.com/video/7714363336838638763) appeared at **#1**, **#11** and **#16** in the [December 6](https://api.hotlens.ai/brief/2026-12-06), [7](https://api.hotlens.ai/brief/2026-12-07) and [8](https://api.hotlens.ai/brief/2026-12-08) editions. Each ranking came from the previous evening in Shanghai. Counting only unique links would lose that history.
+
+Run the [Douyin history example](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/douyin-history.mjs) from the repository root with Node 18 or newer. It uses one public brief request per date, up to 14 dates inclusive, with no package installation or key.
+
+```bash
+node examples/douyin-history.mjs 2026-12-06 2026-12-16 > douyin-history.json
+```
+
+On December 16, 2026, the ten available editions in this window contained 199 Douyin entries for 152 distinct videos. **36 videos appeared at more than one rank.** December 15 was unavailable. This sample covers only the videos selected for the English brief. Gaps tell us nothing about a video's rank between captures.
+
+The JSON groups appearances by video ID, kept as a string. Each appearance includes the dated source, original and English headlines, rank, raw metric label and capture time. Use `captured` for the board observation. Video publication times are unknown. Check `gaps` before comparing dates. If no edition supplies a Douyin board, the three sample counts are null.
+
 ### Read a sourced headline in Python
 
 Use a descriptive application name in the request headers. The default Python client received HTTP 403 in our test. Treat a failed request as unavailable data.

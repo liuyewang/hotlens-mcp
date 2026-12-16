@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { history } from "../examples/douyin-history.mjs";
+
+const first = "2026-12-06";
+const id = "7714363336838638763";
+const row = { rank: 1, url: "https://www.douyin.com/video/" + id, title: "原题", title_en: "Headline" };
+const edition = (date, items) => Response.json({
+  date, generated_at: date + "T01:10:00Z", boards: items ? [{ platform: "douyin", items }] : [],
+});
+
+test("keeps each rank, long ID, raw metric, unknown time and missing edition distinct", async () => {
+  const responses = [
+    edition(first, [{ ...row, source_fetched_at: "2026-12-05T14:00:21Z", heat: "60万" }]),
+    new Response(null, { status: 404 }),
+    edition("2026-12-08"),
+    edition("2026-12-09", [{ ...row, rank: 11 }]),
+  ];
+  const calls = [];
+  const result = await history(first, "2026-12-09", async url => {
+    calls.push(url);
+    return responses.shift();
+  });
+  assert.equal(calls.length, 4);
+  assert.equal(calls[1], "https://api.hotlens.ai/brief/2026-12-07");
+  assert.equal(result.editionsWithDouyin, 2);
+  assert.deepEqual(result.gaps.map(g => g.reason), ["edition unavailable", "Douyin unavailable"]);
+  assert.equal(result.videosWithDifferentRanks, 1);
+  assert.equal(result.distinctVideos, 1);
+  assert.equal(result.observations, 2);
+  assert.equal(result.videos[0].id, id);
+  assert.deepEqual(result.videos[0].appearances.map(a => [a.rank, a.captured, a.heat]),
+    [[1, "2026-12-05T14:00:21Z", "60万"], [11, null, null]]);
+});
+
+test("an unavailable window gives no numeric estimate", async () => {
+  const result = await history(first, first, async () => new Response(null, { status: 404 }));
+  assert.equal(result.editionsWithDouyin, 0);
+  assert.equal(result.distinctVideos, null);
+  assert.equal(result.videosWithDifferentRanks, null);
+  assert.equal(result.observations, null);
+});
+
+test("invalid ranges, errors and inconsistent rows cannot produce a partial count", async () => {
+  for (const end of ["2026-12-05", "2026-12-20", "2026-12-32", undefined]) {
+    await assert.rejects(history(first, end, assert.fail), /start and end/);
+  }
+  await assert.rejects(history(first, first, async () => new Response(null, { status: 503 })), /503/);
+  await assert.rejects(history(first, first, async () => edition("2026-12-07", [row])), /invalid edition/);
+  for (const items of [[row, row], [{ ...row, rank: 0 }], [{ ...row, url: "https://example.org" }],
+    [{ ...row, source_fetched_at: "2026-12-07T14:00:00Z" }]]) {
+    await assert.rejects(history(first, first, async () => edition(first, items)), /invalid observation/);
+  }
+});
