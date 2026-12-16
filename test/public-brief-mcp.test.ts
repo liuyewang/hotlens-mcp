@@ -74,3 +74,28 @@ test("missing and invalid public editions never substitute other dates or privat
   await assert.rejects(read({ ...args, platform: "unlisted" }), /platform/i);
   assert.equal(mock.mock.callCount(), 5);
 });
+
+test("public results keep board labels and expose boards omitted by the global limit", async t => {
+  const read = await connect(t);
+  const data = { ...brief, boards: [
+    { platform: "weibo", platform_en: "Weibo Hot Search", items: [item, { ...item, rank: 2 }] },
+    { platform: "douyin", platform_en: "Douyin Video Rankings", items: [
+      { ...item, url: "https://www.douyin.com/video/7714363336838638763" },
+    ] },
+  ] };
+  t.mock.method(globalThis, "fetch", async () => Response.json(data));
+  const query = { source: "public_brief", date, limit: 1 };
+  const sample = await read(query);
+  assert.equal(sample.items[0].platform_en, "Weibo Hot Search");
+  assert.equal(sample.count, 1);
+  assert.equal(sample.truncated, true);
+  assert.deepEqual(sample.coverage, [
+    { board: "weibo", available: 2, returned: 1 },
+    { board: "douyin", available: 1, returned: 0 },
+  ]);
+  const selected = await read({ ...query, platform: "douyin" });
+  assert.equal(selected.items[0].platform_en, "Douyin Video Rankings");
+  assert.equal(selected.items[0].board, "douyin");
+  assert.equal(selected.truncated, false);
+  assert.deepEqual(selected.coverage, [{ board: "douyin", available: 1, returned: 1 }]);
+});

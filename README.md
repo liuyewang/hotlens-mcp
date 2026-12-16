@@ -167,6 +167,8 @@ get_history({ source: "public_brief", date: "2026-12-14", platform: "zhihu", lim
 
 Public mode works on a fresh installation. It makes one request to `api.hotlens.ai` for the latest available edition or the requested date. Platform and limit filters run locally. The response includes original Chinese headlines and AI-generated English, regardless of `lang`. No model key or local archive is needed.
 
+The default limit of 30 applies across the selected boards in edition order. Check `truncated` and each board’s `available` and `returned` counts in `coverage`. A board with zero returned entries can still have stories in the edition. Filter by `platform` to read it. Use the item’s `platform_en` label when present to distinguish video rankings from search terms.
+
 Check the returned edition date and cite `source_url` alongside each item's original link. Missing dates return an error. Public mode leaves the local archive untouched.
 
 ---

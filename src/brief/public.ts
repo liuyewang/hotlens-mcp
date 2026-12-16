@@ -8,6 +8,7 @@ const edition = z.object({
   generated_at: timestamp,
   boards: z.array(z.object({
     platform: z.string().min(1),
+    platform_en: z.string().trim().min(1).optional(),
     items: z.array(z.object({
       rank: z.number().int().positive(),
       title: z.string().trim().min(1),
@@ -38,11 +39,20 @@ export async function publicBrief(requested: string | undefined, platform: strin
     if (requested && day.date !== requested) return error("Public brief date mismatch at " + url);
     const boards = day.boards.filter(b => !platform || b.platform === platform.toLowerCase());
     if (!boards.length) return error(`No matching platform in the ${day.date} public brief. Available: ${day.boards.map(b => b.platform).join(", ")}.`);
-    const items = boards.flatMap(b => b.items.map(item => ({ board: b.platform, ...item }))).slice(0, limit);
+    // The limit spans all selected boards in edition order. A later board may get no rows.
+    let remaining = limit;
+    const coverage = boards.map(b => {
+      const returned = Math.min(remaining, b.items.length);
+      remaining -= returned;
+      return { board: b.platform, available: b.items.length, returned };
+    });
+    const items = boards.flatMap((b, i) => b.items.slice(0, coverage[i].returned)
+      .map(item => ({ board: b.platform, platform_en: b.platform_en, ...item })));
     const payload = {
       source: "public_brief", source_url: base + "/" + day.date,
       date: day.date, generated_at: day.generated_at,
       note: "Selected stories with AI-generated English context. Check the edition date. A null source_fetched_at means the ranking time is unknown.",
+      coverage, truncated: coverage.some(b => b.returned < b.available),
       count: items.length, items,
     };
     return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }] };
