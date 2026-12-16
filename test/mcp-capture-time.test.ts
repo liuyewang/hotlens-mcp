@@ -269,7 +269,7 @@ test("a fresh English request explains the public option without making an extra
     assert.equal(result.brief_date, undefined);
     assert.match(result.brief_note, /get_history.*public_brief/);
     assert.match(result.brief_note, /different capture/i);
-    assert.match(result.brief_note, query.board ? /named board/i : /no local brief/i);
+    assert.match(result.brief_note, /no local brief/i);
   }
   assert.equal((await call({ platform: "weibo" })).brief_note, undefined);
   assert.equal(paths.some(path => path.includes("brief") || path.includes("chat")), false);
@@ -326,4 +326,65 @@ test("malformed category data never substitutes an unrelated archive or poisons 
     assert.equal(result.items[0].stale, true);
     assert.match(result.warnings.join(" "), /unexpected shape/);
   }
+});
+
+test("named boards join only unique translations for their own capture and keep corrections", async t => {
+  const call = await connect(t, u => {
+    assert.equal(u.pathname, "/v1/boards/" + board.hashid);
+    return { generated_at: generated, data: { source_fetched_at: captured, items: stories } };
+  });
+  const day = { date: "2025-12-15", generated_at: "2025-12-15T01:10:00Z", model: "fixture" };
+  const correction = { date: day.date, note: "Corrected translation." };
+  const first = { ...stories[0], source_fetched_at: captured, title_en: "Verified", gloss: "Context", correction };
+  const other = { ...first, ...stories[1], title_en: "Second" };
+  const weibo = { ...day, platform: "weibo", platform_en: "Weibo", items: [first, other] };
+  const request = { board: board.hashid, lang: "en", limit: 2 };
+  saveBriefs({ ...day, boards: [weibo, { ...weibo, platform: "zhihu", items: [{ ...first, title_en: "Wrong" }] }] });
+  const response = await call(request);
+  assert.equal(response.items[0].title_en, "Verified");
+  assert.deepEqual(response.items[0].correction, correction);
+  assert.equal(response.items[0].platform, board.domain);
+  assert.equal((await call({ ...request, lang: "zh" })).items[0].title_en, undefined);
+  const duplicate = { ...first, title_en: "Conflicting" };
+  for (const boards of [
+    [{ ...weibo, items: [first, duplicate, duplicate, other] }],
+    [weibo, { ...weibo, items: [duplicate] }],
+  ]) {
+    saveBriefs({ ...day, boards });
+    const result = await call(request);
+    assert.equal(result.items[0].title_en, undefined);
+    assert.equal(result.items[0].correction, undefined);
+    assert.equal(result.items[1].title_en, "Second");
+  }
+  saveBriefs({ ...day, generated_at: "2025-12-14T13:59:59Z", boards: [weibo] });
+  assert.equal((await call(request)).items[0].title_en, undefined);
+});
+
+test("an explicit board identity mismatch cannot supply a named board or its archive", async t => {
+  const { parseServiceBoard } = await import("../src/archive/fromService.js");
+  const payload = { generated_at: generated, data: { hashid: "mproPpoq6O", source_fetched_at: captured, items: stories } };
+  const call = await connect(t, () => payload);
+  await assert.rejects(call({ board: board.hashid, lang: "en" }), /board identity/i);
+  assert.throws(() => parseServiceBoard("weibo", payload), /board identity/i);
+});
+
+test("an archive collision warns the reader without losing the response or leaking paths", async t => {
+  const call = await connect(t, u => {
+    if (u.pathname.startsWith("/v1/snapshot/")) return {
+      data: { category: "news", generated_at: generated, attempted: 1, ok: 1,
+        boards: [{ ...board, source_fetched_at: captured, items: stories }] },
+    };
+    return { generated_at: generated, data: { source_fetched_at: captured, items: stories } };
+  });
+  const archive = process.env.HOTLENS_ARCHIVE_DIR;
+  process.env.HOTLENS_ARCHIVE_DIR = process.env.HOTLENS_BRIEF_DIR;
+  for (const query of [{ board: board.hashid }, { platform: "zhihu" }, { category: "news" }]) {
+    const response = await call(query);
+    assert.equal(response.items[0].title, stories[0].title);
+    assert.match(response.warnings.join(" "), /not saved.*local archive/i);
+    assert.ok(!response.warnings.join(" ").includes(process.env.HOTLENS_BRIEF_DIR!));
+  }
+  process.env.HOTLENS_ARCHIVE_DIR = archive;
+  const recovered = await call({ platform: "zhihu" });
+  assert.doesNotMatch(recovered.warnings.join(" "), /not saved/i);
 });

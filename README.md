@@ -126,7 +126,7 @@ Items include `title`, `url`, `platform` and `fetched_at`, with rank and heat wh
 
 When saving a single ranking, keep the response's freshness flags with it. In 0.10.2 an offline fallback can mark only the whole response as stale. The repository build marks each fallback item too. An empty live category still reports no items. If a later request fails, the last usable copy of that same category can be returned with `snapshot_source: "disk"` and `stale: true`. Treat it as historical evidence only.
 
-With `lang: "en"`, platform and category queries can add `title_en` and `gloss` from the latest **local** brief without a model call. A named `board` query skips this step.
+With `lang: "en"`, platform and category queries can add `title_en` and `gloss` from the latest **local** brief without a model call. For named boards, 0.10.2 returns original titles. The repository build also checks the local brief for named Weibo, Douyin, Zhihu and Bilibili boards. For example, try `list_hot_topics({ board: "KqndgxeLl9", lang: "en", limit: 5 })`. It leaves ambiguous matches untranslated and keeps corrections on verified matches.
 
 **Version 0.10.2** matches by platform and title alone. Before citing English context, verify the URL, rank and source capture time against the corresponding `https://api.hotlens.ai/brief/YYYY-MM-DD` edition. The repository build checks all five fields and omits the English text when the capture time is unknown. Direct platform reads may therefore return only the original titles.
 
@@ -177,7 +177,7 @@ Returns each platform's rank for that topic, plus `platforms_silent`. A `null` r
 
 ### `get_history`
 
-By default this tool stays offline. Call it without arguments to list local dates, or pass a date to read a local snapshot. Local English output requires a previously generated brief.
+By default this tool stays offline. Call it without arguments to list local dates, or pass a date to read a local snapshot. Local English output requires a previously generated brief. Keep `HOTLENS_ARCHIVE_DIR` and `HOTLENS_BRIEF_DIR` separate. Both use the same dated filenames. The defaults are `~/.hotlens/archive` and `~/.hotlens/briefs`.
 
 **Repository build only.** Check that your client lists `source` in the tool schema before trying these calls. npm 0.10.2 only reads local history. On that version, use [the public brief](https://api.hotlens.ai/brief) directly.
 

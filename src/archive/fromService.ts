@@ -15,6 +15,7 @@ export interface ServiceBoardResponse {
   msg?: string;
   generated_at?: string;
   data?: {
+    hashid?: string;
     source_fetched_at?: string | null;
     items?: Array<Record<string, unknown>>;
   };
@@ -24,6 +25,9 @@ export interface ServiceBoardResponse {
 export function parseServiceBoard(platform: string, payload: ServiceBoardResponse): HotItem[] {
   const raw = payload.data?.items;
   if (payload.error || !raw?.length) throw new Error(payload.msg ?? "no items");
+  if (payload.data?.hashid !== undefined && payload.data.hashid !== SERVICE_BOARDS[platform]) {
+    throw new Error("Board identity mismatch");
+  }
   const sourceTime = validCaptureTime(payload.data?.source_fetched_at);
   const collectionTime = sourceTime ?? validCaptureTime(payload.generated_at);
   if (!collectionTime) throw new Error("board has items but no valid source collection time; refusing to archive it as fresh");

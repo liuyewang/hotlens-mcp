@@ -16,8 +16,9 @@ import { PLATFORM_IDS, type HotItem } from "../types.js";
 import { responseTimes } from "./captureTime.js";
 
 const platformByBoard = new Map(Object.entries(SERVICE_BOARDS).map(([id, hash]) => [hash, id]));
-const briefNote = "English text comes from a local brief matching platform, exact title, URL, rank and source capture time. Unmatched items keep their original titles.";
+const briefNote = "English text comes from a local brief uniquely matching platform, exact title, URL, rank and source capture time. Unmatched items keep their original titles.";
 
+const archiveWarning = "Results were not saved to the local archive. Check write access, disk space and that archive and brief directories are separate.";
 const publicOption = 'For selected bilingual stories, get_history with source="public_brief" reads a separate edition online. It may use a different capture.';
 
 function reading(items: (HotItem & { board_hashid?: string })[], lang: string, reason?: string) {
@@ -52,7 +53,7 @@ const jsonContent = (payload: unknown) => ({
 export function registerListHotTopics(server: McpServer): void {
   server.tool(
     "list_hot_topics",
-    'Read the latest available rankings across 34 Chinese boards in nine verticals. Free with no account or API key. Choose a category such as "finance", "tech" or "shopping", a platform such as "weibo", or a board from list_boards. Cite each item’s URL, rank and fetched_at. Check warnings and stale flags. Top-level fetched_at is the oldest contributing timestamp and responded_at is the MCP response time. With lang="en", platform and category queries can include English text when a local brief matches.',
+    'Read the latest available rankings across 34 Chinese boards in nine verticals. Free with no account or API key. Choose a category such as "finance", "tech" or "shopping", a platform such as "weibo", or a board from list_boards. Cite each item’s URL, rank and fetched_at. Check warnings and stale flags. Top-level fetched_at is the oldest contributing timestamp and responded_at is the MCP response time. With lang="en", platform, category and board queries can include English text when a local brief matches.',
     {
       category: z
         .enum(FREE_CATEGORIES)
@@ -92,7 +93,7 @@ export function registerListHotTopics(server: McpServer): void {
         .enum(["zh", "en"])
         .default("zh")
         .describe(
-          'Use "en" for English text when the local brief has the same platform, title, URL, rank and source capture time. Named board queries return the source titles. No model calls are made.',
+          'Use "en" for English text when the local brief has the same platform, title, URL, rank and source capture time. Ambiguous matches retain only the original title. No model calls are made.',
         ),
     },
     async ({ category, boards: wantBoardsArg, platform, board, limit, lang }) => {
@@ -187,7 +188,7 @@ export function registerListHotTopics(server: McpServer): void {
             try {
               mergeIntoDay(todayLocal(), grouped, { producedBy: "list_hot_topics", failed });
             } catch {
-              /* archiving must never break the read */
+              warnings.push(archiveWarning);
             }
           }
 
@@ -223,13 +224,14 @@ export function registerListHotTopics(server: McpServer): void {
               `That board could not be fetched: ${boardErr instanceof Error ? boardErr.message : String(boardErr)}. Nothing else was substituted, because a different board is not an answer.`,
             );
           }
+          const warnings: string[] = [];
           if (result.items.length > 0) {
             try {
               mergeIntoDay(todayLocal(), { [found.domain || found.hashid]: result.items }, {
                 producedBy: "list_hot_topics",
               });
             } catch {
-              /* a full disk should not cost the caller their answer */
+              warnings.push(archiveWarning);
             }
           }
           return jsonContent({
@@ -240,10 +242,10 @@ export function registerListHotTopics(server: McpServer): void {
               domain: found.domain,
               category: found.category,
             },
-            ...responseTimes(result.items),
+            ...responseTimes(result.items, warnings),
             cached: result.fromCache,
             count: result.items.length,
-            ...reading(result.items, lang, "Named board queries return original titles."),
+            ...reading(result.items.map(item => ({ ...item, board_hashid: found.hashid })), lang),
           });
         }
 
@@ -263,7 +265,7 @@ export function registerListHotTopics(server: McpServer): void {
               failed: outcome.failed,
             });
           } catch {
-            /* archiving must never break the read */
+            outcome.warnings.push(archiveWarning);
           }
         }
 

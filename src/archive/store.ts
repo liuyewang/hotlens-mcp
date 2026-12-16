@@ -1,5 +1,5 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { archiveDir, prepareStore } from "../storage.js";
 import { join } from "node:path";
 import type { HotItem } from "../types.js";
 
@@ -28,9 +28,7 @@ export interface ArchiveDay {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function archiveDir(): string {
-  return process.env.HOTLENS_ARCHIVE_DIR || join(homedir(), ".hotlens", "archive");
-}
+export { archiveDir };
 
 /** Local calendar date, not UTC — "today" should mean the user's today. */
 export function todayLocal(now: Date = new Date()): string {
@@ -50,7 +48,7 @@ function pathFor(date: string): string {
 
 export function saveDay(day: ArchiveDay): string {
   const dir = archiveDir();
-  mkdirSync(dir, { recursive: true });
+  prepareStore(dir);
   const path = pathFor(day.date);
   writeFileSync(path, JSON.stringify(day));
   return path;

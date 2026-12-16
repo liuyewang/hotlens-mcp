@@ -94,3 +94,29 @@ test("the newest index skips a day whose brief carries no boards", () => {
   assert.equal(newest.date, "2026-12-02");
   assert.ok(newest.index.size > 0);
 });
+
+test("observation identity requires a valid timestamp with a timezone", () => {
+  for (const stamp of ["2025-02-30T09:00:00Z", "2025-01-01", "2025-01-01T09:00:00", "2999-01-01T00:00:00Z"]) {
+    assert.equal(observationKey({ ...day.boards[0].items[0], source_fetched_at: stamp }), null, stamp);
+  }
+});
+
+test("archive and brief writes refuse the same directory, including aliases", async t => {
+  const { saveDay } = await import("../src/archive/store.js");
+  const { symlinkSync, readFileSync } = await import("node:fs");
+  const old = process.env.HOTLENS_ARCHIVE_DIR;
+  t.after(() => {
+    if (old === undefined) delete process.env.HOTLENS_ARCHIVE_DIR;
+    else process.env.HOTLENS_ARCHIVE_DIR = old;
+  });
+  const alias = join(dir, "alias");
+  symlinkSync(dir, alias, "junction");
+  const saved = () => readFileSync(join(dir, day.date + ".json"), "utf8");
+  const original = saved();
+  for (const path of [dir, alias]) {
+    process.env.HOTLENS_ARCHIVE_DIR = path;
+    assert.throws(() => saveDay({ date: day.date, captured_at: day.generated_at, platforms: {} }), /separate directories/);
+    assert.throws(() => saveBriefs({ ...day, boards: [] }), /separate directories/);
+    assert.equal(saved(), original);
+  }
+});

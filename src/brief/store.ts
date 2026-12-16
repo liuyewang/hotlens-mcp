@@ -1,6 +1,7 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { briefDir, prepareStore } from "../storage.js";
 import { join } from "node:path";
+import { validCaptureTime } from "../sources/tophub.js";
 import type { BoardBrief, BriefItem } from "./enrich.js";
 
 /**
@@ -18,9 +19,7 @@ export interface BriefDay {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function briefDir(): string {
-  return process.env.HOTLENS_BRIEF_DIR || join(homedir(), ".hotlens", "briefs");
-}
+export { briefDir };
 
 function pathFor(date: string): string {
   return join(briefDir(), `${date}.json`);
@@ -32,7 +31,7 @@ export function saveBriefs(day: BriefDay): string {
   if (!DATE_RE.test(day.date)) {
     throw new Error(`Refusing to write a brief for "${day.date}": not a YYYY-MM-DD date.`);
   }
-  mkdirSync(briefDir(), { recursive: true });
+  prepareStore(briefDir());
   const path = pathFor(day.date);
   writeFileSync(path, JSON.stringify(day));
   return path;
@@ -86,7 +85,7 @@ type BriefIndex = Map<string, Map<string, BriefItem>>;
 // Search links and titles can recur across captures. Unknown times cannot establish identity.
 export function observationKey(item: Observation): string | null {
   if (!item.title || !item.url || !Number.isSafeInteger(item.rank) || item.rank < 1 ||
-      !item.source_fetched_at || !Number.isFinite(Date.parse(item.source_fetched_at))) return null;
+      !validCaptureTime(item.source_fetched_at)) return null;
   return JSON.stringify([item.title, item.url, item.rank, item.source_fetched_at]);
 }
 
@@ -94,11 +93,21 @@ export function loadBriefIndex(date: string): BriefIndex {
   const index: BriefIndex = new Map();
   const day = loadBriefs(date);
   if (!day || day.date !== date) return index;
+  const generated = validCaptureTime(day.generated_at);
+  if (!generated) return index;
+  const seen = new Set<string>();
   for (const board of day.boards) {
-    const entries = new Map<string, BriefItem>();
+    const entries = index.get(board.platform) ?? new Map<string, BriefItem>();
     for (const item of board.items) {
       const key = observationKey(item);
-      if (key) entries.set(key, item);
+      if (!key || Date.parse(item.source_fetched_at!) > Date.parse(generated)) continue;
+      // A later duplicate must never reinstate a disputed reading, even across board blocks.
+      const id = JSON.stringify([board.platform, key]);
+      if (seen.has(id)) entries.delete(key);
+      else {
+        seen.add(id);
+        entries.set(key, item);
+      }
     }
     index.set(board.platform, entries);
   }

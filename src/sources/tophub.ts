@@ -25,7 +25,7 @@ interface FreeTierResponse {
   status?: number;
   msg?: string;
   availability?: SnapshotMetadata["availability"];
-  data?: SnapshotMetadata & { items?: RawItem[] };
+  data?: SnapshotMetadata & { hashid?: string; items?: RawItem[] };
 }
 
 interface NodeSpec {
@@ -61,6 +61,7 @@ async function viaFreeTier(hashid: string) {
   if (json.error || (json.status && json.status !== 200)) {
     throw new Error(json.msg ?? `Free tier returned status ${json.status ?? "unknown"}`);
   }
+  if (json.data?.hashid !== undefined && json.data.hashid !== hashid) throw new Error("Board identity mismatch");
   const times = snapshotTimes({ ...json.data, availability: json.availability ?? json.data?.availability }, json.generated_at);
   if (!times) throw new Error("Missing board collection time");
   return { items: json.data?.items ?? [], times };
