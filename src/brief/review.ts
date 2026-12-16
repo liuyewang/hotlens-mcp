@@ -28,3 +28,13 @@ export function reviewAmounts(items: Pick<BriefItem, "rank" | "title_en" | "glos
   return items.filter(row => [row.title_en, row.gloss].some(text => currency.test(text.normalize("NFKC"))))
     .map(row => row.rank);
 }
+
+// A Weibo search term links to a search page. Check the archived excerpt
+// before assuming a translation's photo or video actually exists.
+export function reviewWeiboMedia(items: Pick<BriefItem, "rank" | "title" | "title_en" | "gloss">[]) {
+  const visual = /视频|片段|画面|监控|录像|影像|照片|合照|自拍|婚纱照|全家福|剧照|图片|截图|配图|AI图|动图/i;
+  const media = /\b(?:clips?|photos?|photographs?|footage|videos?(?!\s+(?:platform|game)s?\b)|images?)\b/i;
+  return items.filter(row => !visual.test(row.title) && [row.title_en, row.gloss].some(
+    text => media.test(text.replace(/\bpublic image\b/gi, ""))
+  )).map(row => row.rank);
+}

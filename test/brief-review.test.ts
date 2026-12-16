@@ -31,3 +31,21 @@ test("amount review flags copied currency in either English field once per ranki
   assert.deepEqual(reviewAmounts(rows), [1, 2, 5]);
   assert.deepEqual(rows, original);
 });
+
+test("Weibo media review flags unsupported formats without flagging reputation or named platforms", async () => {
+  const { reviewWeiboMedia } = await import("../src/brief/review.js");
+  const rows = [
+    ["白鹿反戴皇冠", "A photo of Bai Lu", "A viral clip."],
+    ["雪中的霍格沃茨", "Hogwarts in the snow", "A wintry Hogwarts image is trending."],
+    ["电影首映", "Premiere", "Footage from the venue."],
+    ["小罗伯特唐尼口碑", "Reputation", "Discussion of his public image."],
+    ["B站被约谈", "Bilibili", "Video platform Bilibili was called in."],
+    ["谢娜删除AI图", "AI image removed", ""],
+    ["查看监控", "Surveillance footage", ""],
+    ["月壤全家福", "A family photo of lunar soil samples", ""],
+    ["婚纱照", "Wedding photos", ""],
+    ["直播片段", "A clip from a stream", ""],
+    ["视频画面", "Video footage", ""],
+  ].map(([title,title_en,gloss], i) => ({rank:i+1,title,title_en,gloss}));
+  assert.deepEqual(reviewWeiboMedia(rows), [1,2,3]);
+});

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { reviewAmounts, reviewZhihu } from "../brief/review.js";
+import { reviewAmounts, reviewWeiboMedia, reviewZhihu } from "../brief/review.js";
 import { publishBrief } from "./publish.js";
 import { loadDotEnv } from "../env.js";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
@@ -181,6 +181,8 @@ async function main(): Promise<void> {
         const amounts = reviewAmounts(board.items);
         if (amounts.length) console.warn(`[hotlens brief] review ${board.platform} ${date} currency=${ranks(amounts)}`);
       }
+      const media = reviewWeiboMedia(boards.find(b => b.platform === "weibo")?.items ?? []);
+      if (media.length) console.warn(`[hotlens brief] review weibo ${date} media=${ranks(media)}`);
       const flags = reviewZhihu(boards.find(b => b.platform === "zhihu")?.items ?? []);
       if (flags.question.length || flags.attribution.length) {
         console.warn(`[hotlens brief] review zhihu ${date} question=${ranks(flags.question)} attribution=${ranks(flags.attribution)}`);
