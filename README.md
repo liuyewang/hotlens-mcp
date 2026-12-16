@@ -424,6 +424,32 @@ When quoting an AI-translated headline, include that appearance’s `correction.
 
 **What can we verify during the missing edition?** A [separate CSV of 58 evening observations](https://hotlens.ai/douyin-evening-captures-2026-12-14-to-15.csv) covers December 14 at 22:00 and December 15 at 20:00 and 22:00 in Shanghai. Group by `captured_utc` and sort by numeric rank. Both December 15 lists contain the same 19 video URLs in the same order as the [December 16 morning capture](https://hotlens.ai/douyin-rankings-dec-2026#evening-captures). Keep these captures separate from the edition sample. Identical lists at three times cannot establish continuous rank or the upstream refresh schedule.
 
+<details>
+<summary>Compare the evening and morning rankings with pandas</summary>
+
+If <code>pd.read_csv</code> returns HTTP 403 for a website download, use these GitHub copies pinned to the same commit. The example keeps each video URL intact and compares ranks in order. It reads the main sample and the supplement separately.
+
+```python
+import pandas as pd
+
+base = "https://raw.githubusercontent.com/liuyewang/hotlens-mcp/7417c3859fadaec5606296e541286f622aab9208/site/"
+briefs = pd.read_csv(base + "douyin-ranks-2026-12-06-to-16.csv")
+evenings = pd.read_csv(base + "douyin-evening-captures-2026-12-14-to-15.csv")
+morning = briefs[briefs.edition == "2026-12-16"]
+
+def rankings(rows):
+    return rows.set_index("rank", verify_integrity=True).video_url.sort_index()
+
+reference = rankings(morning)
+for captured, rows in evenings.groupby("captured_utc"):
+    videos = rankings(rows)
+    print(captured, len(videos), videos.isin(reference).sum(), videos.equals(reference))
+```
+
+The columns show capture time (UTC), list size, videos shared with the morning list and whether all ranks match. December 14 gives `20 6 False`. Both December 15 captures give `19 19 True`. The [evening CSV](https://raw.githubusercontent.com/liuyewang/hotlens-mcp/7417c3859fadaec5606296e541286f622aab9208/site/douyin-evening-captures-2026-12-14-to-15.csv) has SHA-256 `17a481490196df657c2085bc33054607f13faf3249d5c1981a68495747074b53`.
+
+</details>
+
 **Can I use Douyin’s play labels as lifetime views?** The [same video can show a smaller number the next day](https://hotlens.ai/douyin-rankings-dec-2026#plays). In the December sample, 29 of 40 consecutive-edition matches showed a lower count and 11 showed a higher one. The counting window is unknown. Avoid estimating new views or qualifying videos for a lifetime-view threshold from these labels.
 
 The JSON field `nextDayPlayLabels` compares adjacent calendar editions for the same video. Only integer labels ending in 次播放 with increasing capture timestamps qualify. Other pairs count as `unknown`. The field is null if there are no adjacent matches. Each pair counts once, even when the video also appears in another pair.
