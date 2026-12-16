@@ -59,3 +59,26 @@ test("an unusable model response cannot publish an empty board", async t => {
     platform: "weibo", title: "原题", rank: 1, url: "https://example.com", fetched_at: "2026-12-16T00:00:00Z",
   }], "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" }), /no usable/i);
 });
+
+test("unqualified reports stay attributed in independently quoted headlines and glosses", async t => {
+  const cases = [
+    ["山东艺考被曝多名考生睫毛被剪掉，具体是什么情况？", "Candidates had their eyelashes cut, sparking fairness debate", "Candidates had their eyelashes cut."],
+    ["网传节目确认嘉宾", "Show confirms guests", "A rumor lists the guests."],
+    ["公司被曝裁员", "Company reportedly cuts jobs", "Workers say jobs were cut."],
+    ["考试被曝调整规则", "Zhihu asks about reports of new rules", "The question asks whether this goes too far."],
+    ["网传消息不实", "Company denies rumors", "The claim is false."],
+    ["调整规则，网传原因是什么？", "Rules change", "The rules changed."],
+  ];
+  const items = cases.map(([, en, gloss], i) => ({ i: i + 1, en, gloss }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ items }) } }],
+  }));
+  const board = await briefBoard("zhihu", "Zhihu", cases.map(([title], i) => ({
+    title, platform: "zhihu", rank: i + 1, url: "https://example.com/" + i, fetched_at: "2026-12-16T00:00:00Z",
+  })), "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+  assert.deepEqual(board.items.map(x => [x.title_en, x.gloss]), [
+    ["Reported: Candidates had their eyelashes cut", "Reported: Candidates had their eyelashes cut."],
+    ["Online rumor: Show confirms guests", cases[1][2]],
+    ...cases.slice(2).map(row => row.slice(1)),
+  ]);
+});
