@@ -17,6 +17,8 @@ For a single story, link to `story_url` when present and retain `url` as the ori
 
 ## Explore a dated sample
 
+- [Bilibili rankings for two Anastasya videos](https://hotlens.ai/#bilibili-history). Match video URLs and compare `source_fetched_at`. The December 11 and 12, 2026 editions reuse one capture at #5. Count it once. The trailer and teaser have different video IDs.
+
 - [Douyin rank history](https://hotlens.ai/#douyin-history) compares one video across three editions. [Reproduce the counts](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/douyin-history.mjs) with Node.js. Keep video IDs as strings and preserve repeated appearances. The sample covers selected entries only.
 - [IShowSpeed and Xu Xin on Douyin](https://hotlens.ai/douyin-rankings-dec-2026#ishowspeed). Separate the Dec 7 encounter from the Dec 9 capture at #1 and the Dec 10 edition. Cite the linked record and keep the Dec 16 translation correction.
 - [Douyin rankings dataset and citation](https://hotlens.ai/douyin-rankings-dec-2026) explains how to count returning videos and distinguish a missing edition from a missing video.

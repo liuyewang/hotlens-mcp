@@ -415,3 +415,20 @@ test("IShowSpeed case separates the event, capture and edition dates and links t
     assert.ok(section.includes(`href="${edition}/douyin/${key}">#${rank} · Dec ${Number(date.slice(8))} edition</a>`));
   }
 });
+
+test("Bilibili citations distinguish a reused capture from a different video", () => {
+  const sample = home.match(/<div id="bilibili-history">([\s\S]*?)<\/div>/)?.[1];
+  assert.ok(sample);
+  const guide = readFileSync(new URL("../site/llms.txt", import.meta.url), "utf8");
+  assert.ok(guide.includes("https://hotlens.ai/#bilibili-history"));
+  const teaser = { original: "《原神》安娜丝塔夏角色PV——「一夜安眠」", url: "https://www.bilibili.com/video/av117755336465146/" };
+  const trailer = { original: "《原神》角色预告-「安娜丝塔夏：破晓」", url: "https://www.bilibili.com/video/av117782280675027/" };
+  for (const [day, rank, video] of [[11,5,teaser],[12,5,teaser],[13,2,teaser],[14,18,teaser],[16,3,trailer]]) {
+    const key = storyKey({ ...video, rank });
+    assert.ok(sample.includes('href="' + video.url + '"'));
+    assert.ok(sample.includes('href="https://api.hotlens.ai/brief/2026-12-' + day + '/bilibili/' + key + '"'));
+  }
+  assert.match(sample, /2026-12-10T14:00:27.021Z/);
+  assert.match(sample, /one observation/i);
+  assert.match(sample, /different video/i);
+});
