@@ -209,3 +209,13 @@ test("existing homepage saves survive hydration and can be removed separately", 
   assert.equal(next.toggle(a), "removed");
   assert.equal(next.list()[0].title, b.title);
 });
+
+test("favorites cannot assign a position to an unranked or malformed observation", () => {
+  for (const rank of [undefined, 0, -1, 2.5, "2", true, {}, Number.MAX_SAFE_INTEGER + 1]) {
+    const storage = fakeStorage();
+    createFavoritesStore({ storage }).toggle(savedItem({ boardLabel: "News", rank }));
+    const [record] = createFavoritesStore({ storage }).list();
+    assert.equal(record.snapshot.boardLabel, "News");
+    assert.equal(record.snapshot.rank, undefined);
+  }
+});

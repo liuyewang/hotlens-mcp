@@ -7,10 +7,10 @@
  * selected board are written to the URL — the search term stays session-local.
  */
 
-import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js?v=20261216-17";
-import { renderBoard, captureLabel } from "./boards-view.js?v=20261216-17";
-import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js?v=20261216-17";
-import { shareOrCopy } from "./boards-share.js?v=20261216-17";
+import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js?v=20261216-18";
+import { renderBoard, captureLabel } from "./boards-view.js?v=20261216-18";
+import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js?v=20261216-18";
+import { shareOrCopy } from "./boards-share.js?v=20261216-18";
 
 const DEFAULT_CATEGORY = "ent";
 
@@ -166,15 +166,15 @@ export function createBoardsController(documentImpl, options = {}) {
     }
 
     matches.slice(0, state.visibleCount).forEach((item, itemIndex) => {
-      list.appendChild(renderBoard(documentImpl, selected, item, itemIndex, cardActions(item)));
+      list.appendChild(renderBoard(documentImpl, selected, item, itemIndex, cardActions(item, selected)));
     });
   }
 
-  function cardActions(item) {
+  function cardActions(item, board) {
     return {
       isFavorite: (url) => favoritesStore.has(url, item.title),
       onToggle: (snapshot) => {
-        favoritesStore.toggle(snapshot);
+        favoritesStore.toggle(board ? { ...snapshot, boardLabel: board.label } : snapshot);
         renderAll();
       },
       onShare: (target) => {
@@ -219,7 +219,13 @@ export function createBoardsController(documentImpl, options = {}) {
       );
       const note = documentImpl.createElement("p");
       note.className = "board-saved-note";
-      note.textContent = `Saved on this browser · ${record.savedAt}`;
+      const { boardLabel, rank } = record.snapshot ?? {};
+      note.textContent = [
+        boardLabel,
+        rank && `#${rank} at capture`,
+        "Saved on this browser",
+        record.savedAt,
+      ].filter(Boolean).join(" · ");
       card.appendChild(note);
       list.appendChild(card);
     });

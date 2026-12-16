@@ -189,3 +189,36 @@ test("publisher homepages are labelled and saving one headline does not save its
   assert.deepEqual(list.querySelectorAll(".board-save").map(b => b.getAttribute("aria-pressed")), ["true", "false", "false"]);
   assert.deepEqual(list.querySelectorAll(".board-meta").map(m => m.textContent.includes("Source homepage")), [true, true, false]);
 });
+
+test("favorites retain the original board and rank after filtering, reloading and a new capture", async () => {
+  let saved;
+  const storage = { getItem: () => saved ?? null, setItem: (_, value) => { saved = value; } };
+  const original = board(douyin);
+  original.items[1].platform = "Video publisher";
+  const first = mount("", { storage, fetchImpl: async () => response(original) });
+  await first.controller.loadCategory();
+  first.controller.setQuery("Music");
+  first.list.querySelector(".board-save").dispatch("click");
+
+  const latest = board(douyin);
+  latest.source_fetched_at = "2026-12-15T14:00:09Z";
+  latest.items = [original.items[1]];
+  const reopened = mount("", { storage, fetchImpl: async () => response(latest) });
+  await reopened.controller.loadCategory();
+  assert.equal(reopened.list.querySelector(".board-rank").textContent, "#1");
+  reopened.favoritesButton.dispatch("click");
+  const card = reopened.list.querySelector("article");
+  assert.match(card.querySelector(".board-saved-note").textContent, /Douyin · #2 at capture/);
+  assert.match(card.querySelector(".board-meta").textContent, /Video publisher.*Dec 14/);
+  assert.doesNotMatch(card.textContent, /#1 at capture|Dec 15,/);
+
+  const old = JSON.parse(saved);
+  delete old[0].snapshot.rank;
+  delete old[0].snapshot.boardLabel;
+  saved = JSON.stringify(old);
+  const legacy = mount("", { storage });
+  await legacy.controller.loadCategory();
+  legacy.favoritesButton.dispatch("click");
+  assert.ok(legacy.list.querySelector("article"));
+  assert.doesNotMatch(legacy.list.textContent, /#\d+ at capture/);
+});

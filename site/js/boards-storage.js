@@ -9,7 +9,7 @@
  * cross-device sync.
  */
 
-import { isSourceHomepage, safeHttpsUrl } from "./boards-api.js?v=20261216-17";
+import { isSourceHomepage, safeHttpsUrl } from "./boards-api.js?v=20261216-18";
 
 export const FAVORITES_STORAGE_KEY = "hotlens.boards.favorites.v1";
 
@@ -38,6 +38,10 @@ function snapshotFrom(source) {
     const value = source[field];
     if (value == null || value === "") continue;
     out[field] = value;
+  }
+  if (text(source.boardLabel)) {
+    out.boardLabel = text(source.boardLabel);
+    if (Number.isSafeInteger(source.rank) && source.rank > 0) out.rank = source.rank;
   }
   return out;
 }
