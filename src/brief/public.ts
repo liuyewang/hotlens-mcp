@@ -1,3 +1,4 @@
+import { storyKey } from "../../site/js/story-key.js";
 import { z } from "zod";
 import { HOTLENS_FREE_BASE } from "../sources/freeTier.js";
 
@@ -15,7 +16,7 @@ const edition = z.object({
       title: z.string().trim().min(1),
       title_en: z.string().trim().min(1),
       gloss: z.string().trim().min(1),
-      url: z.string().url().regex(/^https?:\/\//i),
+      url: z.string().trim().url().regex(/^https?:\/\//i),
       source_fetched_at: timestamp.nullish().default(null),
       correction: z.object({ date, note: z.string().trim().min(1) }).optional().catch(undefined),
       story_url: z.string().optional().catch(undefined),
@@ -62,7 +63,7 @@ export async function publicBrief(requested: string | undefined, platform: strin
     if (story) {
       const [board] = day.boards;
       if (day.scope !== "story" || day.date !== story.day || day.boards.length !== 1 ||
-          board.platform !== story.board || board.items.length !== 1 || board.items[0].story_url !== story.story_url) {
+          board.platform !== story.board || board.items.length !== 1) {
         return error("Public story mismatch at " + url);
       }
     } else if (day.scope === "story") return error("Expected a full public edition at " + url);
@@ -75,13 +76,25 @@ export async function publicBrief(requested: string | undefined, platform: strin
       remaining -= returned;
       return { board: b.platform, available: b.items.length, returned };
     });
-    const items = boards.flatMap((b, i) => b.items.slice(0, coverage[i].returned)
-      .map(({ story_url, ...item }) => {
-        const link = story_url && parseStory(story_url);
-        const valid = link && link.day === day.date && link.board === b.platform && link.story_url === story_url;
+    const items = boards.flatMap((b, i) => {
+      if (!coverage[i].returned) return [];
+      // Check uniqueness before truncation, using the same source identity as the reader and Worker.
+      const linkable = /^[a-z0-9_-]{1,64}$/.test(b.platform) &&
+        boards.filter(other => other.platform === b.platform).length === 1;
+      const keys = b.items.map(item => storyKey({
+        rank: item.rank, original: item.title.replace(/\s+/g, " "), url: item.url,
+      }));
+      const counts = new Map<string, number>();
+      for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+      return b.items.slice(0, coverage[i].returned).map(({ story_url, ...item }, index) => {
+        const key = keys[index];
+        const link = citation(day.date, b.platform, key);
+        const valid = linkable && counts.get(key) === 1 && story_url === link.story_url;
         return { board: b.platform, platform_en: b.platform_en, ...item,
           ...(valid ? { story_url, story_json_url: link.story_json_url } : {}) };
-      }));
+      });
+    });
+    if (story && items[0]?.story_url !== story.story_url) return error("Public story mismatch at " + url);
     const payload = {
       source: "public_brief", source_url: story?.story_json_url ?? briefBase + "/" + day.date,
       ...(story ? { scope: "story" } : {}),

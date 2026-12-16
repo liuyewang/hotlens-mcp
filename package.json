@@ -12,6 +12,7 @@
   "types": "dist/index.d.ts",
   "files": [
     "dist",
+    "site/js/story-key.js",
     "README.md",
     "LICENSE"
   ],

@@ -102,14 +102,14 @@ test("public results keep board labels and expose boards omitted by the global l
 
 test("public MCP keeps the story link alongside the original and drops foreign citation hosts", async t => {
   const read = await connect(t);
-  const story_url = "https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story";
+  const story_url = "https://hotlens.ai/?brief=2026-12-14&board=weibo&story=1uywpcmstdvvg#story";
   t.mock.method(globalThis, "fetch", async () => Response.json({ ...brief, boards: [
     { platform: "weibo", items: [{ ...item, story_url, correction: { date: "2026-12-16", note: "Updated." } },
-      { ...item, story_url: "https://example.org/", correction: { date: "bad", note: "Invalid" } }] },
+      { ...item, rank: 2, story_url: "https://example.org/", correction: { date: "bad", note: "Invalid" } }] },
   ] }));
   const result = await read({source: "public_brief", date});
   assert.equal(result.items[0].story_url, story_url);
-  assert.equal(result.items[0].story_json_url, "https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v");
+  assert.equal(result.items[0].story_json_url, "https://api.hotlens.ai/brief/2026-12-14/weibo/1uywpcmstdvvg");
   assert.equal(result.items[0].url, item.url);
   assert.equal(result.items[1].story_url, undefined);
   assert.deepEqual(result.items[0].correction, { date: "2026-12-16", note: "Updated." });
@@ -141,8 +141,8 @@ test("public JSON, RSS and MCP preserve Zhihu question IDs beyond integer precis
   }
 });
 
-const readerLink = "https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story";
-const recordLink = "https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v";
+const readerLink = "https://hotlens.ai/?brief=2026-12-14&board=weibo&story=1uywpcmstdvvg#story";
+const recordLink = "https://api.hotlens.ai/brief/2026-12-14/weibo/1uywpcmstdvvg";
 const cited = { ...item, story_url: readerLink, correction: { date, note: "Updated." } };
 const single = { ...brief, scope: "story", boards: [{ platform: "weibo", items: [cited] }] };
 
@@ -183,7 +183,7 @@ test("a missing or mismatched citation never falls back to the edition", async t
   const read = await connect(t);
   const replies = [new Response(null,{status:404}), Response.json(brief),
     Response.json({ ...single, date: "2026-12-13" }),
-    ...[[item], [cited, cited], [{ ...cited, story_url: readerLink.replace("4ruy", "5ruy") }]]
+    ...[[item], [cited, cited], [{ ...cited, story_url: readerLink.replace("1uyw", "5ruy") }]]
       .map(items => Response.json({ ...single, boards: [{ platform: "weibo", items }] }))];
   const total = replies.length;
   const mock = t.mock.method(globalThis, "fetch", async () => replies.shift());
@@ -191,4 +191,38 @@ test("a missing or mismatched citation never falls back to the edition", async t
     await assert.rejects(read({ source: "public_brief", story_url: recordLink }), /404|mismatch/i);
   }
   assert.equal(mock.mock.callCount(), total);
+});
+
+test("a correct-looking link cannot authenticate a different source, title or rank", async t => {
+  const read = await connect(t);
+  let row = cited;
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    ...single, boards: [{platform:"weibo", items:[row]}]
+  }));
+  for (const changed of [{ url: "https://example.org/2" }, { title: "其他" }, { rank: 2 }]) {
+    row = { ...cited, ...changed };
+    await assert.rejects(read({ source: "public_brief", story_url: readerLink }), /mismatch/i);
+  }
+  row = { ...cited, title_en: "Improved English" };
+  const edited = await read({ source: "public_brief", story_url: recordLink });
+  assert.equal(edited.items[0].title_en, row.title_en);
+});
+
+test("a full edition suppresses ambiguous or inconsistent permalinks even outside the requested limit", async t => {
+  const read = await connect(t);
+  let boards = [{ platform:"weibo", items:[cited] }];
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ...brief, boards }));
+  const board = { platform:"weibo", items:[cited] };
+  for (const batch of [
+    [{ ...board, items:[{...cited, title:"换题"}] }],
+    [{ ...board, items:[cited, {...cited, title_en:"Other translation"}] }],
+    [board, board],
+  ]) {
+    boards = batch;
+    const result = await read({ source: "public_brief", date, limit: 1 });
+    assert.equal(result.source_url, "https://api.hotlens.ai/brief/" + date);
+    assert.equal(result.items.length, 1);
+    assert.equal(result.items[0].story_url, undefined);
+    assert.equal(result.items[0].story_json_url, undefined);
+  }
 });
