@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -10,23 +10,31 @@ const fingerprint = bytes => createHash("sha256").update(bytes).digest("hex").sl
 // Read paths from this checkout so an old HTML response cannot select old assets.
 export function releaseFiles() {
   const files = new Map();
-  function add(url) {
+  function add(url, path = url.pathname) {
     if (url.origin !== origin || url.username || url.password) throw Error("Expected a local asset");
     if (files.has(url.href)) return;
-    const path = url.pathname === "/" ? "/index.html" : url.pathname === "/boards" ? "/boards.html" : url.pathname;
     const bytes = readFileSync(new URL("../site" + path, import.meta.url));
     files.set(url.href, bytes);
-    if (path.endsWith(".css")) return;
+    if (!/\.(html|js)$/.test(path)) return;
     const pattern = path.endsWith(".html")
       ? /<(?:link\b[^>]*?\bhref|script\b[^>]*?\bsrc)=["']([^"']+\.(?:css|js)(?:\?[^"']*)?)["']/gi
       : /^\s*import\s+(?:[^;"']*?\bfrom\s*)?["']([^"']+)["']/gm;
     for (const [, target] of bytes.toString().matchAll(pattern)) add(new URL(target, url));
   }
-  for (const path of ["/", "/boards"]) add(new URL(path, origin));
+  // Derive clean URLs from the local Pages output. An accidentally omitted
+  // sitemap entry must not cause a public page to escape release verification.
+  for (const name of readdirSync(new URL("../site/", import.meta.url))) {
+    if (name === "404.html" || !/\.(html|csv|ris)$/.test(name)) continue;
+    const slug = name === "index.html" ? "" : name.replace(/\.html$/, "");
+    add(new URL("/" + slug, origin), "/" + name);
+  }
+  for (const name of ["llms.txt", "robots.txt", "sitemap.xml", "sitemap.css", "boards-manifest.json"]) {
+    add(new URL("/" + name, origin));
+  }
   return files;
 }
 
-export async function verifyRelease(files, get = fetch, log = console.log, waits = [5000, 15000]) {
+export async function verifyRelease(files, get = fetch, log = console.log, waits = [5000, 15000, 45000]) {
   let pending = [...files.keys()];
   for (const [attempt, wait] of [0, ...waits].entries()) {
     if (wait) await delay(wait);

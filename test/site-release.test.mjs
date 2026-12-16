@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { releaseFiles, verifyRelease } from "../scripts/check-site-release.mjs";
@@ -45,4 +46,31 @@ test("site checks label every request, including a retry of an old asset", async
     return new Response(agents.length === 1 ? "old" : "current");
   }, () => {}, [0]);
   assert.deepEqual(agents, ["HotLens-Public-Check/1.0", "HotLens-Public-Check/1.0"]);
+});
+
+test("release verification follows the public sitemap and checks agent guidance and downloadable evidence", () => {
+  const files = releaseFiles();
+  const read = name => readFileSync(new URL("../site/" + name, import.meta.url));
+  const pages = [...read("sitemap.xml").toString().matchAll(/<loc>([^<]+)<\/loc>/g)];
+  assert.ok(pages.length >= 6);
+  for (const [, address] of pages) {
+    const slug = new URL(address).pathname.slice(1) || "index";
+    assert.deepEqual(files.get(address), read(slug + ".html"), address);
+  }
+  for (const name of ["llms.txt", "robots.txt", "sitemap.xml", "sitemap.css", "boards-manifest.json",
+    "douyin-ranks-2026-12-06-to-16.csv", "douyin-evening-captures-2026-12-14-to-15.csv",
+    "douyin-rankings-dec-2026.ris"]) {
+    assert.deepEqual(files.get("https://hotlens.ai/" + name), read(name), name);
+  }
+});
+
+test("only stale URLs are retried even when an old file persists for three reads", async () => {
+  const landing = "https://hotlens.ai/weibo-phrases";
+  const seen = [];
+  const failed = await verifyRelease(new Map([...files, [landing, Buffer.from("current")]]), async target => {
+    seen.push(target);
+    return new Response(target === landing || seen.length === 5 ? "current" : "old");
+  }, () => {}, [0, 0, 0]);
+  assert.deepEqual(seen, [url, landing, url, url, url]);
+  assert.deepEqual(failed, []);
 });
