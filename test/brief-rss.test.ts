@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import worker from "../worker/src/index.ts";
+
+const endpoint = "https://api.hotlens.ai/brief.xml";
+const day = (age: number) => new Date(Date.now() + 8 * 3600000 - age * 86400000).toISOString().slice(0, 10);
+function edition(date: string) {
+  return { date, generated_at: date + "T01:10:00Z", boards: [{
+    platform: "weibo", platform_en: "Weibo", items: [
+      { rank: 2, title_en: "A & B <news>📰", url: "https://example.org/a?x=1&y=2" },
+      { rank: 3, title_en: "Next story", url: "https://example.org/b" },
+    ],
+  }] };
+}
+function read(data: Record<string, unknown>, init?: RequestInit) {
+  return worker.fetch(new Request(endpoint, init), {
+    BRIEFS: { get: async (key: string) => data[key.slice(6)] ?? null },
+  } as any, { waitUntil() {} });
+}
+
+test("RSS uses dated edition links and a sourced preview per board, skipping gaps", async () => {
+  const res = await read({ [day(1)]: edition(day(1)), [day(3)]: edition(day(3)) });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type")!, /application\/rss\+xml/);
+  const body = await res.text();
+  assert.equal(body.match(/<item>/g)?.length, 2);
+  assert.ok(body.indexOf(day(1)) < body.indexOf(day(3)));
+  assert.ok(body.includes('<guid isPermaLink="true">https://hotlens.ai/?brief=' + day(1) + '#brief</guid>'));
+  assert.ok(body.includes(new Date(day(1) + "T01:10:00Z").toUTCString()));
+  assert.ok(body.includes("Weibo #2"));
+  assert.ok(body.includes("https://example.org/a?x=1&amp;amp;y=2"));
+  assert.ok(body.includes("A &amp;amp; B &amp;lt;news&amp;gt;📰"));
+  assert.doesNotMatch(body, /Next story/);
+});
+
+test("RSS rejects unsafe links, invalid ranks, mismatched dates and empty editions", async () => {
+  const bad = edition(day(1));
+  bad.boards[0].items[0].url = "javascript:alert(1)";
+  bad.boards[0].items[1].rank = -1;
+  const invalid = { ...edition(day(3)), generated_at: "invalid" };
+  const data = { [day(0)]: edition(day(1)), [day(1)]: bad, [day(2)]: { ...edition(day(2)), boards: [] }, [day(3)]: invalid };
+  const res = await read(data);
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  const good = edition(day(4));
+  good.boards[0].items[0].title_en = "Test\x01 <img src=x>";
+  const mixed = await (await read({ ...data, [day(4)]: good })).text();
+  assert.equal(mixed.match(/<item>/g)?.length, 1);
+  assert.doesNotMatch(mixed, /javascript:|\x01|<img|Invalid Date/);
+});
+
+test("polling readers reuse the public feed and detect corrections under stable edition IDs", async t => {
+  let cached: Response | undefined;
+  const original = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", { configurable: true, value: { default: {
+    match: async () => cached?.clone(),
+    put: async (_key: unknown, res: Response) => { cached = res; },
+  } } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "caches", original);
+    else Reflect.deleteProperty(globalThis, "caches");
+  });
+  const data = { [day(1)]: edition(day(1)) };
+  const res = await read(data);
+  const tag = res.headers.get("etag");
+  assert.ok(tag);
+  assert.match(res.headers.get("cache-control")!, /max-age=/);
+  const unchanged = await read({}, { headers: { "If-None-Match": tag } });
+  assert.equal(unchanged.status, 304);
+  assert.equal(await unchanged.text(), "");
+  const head = await read({}, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  cached = undefined;
+  data[day(1)].boards[0].items[0].title_en = "Corrected";
+  const changed = await read(data, { headers: { "If-None-Match": tag } });
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.headers.get("etag"), tag);
+  assert.ok((await changed.text()).includes("Corrected"));
+});

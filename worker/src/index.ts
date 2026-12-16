@@ -10,6 +10,7 @@
  *    migration; it is derived data and never supplies collection timestamps.
  */
 
+import { renderFeed } from "./brief-rss";
 import { BOARD_REGISTRY, REGISTRY_BY_ID } from "./registry";
 import { reserveSlot, routeTaskRequest, schedulerTasks, type TaskNamespace } from "./task-binding";
 import { deriveRunSlot, dispatchScheduled, liveUpstreamFetch } from "./tasks-dispatcher";
@@ -160,6 +161,38 @@ async function loadBrief(env: Env, date: string): Promise<BriefDay | null> {
   if (!env.BRIEFS) return null;
   const raw = await env.BRIEFS.get(`brief:${date}`, "json").catch(() => null);
   return (raw as BriefDay) ?? null;
+}
+
+async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+  // The feed has no per-user state. Ignore query strings and credentials in its cache key.
+  const key = new Request("https://api.hotlens.ai/brief.xml");
+  const cache = globalThis.caches?.default;
+  let response = await cache?.match(key).catch(() => undefined);
+  if (!response) {
+    const dates = Array.from({ length: 7 }, (_, age) => daysAgoShanghai(age));
+    const days = await Promise.all(dates.map(async date => {
+      const day = await loadBrief(env, date);
+      return day?.date === date ? day : null;
+    }));
+    const body = renderFeed(days.filter((day): day is BriefDay => day !== null));
+    if (!body) return json({ error: true, msg: "No recent editions available." }, 503, { "cache-control": "no-store" });
+    response = new Response(body, { headers: {
+      ...CORS,
+      "content-type": "application/rss+xml; charset=utf-8",
+      "cache-control": "public, max-age=900",
+      "x-content-type-options": "nosniff",
+      etag: `W/"${await sha256Hex(body)}"`,
+    } });
+    if (cache) ctx.waitUntil(cache.put(key, response.clone()).catch(() => undefined));
+  }
+  const tag = response.headers.get("etag");
+  const validators = request.headers.get("if-none-match")?.split(",").map(s => s.trim().replace(/^W\//, ""));
+  if (tag && (validators?.includes("*") || validators?.includes(tag.replace(/^W\//, "")))) {
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    return new Response(null, { status: 304, headers });
+  }
+  return request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response;
 }
 
 function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Response {
@@ -836,7 +869,8 @@ function landing(): Response {
       { endpoint: "GET /v1/snapshot/:category", note: "One vertical: news, tech, ent, community, shopping, finance, government, newspaper, general. ?boards=N (default 3, max 50)." },
       { endpoint: "GET /v1/catalogue", note: "Every board, one response." },
       { endpoint: "GET /v1/categories", note: "The curated set, grouped, for a first call." },
-      { endpoint: "GET /brief", note: "Today's English reading of the boards." },
+      { endpoint: "GET /brief", note: "Latest available English brief. Check the edition date." },
+      { endpoint: "GET /brief.xml", note: "RSS previews of available editions from the last seven calendar days in China." },
     ],
     not_available: {
       note: "These exist upstream but are not mirrored here. What we do serve is free and needs no key.",
@@ -1031,6 +1065,10 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
       return handleTophubWebhook(request, env);
     }
 
+    if (url.pathname === "/brief.xml" && (request.method === "GET" || request.method === "HEAD")) {
+      return serveFeed(request, env, ctx);
+    }
+
     if (request.method !== "GET") {
       return json({ error: true, status: 405, msg: "Only GET is supported." }, 405);
     }
@@ -1101,7 +1139,7 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
           error: true,
           status: 501,
           msg: `This path exists on api.tophubdata.com but is not mirrored here. /nodes and /nodes/:hashid are served from our snapshot; search, hot aggregation and calendar are not, because they would bill per call.`,
-          available: ["/nodes", "/nodes/:hashid", "/v1/boards/:hashid", "/v1/snapshot/:category", "/v1/catalogue", "/v1/categories", "/brief"],
+          available: ["/nodes", "/nodes/:hashid", "/v1/boards/:hashid", "/v1/snapshot/:category", "/v1/catalogue", "/v1/categories", "/brief", "/brief.xml"],
         },
         501,
       );

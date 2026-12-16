@@ -9,7 +9,7 @@
 
 34 Chinese boards, a free English daily brief, and optional BYOK explanations.
 
-[Read the latest English brief](https://hotlens.ai/#brief) · [Browse original headlines](https://hotlens.ai/boards) · [Get the brief as JSON](https://api.hotlens.ai/brief)
+[Read the latest English brief](https://hotlens.ai/#brief) · [Subscribe via RSS](https://api.hotlens.ai/brief.xml) · [Browse original headlines](https://hotlens.ai/boards) · [Get the brief as JSON](https://api.hotlens.ai/brief)
 
 ## Try it before installing
 
