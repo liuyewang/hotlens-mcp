@@ -69,9 +69,15 @@ export function renderFeed(editions: Edition[], splitBoards = false): string | n
     // Readers parse the XML description first and render its value as HTML.
     // Plain-text readers can truncate summaries before the last board.
     const edition = "https://api.hotlens.ai/brief/" + encodeURIComponent(day.date);
-    const description = "<p>AI-translated.</p>\n" + preview + corrections.join("") +
-      `<p>${captures.join("<br>\n")}</p>\n` +
-      `<p>Check the original sources. <a href="${link}">Read the full brief</a> · <a href="${edition}">Edition JSON</a></p>`;
+    const editionLink = `<a href="${edition}">${splitBoards ? edition : "Edition JSON"}</a>`;
+    const capture = `<p>${captures.join("<br>\n")}</p>\n`;
+    const notice = corrections.length ? `Board corrections: ${corrections.length} · ` : "";
+    // Keep a dated address when RSS clients strip anchors. Preserve the daily
+    // feed's preview space for the other boards.
+    const intro = splitBoards ? capture + `<p>${notice}${editionLink}</p>\n` : "";
+    const description = "<p>AI-translated.</p>\n" + intro + preview + corrections.join("") +
+      (splitBoards ? "" : capture) +
+      `<p>Check the original sources. <a href="${link}">Read the full brief</a>${splitBoards ? "" : " · " + editionLink}</p>`;
     return `<item>
 <title>${escapeText(headline)} · ${day.date}</title>
 <link>${link}</link>

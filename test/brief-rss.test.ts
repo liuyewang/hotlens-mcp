@@ -219,7 +219,13 @@ test("RSS carries dated corrections beyond the preview, confined to the right bo
     assert.ok(xml.includes("https://api.hotlens.ai/brief/" + day(1)));
     assert.doesNotMatch(xml, /PRIVATE|INVALID|Next story/);
   }
-  assert.doesNotMatch(zhihu, /Correction|Weibo|Changed|INVALID/);
+  // A plain-text reader discards href attributes and may truncate correction details.
+  const prefix = weibo.split("<description>")[1].replace(/&lt;.*?&gt;/g, " ").replace(/\s+/g, " ").slice(0, 160);
+  assert.ok(prefix.includes("Captured " + captured));
+  assert.ok(prefix.includes("Board corrections: 1"));
+  assert.ok(prefix.includes("https://api.hotlens.ai/brief/" + day(1)));
+  assert.equal(weibo.split("Captured " + captured).length, 2);
+  assert.doesNotMatch(zhihu, /[Cc]orrection|Weibo|Changed|INVALID/);
   assert.ok(zhihu.includes("Capture time unknown"));
   assert.doesNotMatch(weibo, /Capture time unknown/);
 });

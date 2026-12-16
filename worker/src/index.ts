@@ -183,7 +183,8 @@ const FEED_CACHE_CONTROL = "public, max-age=900";
 async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   // The feed has no per-user state. Ignore query strings and credentials in its cache key.
   const splitBoards = new URL(request.url).pathname === "/headlines.xml";
-  const key = new Request("https://api.hotlens.ai/" + (splitBoards ? "headlines" : "brief") + ".xml?format=bilingual-v3");
+  const key = new Request("https://api.hotlens.ai/" + (splitBoards
+    ? "headlines.xml?format=bilingual-v4" : "brief.xml?format=bilingual-v3"));
   const cache = globalThis.caches?.default;
   let response = await cache?.match(key).catch(() => undefined);
   if (!response) {
