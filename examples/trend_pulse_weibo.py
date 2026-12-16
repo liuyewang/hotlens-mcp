@@ -1,6 +1,7 @@
 """Opt-in example for trend-pulse 2.1.0. Run from the checkout with python -m examples.trend_pulse_weibo."""
 import asyncio
 import json
+import os
 
 from trend_pulse.aggregator import TrendAggregator
 from trend_pulse.plugins.base import PluginSource
@@ -37,4 +38,7 @@ async def main():
 
 
 if __name__ == "__main__":
+    # Even with save=False, 2.1.0 reads existing scores using local import times.
+    # Keep this standalone process independent of the user's trend history.
+    os.environ["TREND_PULSE_DB"] = ":memory:"
     asyncio.run(main())

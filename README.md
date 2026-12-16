@@ -371,7 +371,7 @@ Already using [trend-pulse](https://github.com/claude-world/trend-pulse)? In an 
 python3 -m examples.trend_pulse_weibo
 ```
 
-This command selects only `hotlens_weibo` for this run. The score is computed from rank alone. Read `metadata.source_fetched_at` for the observation time and `metadata.story_url` for a dated citation when present. We tested this adapter locally with recorded public responses. It is maintained here and leaves the other project's default sources unchanged.
+This command selects only `hotlens_weibo` for this run. The score is computed from rank alone. The standalone command ignores local trend history and leaves direction unknown. If you import the source into your own aggregator, compare distinct capture times before inferring movement. Local import times can differ from ranking times. Read `metadata.source_fetched_at` for the observation time and `metadata.story_url` for a dated citation when present. We tested this adapter locally with recorded public responses. It is maintained here and leaves the other project's default sources unchanged.
 
 ### Why two Weibo sources can show different ranks
 
