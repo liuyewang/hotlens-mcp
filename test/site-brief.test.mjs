@@ -558,6 +558,39 @@ test("dated headline links select a board and missing boards fall back to the ov
   }
 });
 
+test("leaving a deep story keeps the address on the visible board after refresh", async t => {
+  t.after(() => { delete globalThis.location; delete globalThis.history; });
+  const data = structuredClone(mixedBrief);
+  data.boards[0].items.push(item(4), item(5), item(6));
+  let address;
+  const mount = () => mountBrief(t, { fetchImpl: async () => Response.json(data),
+    clipboard: { writeText: async text => address = text } });
+  const { root } = await mount();
+  root.find(el => el.textContent === "Weibo").fire("click");
+  root.find(el => el.className === "brief-more").fire("click");
+  root.find(el => el.tag === "ol").children[5].find(el => el.className === "story-link").fire("click");
+  globalThis.history = { replaceState(_, __, href) { globalThis.location = new URL(href, location); } };
+  for (const action of ["collapse", "switch"]) {
+    globalThis.location = new URL(address);
+    location.searchParams.set("private", "omit");
+    const opened = (await mount()).root;
+    assert.ok(opened.find(el => el.id === "story"));
+    if (action === "collapse") {
+      opened.find(el => el.className === "brief-more").fire("click");
+      assert.equal(location.search + location.hash, "?brief=2026-12-03&board=weibo#brief");
+    }
+    opened.find(el => el.textContent === "Douyin").fire("click");
+    assert.equal(location.search + location.hash, "?brief=2026-12-03&board=douyin#brief");
+    const refreshed = (await mount()).root;
+    assert.equal(refreshed.find(el => el.textContent === "Douyin").attributes["aria-pressed"], "true");
+    opened.find(el => el.textContent === "Quick read").fire("click");
+    assert.equal(location.search + location.hash, "?brief=2026-12-03#brief");
+    opened.find(el => el.textContent === "Weibo").fire("click");
+    opened.find(el => el.className === "brief-more").fire("click");
+    assert.equal(opened.find(el => el.id === "story"), null);
+  }
+});
+
 test("a citation opens the exact bilingual story beyond the preview even with duplicate ranks", async t => {
   t.after(() => { delete globalThis.location; });
   const data = structuredClone(mixedBrief);

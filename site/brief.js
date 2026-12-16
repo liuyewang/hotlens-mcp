@@ -1,4 +1,4 @@
-import { mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-25";
+import { mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-26";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -287,7 +287,7 @@ export async function initLiveBrief(root, options = {}) {
       const matches = linking && requested && selected.platform === requested &&
         view.boards.filter(board => board.platform === requested).length === 1
         ? selected.items.filter(item => storyKey(item) === params.get("story")) : [];
-      const target = matches.length === 1 ? matches[0] : null;
+      let target = matches.length === 1 ? matches[0] : null;
       let expanded = !!target && selected.items.indexOf(target) >= PREVIEW_SIZE;
       if (linking && !target) {
         meta.className = "brief-empty";
@@ -474,8 +474,21 @@ export async function initLiveBrief(root, options = {}) {
         }
       };
 
+      function syncBoardAddress() {
+        target = null;
+        const platform = views[activeBoard].platform;
+        const query = new URLSearchParams({ brief: view.date });
+        if (platform) query.set("board", platform);
+        try {
+          globalThis.history?.replaceState(globalThis.history.state, "", "/?" + query + "#brief");
+        } catch {
+          // Navigation still works when a sandbox restricts history access.
+        }
+      }
+
       more.addEventListener("click", () => {
         expanded = !expanded;
+        if (!expanded && target && selected.items.indexOf(target) >= PREVIEW_SIZE) syncBoardAddress();
         renderBoard();
       });
       views.forEach((board, index) => {
@@ -487,6 +500,7 @@ export async function initLiveBrief(root, options = {}) {
         button.setAttribute("aria-pressed", String(index === activeBoard));
         button.addEventListener("click", () => {
           activeBoard = index;
+          syncBoardAddress();
           expanded = false;
           renderBoard();
         });
