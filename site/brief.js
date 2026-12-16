@@ -1,4 +1,4 @@
-import { mountSearch } from "./js/brief-search.js?v=20261216-13";
+import { mountSearch } from "./js/brief-search.js?v=20261216-14";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -223,7 +223,7 @@ export async function initLiveBrief(root, options = {}) {
     try {
       const view = await fetchBrief({ ...options, date });
       showDate(view.date);
-      mountSearch(view, loadEdition, beijingTime);
+      mountSearch(view, loadEdition, beijingTime, options.clipboard);
       const correction = document.querySelector("#brief-correction");
       if (correction) {
         const draft = new URL(correction.href);
@@ -428,7 +428,7 @@ export async function initLiveBrief(root, options = {}) {
       retry.textContent = "Retry";
       retry.addEventListener("click", load);
       if (dated) {
-        if (error?.status === 404 && validEdition(date)) mountSearch({ date, missing: true }, loadEdition, beijingTime);
+        if (error?.status === 404 && validEdition(date)) mountSearch({ date, missing: true }, loadEdition, beijingTime, options.clipboard);
         root.replaceChildren(editionLink());
         if (validEdition(date)) root.append(retry);
         return;

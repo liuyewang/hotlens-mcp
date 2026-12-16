@@ -654,3 +654,35 @@ test("archive searches match straight and curly apostrophes in official English 
     assert.equal(results[0].showGloss, query.includes("Vengeance"));
   }
 });
+
+test("search citations keep the board capture distinct from the edition and survive clipboard denial", async t => {
+  const { mountSearch } = await import("../site/js/brief-search.js");
+  const previous = globalThis.document;
+  t.after(() => { globalThis.document = previous; });
+  const doc = installFakeDocument();
+  const elements = {};
+  doc.querySelector = selector => elements[selector] ??= new FakeElement(selector);
+  doc.querySelector("#brief-search").querySelector = doc.querySelector;
+  const entry = { title: "Concert cancelled", original: "演唱会取消", gloss: "", rank: 6,
+    captured: "2026-12-01T14:00:00Z", revision: "Correction (2026-12-03) · Updated title", url: "https://example.com/6" };
+  const view = { date: "2026-12-02", boards: [{ platform: "weibo", label: "Weibo Hot Search",
+    items: [entry, {...entry, rank: 17, captured: undefined, revision: undefined}] }] };
+  let text;
+  mountSearch(view, null, {format: d => d.toISOString()}, {writeText: async value => { text = value; }});
+  elements.input.value = "concert";
+  await elements.button.onclick();
+  const [first, second] = elements.ol.children;
+  await first.find(el => el.tag === "button").onclick();
+  assert.ok(text.includes("Weibo Hot Search · #6"));
+  assert.ok(text.includes("Captured 2026-12-01T14:00:00.000Z"));
+  assert.ok(text.includes("演唱会取消") && text.includes("AI") && text.includes(entry.title));
+  assert.ok(text.includes(entry.revision) && text.endsWith("https://hotlens.ai" + first.children[0].href));
+  mountSearch(view, null, null, {writeText: async () => { throw Error("denied"); }});
+  await elements.button.onclick();
+  const row = elements.ol.children[1];
+  await row.find(el => el.tag === "button").onclick();
+  const manual = row.find(el => el.tag === "textarea");
+  assert.ok(manual.selected && manual.value.includes("Capture time unknown"));
+  assert.ok(manual.value.endsWith("https://hotlens.ai" + second.children[0].href));
+  assert.doesNotMatch(manual.value, /Correction/);
+});

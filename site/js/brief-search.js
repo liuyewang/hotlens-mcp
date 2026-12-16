@@ -47,7 +47,7 @@ export function createSearch(view, load) {
   };
 }
 
-export function mountSearch(view, load, beijingTime) {
+export function mountSearch(view, load, beijingTime, clipboard) {
   const toggle = document.querySelector("#search-toggle");
   if (!toggle || view.date < "2026-12-02" || (!view.missing && !view.boards.length)) return;
   const panel = document.querySelector("#brief-search");
@@ -131,8 +131,43 @@ export function mountSearch(view, load, beijingTime) {
         capture.textContent = "Captured " + (beijingTime
           ? beijingTime.format(new Date(item.captured)) + " Beijing" : item.captured);
       }
-      link.append(capture);
-      row.append(link);
+      const footer = document.createElement("div");
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "Copy citation";
+      copy.setAttribute("aria-label", "Copy citation for " + item.title + " · " + source.textContent);
+      copy.setAttribute("aria-live", "polite");
+      footer.append(capture, copy);
+      row.append(link, footer);
+      let manual;
+      copy.onclick = async () => {
+        const text = [
+          ["HotLens", "Edition " + source.textContent, capture.textContent].join(" · "),
+          [item.original, "“" + item.title + "” (AI translation)"].filter(Boolean).join(" · "),
+          item.revision,
+          "https://hotlens.ai" + href,
+        ].filter(Boolean).join("\n");
+        try {
+          await (clipboard ?? navigator.clipboard).writeText(text);
+          if (manual) manual.hidden = true;
+          copy.textContent = "Copied";
+          setTimeout(() => { copy.textContent = "Copy citation"; }, 2000);
+        } catch {
+          if (current !== revision || submit.onclick !== run || panel.hidden) return;
+          if (!manual) {
+            manual = document.createElement("textarea");
+            manual.readOnly = true;
+            manual.rows = 5;
+            manual.setAttribute("aria-label", "Citation to copy manually");
+            row.append(manual);
+          }
+          copy.textContent = "Copy manually below";
+          manual.value = text;
+          manual.hidden = false;
+          manual.focus?.();
+          manual.select();
+        }
+      };
       list.append(row);
     }
     list.scrollTop = 0;
