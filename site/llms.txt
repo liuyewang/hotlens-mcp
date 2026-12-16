@@ -25,6 +25,7 @@ For a single story, link to `story_url` when present and retain `url` as the ori
 
 ## Check original sources
 
+- [Three Weibo expressions in context](https://hotlens.ai/weibo-phrases). Chinese originals, pinyin, English readings and dated ranking links for 头都大了, 变味 and 人间富贵花. The examples illustrate language use.
 - [Compare Weibo and Zhihu headlines in English](https://hotlens.ai/weibo-zhihu-power-banks). Four dated examples with original Chinese text, board ranks and source links. This case study concerns wording, not current flight rules.
 
 - [Browse Chinese boards](https://hotlens.ai/boards) for original headlines and capture times.

@@ -191,6 +191,7 @@ test("direct visitors can report use and corrections without forwarding searches
   for (const [page, subject] of [
     ["boards", "Boards"],
     ["weibo-hot-search-api", "Weibo API guide"],
+    ["weibo-phrases", "Weibo phrases"],
     ["weibo-zhihu-power-banks", "Power bank comparison"],
     ["douyin-rankings-dec-2026", "Douyin dataset Dec 2026"],
   ]) {
@@ -277,4 +278,21 @@ test("Weibo sampling distinguishes an exact repeat from related searches", () =>
     assert.ok(guide.includes(term));
   }
   assert.ok(guide.includes("examples/weibo_repeats.py"));
+});
+
+test("Weibo language practice pairs each phrase with the dated ranking", () => {
+  const read = path => readFileSync(new URL("../site/" + path, import.meta.url), "utf8");
+  const slug = "/weibo-phrases";
+  assert.ok(home.includes('href="' + slug + '"'));
+  for (const path of ["sitemap.xml", "llms.txt"]) assert.ok(read(path).includes("https://hotlens.ai" + slug));
+  const html = read("weibo-phrases.html");
+  assert.ok(html.includes('rel="canonical" href="https://hotlens.ai' + slug + '"'));
+  const sections = html.match(/<section\b[^>]*>[\s\S]*?<\/section>/g);
+  assert.equal(sections.length, 3);
+  for (const [phrase, rank, id] of [["头都大了",13,"20fnahbiy5cpw"],["变味",5,"2qqp41hcf3uqb"],["人间富贵花",16,"17fy3wg7ae0p9"]]) {
+    const part = sections.find(s => s.includes("<mark>" + phrase + "</mark>"));
+    assert.ok(part.includes("<details>") && part.includes("<summary>"));
+    assert.ok(part.includes("Weibo #" + rank));
+    assert.ok(part.includes("https://api.hotlens.ai/brief/2026-12-16/weibo/" + id));
+  }
 });
