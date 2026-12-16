@@ -282,7 +282,7 @@ node examples/douyin-history.mjs 2026-12-06 2026-12-16 > douyin-history.json
 
 On December 16, 2026, the ten available editions in this window contained 199 Douyin entries for 152 distinct videos. **36 videos appeared at more than one rank.** December 15 was unavailable. This sample covers only the videos selected for the English brief. Gaps tell us nothing about a video's rank between captures.
 
-[Download the 199 observations as CSV](https://hotlens.ai/douyin-ranks-2026-12-06-to-16.csv) for a spreadsheet. Group by `video_url` to preserve the full 19-digit ID. Count distinct ranks per URL to find videos that changed rank. Cite the edition link and `captured_utc` alongside the original video URL. The separate `generated_utc` column dates the brief. To regenerate the table, add `--csv` after the end date and redirect to a .csv file. Missing editions are reported on stderr. A blank capture time means unknown.
+[Download the 199 observations as CSV](https://hotlens.ai/douyin-ranks-2026-12-06-to-16.csv) for a spreadsheet. For Python or a notebook, use the [pinned CSV and citation](#how-to-cite-hotlens). Group by `video_url` to preserve the full 19-digit ID. Count distinct ranks per URL to find videos that changed rank. Cite the edition link and `captured_utc` alongside the original video URL. The separate `generated_utc` column dates the brief. To regenerate the table, add `--csv` after the end date and redirect to a .csv file. Missing editions are reported on stderr. A blank capture time means unknown.
 
 The JSON groups appearances by video ID, kept as a string. Each appearance includes the dated source, original and English headlines, rank, raw metric label and capture time. Use `captured` for the board observation. Video publication times are unknown. Check `gaps` before comparing dates. If no edition supplies a Douyin board, the three sample counts are null.
 
@@ -313,6 +313,12 @@ To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotl
 
 ---
 
+## How to cite HotLens
+
+- **Douyin dataset** · [Download BibTeX](https://raw.githubusercontent.com/liuyewang/hotlens-mcp/main/examples/douyin-rankings-dec-2026.bib) for the [December 6–16 study](https://hotlens.ai/douyin-rankings-dec-2026). To reproduce its counts, use the [CSV pinned to the original commit](https://raw.githubusercontent.com/liuyewang/hotlens-mcp/e3a33118d453d0a2a91b9dc7b43e93a7b2d01b8b/site/douyin-ranks-2026-12-06-to-16.csv). Its SHA-256 is `cc18d7950be9893e91a5f5a6d36e3697e3321708120bcccd81048aec7296ca6d`.
+- **Individual ranking** · Link the original item and dated edition. Include the platform, rank and capture time when known. Identify any AI translation you quote.
+- **Software** · Use [CITATION.cff](https://github.com/liuyewang/hotlens-mcp/blob/main/CITATION.cff) and add the package version or commit you ran.
+
 ## License
 
-MIT.
+The MCP software is MIT-licensed. The software license does not grant rights to third-party content.

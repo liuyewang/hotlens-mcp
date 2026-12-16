@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Cite this software if you used HotLens MCP. Include the installed version or commit. For the December Douyin dataset, use the separate BibTeX entry linked in the README."
+type: software
+title: HotLens MCP
+authors:
+  - name: liuyewang
+repository-code: https://github.com/liuyewang/hotlens-mcp
+url: https://github.com/liuyewang/hotlens-mcp
+license: MIT
