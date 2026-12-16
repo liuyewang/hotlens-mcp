@@ -11,20 +11,33 @@ import {
 import { HotLensError } from "../errors.js";
 import { findLatestBefore, mergeIntoDay, todayLocal } from "../archive/store.js";
 import { SERVICE_BOARDS } from "../archive/fromService.js";
-import { loadBriefIndex, loadNewestBriefIndex, observationKey } from "../brief/store.js";
+import { loadNewestBriefIndex, observationKey } from "../brief/store.js";
 import { PLATFORM_IDS, type HotItem } from "../types.js";
 import { responseTimes } from "./captureTime.js";
 
 const platformByBoard = new Map(Object.entries(SERVICE_BOARDS).map(([id, hash]) => [hash, id]));
 const briefNote = "English text comes from a local brief matching platform, exact title, URL, rank and source capture time. Unmatched items keep their original titles.";
 
-function attachEnglish(items: (HotItem & { board_hashid?: string })[], index: ReturnType<typeof loadBriefIndex>) {
-  return items.map(item => {
+const publicOption = 'For selected bilingual stories, get_history with source="public_brief" reads a separate edition online. It may use a different capture.';
+
+function reading(items: (HotItem & { board_hashid?: string })[], lang: string, reason?: string) {
+  if (lang !== "en") return { items };
+  if (reason) return { items, brief_note: reason + " " + publicOption };
+  const newest = loadNewestBriefIndex();
+  if (!newest) return { items, brief_note: "No local brief is available. " + publicOption };
+  let matched = 0;
+  const rows = items.map(item => {
     const platform = item.board_hashid ? platformByBoard.get(item.board_hashid) : item.platform;
     const key = observationKey(item);
-    const hit = platform && key ? index.get(platform)?.get(key) : undefined;
+    const hit = platform && key ? newest.index.get(platform)?.get(key) : undefined;
+    if (hit) matched++;
     return hit ? { ...item, title_en: hit.title_en, gloss: hit.gloss } : item;
   });
+  return {
+    items: rows,
+    brief_date: newest.date,
+    brief_note: matched ? briefNote : briefNote + " No matches. " + publicOption,
+  };
 }
 
 const errorContent = (message: string) => ({
@@ -177,7 +190,6 @@ export function registerListHotTopics(server: McpServer): void {
             }
           }
 
-          const newest = lang === "en" ? loadNewestBriefIndex() : null;
           return jsonContent({
             category,
             category_label: CATEGORY_LABELS[category],
@@ -188,13 +200,7 @@ export function registerListHotTopics(server: McpServer): void {
             stale: snap.stale === true,
             ...responseTimes(items, warnings),
             count: items.length,
-            ...(lang === "en" && newest
-              ? {
-                  brief_date: newest.date,
-                  brief_note: briefNote,
-                }
-              : {}),
-            items: lang === "en" && newest ? attachEnglish(items, newest.index) : items,
+            ...reading(items, lang),
           });
         }
         // --- one named board -------------------------------------------------
@@ -236,7 +242,7 @@ export function registerListHotTopics(server: McpServer): void {
             ...responseTimes(result.items),
             cached: result.fromCache,
             count: result.items.length,
-            items: result.items,
+            ...reading(result.items, lang, "Named board queries return original titles."),
           });
         }
 
@@ -244,7 +250,6 @@ export function registerListHotTopics(server: McpServer): void {
         const platforms = platform ? [platform] : availablePlatforms();
         const outcome = await fetchFromPlatforms(platforms, limit);
 
-        const newest = lang === "en" ? loadNewestBriefIndex() : null;
 
         if (outcome.items.length > 0) {
           const grouped: Record<string, typeof outcome.items> = {};
@@ -265,13 +270,7 @@ export function registerListHotTopics(server: McpServer): void {
           ...responseTimes(outcome.items, outcome.warnings),
           cached: outcome.cached,
           count: outcome.items.length,
-          ...(lang === "en" && newest
-            ? {
-                brief_date: newest.date,
-                brief_note: briefNote,
-              }
-            : {}),
-          items: lang === "en" && newest ? attachEnglish(outcome.items, newest.index) : outcome.items,
+          ...reading(outcome.items, lang),
         });
       } catch (err) {
         // A configuration mistake must never be papered over with old data: if
@@ -300,7 +299,7 @@ export function registerListHotTopics(server: McpServer): void {
               note: `Live sources failed (${err instanceof Error ? err.message : String(err)}). These are from the ${fallback.date} archive, not current. Say so if you use them.`,
               cached: true,
               count: items.length,
-              items,
+              ...reading(items, lang, "The archive fallback returns original titles."),
             });
           }
         }

@@ -248,3 +248,27 @@ test("a wider category reaches the service and a narrower cached copy is disclos
   assert.equal(fallback.boards_read.length, 3);
   assert.match(fallback.warnings.join(" "), /cached snapshot contains 3/i);
 });
+
+test("a fresh English request explains the public option without making an extra request", async t => {
+  const paths: string[] = [];
+  const call = await connect(t, u => {
+    paths.push(u.pathname);
+    if (u.pathname.startsWith("/v1/snapshot/")) return {
+      data: { category: "news", generated_at: generated, attempted: 1, ok: 1,
+        boards: [{ ...board, source_fetched_at: captured, items: stories }] },
+    };
+    if (u.pathname.startsWith("/v1/boards/")) return { generated_at: generated, data: {source_fetched_at: captured, items: stories} };
+    return mixedSources(u);
+  });
+  for (const query of [{ platform: "weibo" }, { category: "news" }, { board: board.hashid }]) {
+    const result = await call({ ...query, lang: "en" });
+    assert.ok(result.items.length);
+    assert.equal(result.items[0].title_en, undefined);
+    assert.equal(result.brief_date, undefined);
+    assert.match(result.brief_note, /get_history.*public_brief/);
+    assert.match(result.brief_note, /different capture/i);
+    assert.match(result.brief_note, query.board ? /named board/i : /no local brief/i);
+  }
+  assert.equal((await call({ platform: "weibo" })).brief_note, undefined);
+  assert.equal(paths.some(path => path.includes("brief") || path.includes("chat")), false);
+});

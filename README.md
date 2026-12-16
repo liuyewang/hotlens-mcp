@@ -39,7 +39,19 @@ Public reads need no account or key. To use the five MCP tools locally, follow t
 
 ## Quick start
 
-Requires Node.js 18 or newer. Restart your MCP client after saving the configuration.
+**For English on a new installation**, open the [bilingual JSON](https://api.hotlens.ai/brief) or run this in a terminal with Node.js 18 or newer. It prints one selected story with its source and dated edition. No model call is made.
+
+```bash
+node -e 'fetch("https://api.hotlens.ai/brief").then(async r => {
+  if (!r.ok) throw Error("Brief unavailable (HTTP " + r.status + ")")
+  const day = await r.json()
+  const board = day.boards.find(b => b.items.length)
+  if (!board) throw Error("No stories in this edition")
+  console.log("https://api.hotlens.ai/brief/" + day.date, board.platform_en, board.items[0])
+})'
+```
+
+**For live rankings**, use the MCP configuration below with Node.js 18 or newer. Restart your MCP client after saving the configuration.
 
 Add this to your MCP client config:
 
@@ -63,7 +75,7 @@ Flag stale results and warnings. Include English text only when returned.
 Do not call explain_topic.
 ```
 
-This query works without a HotLens account or model key. A new installation may return only Chinese titles. For English coverage without local setup, use the [public brief](https://hotlens.ai/#brief). On-demand `explain_topic` uses your own model key and may incur provider charges.
+This query works without a HotLens account or model key. A new installation may return only Chinese titles. A direct read can be newer than the public brief. Do not pair a current rank with an earlier translation just because the headline matches. For English coverage without local setup, use the [public brief](https://hotlens.ai/#brief). On-demand `explain_topic` uses your own model key and may incur provider charges.
 
 ---
 
