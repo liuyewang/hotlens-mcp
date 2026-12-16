@@ -373,6 +373,8 @@ On December 9, 2026, [HotLens recorded 云初令 at #1](https://api.hotlens.ai/b
 
 Across nine paired snapshots taken December 5–13, the two top 20s shared **93 of 180** Chinese titles when matched exactly within each day. Only **17** also matched on rank. To reproduce the comparison, take the Weibo rows from HotLens editions December 6–14, pair each capture with the [okdata CSV](https://huggingface.co/datasets/okdataapi/china-hot-search-daily/tree/3678ea2cce40a8e6a9695a158adea55c3bb8e4d1/data/weibo) for the same UTC capture date, and compare `title` with `name` at ranks 1–20. The readings were about 2–12 minutes apart. Count each day separately and keep the provider and timestamp with every rank.
 
+**Comparing with the justjavac Weibo archive?** In the [December 5 file](https://github.com/justjavac/weibo-trending-hot-search/blob/6de3982f334e0a02f9b28e153248f14891229873/raw/2026-12-05.json), the first URL has no rank. The second row, 尖叫之夜内场, carries `band_rank=1`. Two other titles in that file also carry rank 1. Read the URL parameter, leave missing ranks blank, and keep the archive date. [HotLens observed 尖叫之夜内场 at #1](https://api.hotlens.ai/brief/2026-12-06/weibo/2amopxu2v3l68) at 22:00:13 Shanghai time on December 5. Only the HotLens observation has that timestamp.
+
 ### Did a ranking appear twice, or was it measured twice?
 
 The [December 11](https://api.hotlens.ai/brief/2026-12-11) and [December 12](https://api.hotlens.ai/brief/2026-12-12) editions both used the Bilibili capture from `2026-12-10T14:00:27.021Z`. Their 40 entries represent **20 distinct ranking observations**. Two publication dates alone cannot establish that a video held its position overnight.
