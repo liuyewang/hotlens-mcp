@@ -1,0 +1,22 @@
+import type { BriefItem } from "./enrich.js";
+
+// Editorial triage only. A question mark can introduce an unsupported premise,
+// and a translation can preserve a question without a literal question mark.
+const question = /[?？]|\b(?:ask(?:s|ed|ing)?|question(?:s|ed|ing)?|wonders?|whether)\b/i;
+const sensitive = /嫌犯|嫌疑人|涉嫌|被控|被指|指控|被告(?!知)|检方|伪造|造假|诈骗|殴打|杀害|性侵|施暴|谋杀/;
+const attribution = /\b(?:alleg(?:e[sd]?|edly|ations?)|report(?:s|ed|edly)?|claim(?:s|ed)?|accus(?:e[sd]?|ations?)|unverified|according to|(?:post|question|source) (?:says|describes|asks|cites))\b/i;
+
+export function reviewZhihu(items: Pick<BriefItem, "rank" | "title" | "title_en" | "gloss" | "correction">[]) {
+  const review = { question: [] as number[], attribution: [] as number[] };
+  for (const row of items) {
+    if (/[?？]/.test(row.title) && !question.test(row.title_en + " " + row.gloss)) {
+      review.question.push(row.rank);
+    }
+    // A suspect label alone does not qualify an assertion of guilt.
+    if (!row.correction && sensitive.test(row.title) &&
+        [row.title_en, row.gloss].some(text => !attribution.test(text))) {
+      review.attribution.push(row.rank);
+    }
+  }
+  return review;
+}

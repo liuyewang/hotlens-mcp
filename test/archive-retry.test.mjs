@@ -45,6 +45,7 @@ test("same-day source and translation failures cannot replace a complete edition
         return Response.json({choices:[{message:{content:JSON.stringify({items})}}]});
       }
       const items = [1, 2].map(rank => ({rank,title:(mode === "sibling" && rank === 1 ? "recovered" : mode) + rank,url:"https://example.org/" + rank}));
+      if (mode === "initial" && url.includes("mproPpoq6O")) items[0].title = "嫌犯被指伪造证据，如何看待？";
       const status = mode === "source" && url.includes("KqndgxeLl9") ? 503 : 200;
       return Response.json({ data: {source_fetched_at:"2025-12-10T14:00:00Z",items} }, {status});
     };
@@ -62,7 +63,9 @@ test("same-day source and translation failures cannot replace a complete edition
   const day = JSON.parse(readFileSync(join(root, "published"), "utf8"));
   assert.equal(day.boards.length, 3);
   assert.ok(!day.boards.some(b => b.platform === "weibo"));
-  await run("initial");
+  const initial = await run("initial");
+  assert.match(initial.stderr, /review zhihu.*question=#1 .*attribution=#1$/m);
+  assert.doesNotMatch(initial.stderr, /伪造证据|example.org/);
   const snapshot = () => ["published", ".hotlens/archive/" + day.date + ".json",
     ".hotlens/briefs/" + day.date + ".json"].map(file => readFileSync(join(root, file), "utf8"));
   const original = snapshot();
