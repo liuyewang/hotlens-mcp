@@ -169,3 +169,28 @@ test("Zhihu asks for the actual question, separate from any premise", async t =>
   assert.match(prompts[0], /preserve the actual question/i);
   assert.doesNotMatch(prompts[1], /Zhihu/);
 });
+
+test("standalone 曝 and copied Chinese quantities retain evidence when quoted separately", async t => {
+  const rows = [
+    ["曝手机系列销量", "累计销量超过 900 万台", "Phone sales exceed 900 million units", "The chart claims sales of over 900 million units."],
+    ["曝光时间越长越好吗", "", "Is a longer exposure better?", "A photography question."],
+    ["曝公司搬迁消息不实", "", "Company denies move", "The company rejects the rumor."],
+    ["曝节目阵容", "", "Unconfirmed show lineup", "A purported guest list is circulating."],
+    ["销量超过 900 万台", "", "Over 9 million units sold", "Sales passed 9 million units."],
+    ["售出900万台，总产量9亿台", "", "Production reaches 900 million units", "Sales reached 9 million units."],
+    ["产量900万吨", "", "Factory expansion", "The post mentions 900 million units."],
+    ["销量达 1.5 亿台", "", "Sales hit 1.5 billion units", "Sales hit 150 million units."],
+    ["销量达 900 万台", "", "Revenue reaches $900 million", "A target of 1,900 million units."],
+  ];
+  const items = rows.map(([, , en, gloss], i) => ({ i: i + 1, en, gloss }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ items }) } }],
+  }));
+  const result = await briefBoard("weibo", "Weibo", rows.map(([title, summary], i) => ({
+    title, summary, platform: "weibo", rank: i + 1, url: "https://example.org/" + i, fetched_at: "2026-12-16T00:00:00Z",
+  })), "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+  const expected = rows.map(row => row.slice(2));
+  expected[0] = ["Reported: Phone sales exceed 9 million units", "The chart claims sales of over 9 million units."];
+  expected[7][0] = "Sales hit 150 million units";
+  assert.deepEqual(result.items.map(x => [x.title_en, x.gloss]), expected);
+});

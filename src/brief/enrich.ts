@@ -55,8 +55,9 @@ A ranking does not establish why people care. Omit guesses about motives, media,
 For a bare label such as G20, retain the label and state that the specific topic is unspecified.
 
 Hard rules:
-- Keep reported claims (被曝) and online rumors (网传) attributed in both en and gloss, including when quoting them separately. Preserve denials. Use pinyin for uncertain show names.
-- Never invent a name, number, date, cause or outcome that the row does not contain.
+- Keep reported claims (被曝 or a leading 曝 meaning an unconfirmed report) and online rumors (网传) attributed in both en and gloss, including when quoting them separately. Preserve denials. Use pinyin for uncertain show names.
+- Never invent a name, number, date, currency, cause or outcome that the row does not contain.
+- Convert Chinese quantities before writing English. 万 = 10,000, 亿 = 100 million, 万亿 = one trillion.
 - If a headline is genuinely ambiguous, describe what it literally says and stop. "Unclear from the headline" is an acceptable gloss.
 - Do not editorialise, do not add background the row does not support, do not explain Chinese politics or censorship.
 - Keep "en" under 90 characters so it fits a card.
@@ -87,6 +88,20 @@ function groundedReading(item: HotItem, en: string, gloss: string) {
     return { en: title, gloss: "The source lists only this label and gives no further context." };
   }
   const source = title + " " + (item.summary?.slice(0, 120) ?? "");
+  // Correct a copied coefficient only for a single explicit device count.
+  // Leave mixed quantities, currency, and other measures alone.
+  const count = source.match(/(?<![\d.,])(\d{1,6}(?:\.\d{1,2})?)\s*(万|亿)台/);
+  if (count && (source.match(/[万亿]/g) ?? []).length === 1) {
+    const millions = Number(count[1]) * (count[2] === "万" ? 0.01 : 100);
+    const repair = (text: string) => text.replace(
+      /(?<![\d.,$¥£€])(\d+(?:\.\d+)?) (million|billion) units\b/gi,
+      (phrase, value: string, scale: string) =>
+        value === count[1] && scale.toLowerCase() === (count[2] === "万" ? "million" : "billion")
+          ? Number(millions.toFixed(4)) + " million units" : phrase,
+    );
+    en = repair(en);
+    gloss = repair(gloss);
+  }
   if (!/争议|热议|debate|discussion|outrage|speculation|讨论|争论|猜测|愤怒|众怒|关注|质疑|激辩|推测|可能|疑似/i.test(source)) {
     const tail = /, (?:(?:sparking|prompting|fuell?ing|triggering) (?:\w+ ){0,2}(?:debate|discussion|outrage|speculation)\b|drawing attention\b|(?:likely|apparently) (?:tied to|over|with|a|an) )[^.!?]*\.?$/i;
     const short = gloss.replace(tail, ".");
@@ -94,10 +109,10 @@ function groundedReading(item: HotItem, en: string, gloss: string) {
   }
   // A later clause may concern a different event. Do not turn a denial into a rumor.
   const lead = title.split(/[，。！？；,!?;]/, 1)[0];
-  if (/被曝|^网传/.test(lead) && !/辟谣|否认|不实|谣言|澄清|假的|假消息/.test(source)) {
+  if (/被曝|^网传|^曝(?!光|晒|气|露)/.test(lead) && !/辟谣|否认|不实|谣言|澄清|假的|假消息/.test(source)) {
     const label = lead.startsWith("网传") ? "Online rumor" : "Reported";
     const attribute = (text: string) =>
-      /\b(?:report(?:s|ed|edly)?|rumou?r(?:s|ed)?|claim(?:s|ed)?|alleg(?:ed|edly|es?|ations?)|say|says|said|denies|denied|debunked|unverified|according to|asks? (whether|if))\b/i.test(text)
+      /\b(?:report(?:s|ed|edly)?|rumou?r(?:s|ed)?|claim(?:s|ed)?|alleg(?:ed|edly|es?|ations?)|say|says|said|denies|denied|debunked|unverified|unconfirmed|purported|according to|asks? (whether|if))\b/i.test(text)
         ? text : label + ": " + text;
     if (!/争议|热议|讨论|争论|激辩|debate/i.test(source)) {
       en = en.replace(/, sparking (?:\w+ ){0,2}debate\.?$/i, "");
