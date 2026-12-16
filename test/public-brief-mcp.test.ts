@@ -114,3 +114,25 @@ test("public MCP keeps the story link alongside the original and drops foreign c
   assert.deepEqual(result.items[0].correction, { date: "2026-12-16", note: "Updated." });
   assert.equal(result.items[1].correction, undefined);
 });
+
+test("public JSON, RSS and MCP preserve Zhihu question IDs beyond integer precision", async t => {
+  const { default: worker } = await import("../worker/src/index.ts");
+  const read = await connect(t);
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const id = "2115872306731946888";
+  assert.notEqual(String(Number(id)), id);
+  const url = "https://www.zhihu.com/question/" + id;
+  const edition = { date: today, generated_at: new Date().toISOString(), boards: [
+    { platform: "zhihu", platform_en: "Zhihu", items: [{ ...item, url, source_fetched_at: null }] },
+  ] };
+  const serve = (input: string) => worker.fetch(new Request(input), {
+    BRIEFS: { get: async (key: string) => key === "brief:" + today ? edition : null },
+  } as any, { waitUntil() {} });
+  t.mock.method(globalThis, "fetch", serve);
+  const response = await read({ source: "public_brief", date: today, platform: "zhihu" });
+  assert.equal(response.items[0].url, url);
+  for (const feed of ["brief.xml", "headlines.xml"]) {
+    const xml = await (await serve("https://api.hotlens.ai/" + feed)).text();
+    assert.ok(xml.includes("href=&quot;" + url + "&quot;"));
+  }
+});

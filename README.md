@@ -260,6 +260,8 @@ Check `date` and `age_days` on the brief. To read another board, replace `Kqndgx
 
 The public JSON includes `story_url` for individual entries that can be uniquely identified. It opens the bilingual story in its dated edition. Keep `url` as the platform source, which may be a changing search results page. If `story_url` is missing, link to the dated edition. The repository build of MCP passes this field through in public brief mode.
 
+**Keep Zhihu question IDs as text.** For example, the [December 16 brief](https://api.hotlens.ai/brief/2026-12-16) links to question `2115872306731946888`. JavaScript converts `String(Number("2115872306731946888"))` to `"2115872306731947000"`, changing the destination. Save the original `url` unchanged. If you need a join key, use `new URL(item.url).pathname.match(/^\/question\/(\d+)\/?$/)?.[1]` on Zhihu question links and store the result in a text column. A blocked source page does not prove a question was deleted. Cite the HotLens entry for its ranking only, and check the original before quoting an answer.
+
 A morning edition can use the previous evening’s rankings. For example, the [December 14 brief](https://api.hotlens.ai/brief/2026-12-14) was generated at 09:10 in Shanghai using a Weibo board captured at 22:00 on December 13. Cite the edition by `date` and the ranking by `source_fetched_at`. If that field is null, the capture time is unknown.
 
 When joining a brief to a board, match platform, capture time, rank, original title and URL. A matching search link alone can refer to a different ranking.
