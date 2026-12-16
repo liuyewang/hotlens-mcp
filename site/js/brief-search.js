@@ -125,9 +125,12 @@ export function mountSearch(view, load, beijingTime) {
         link.append(note);
       }
       const capture = document.createElement("small");
-      capture.textContent = item.captured
-        ? "Captured " + beijingTime.format(new Date(item.captured)) + " Beijing"
-        : "Capture time unknown";
+      capture.textContent = "Capture time unknown";
+      if (item.captured) {
+        // Older cached readers can still import the unversioned module without a formatter.
+        capture.textContent = "Captured " + (beijingTime
+          ? beijingTime.format(new Date(item.captured)) + " Beijing" : item.captured);
+      }
       link.append(capture);
       row.append(link);
       list.append(row);

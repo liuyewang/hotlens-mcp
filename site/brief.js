@@ -1,4 +1,4 @@
-import { mountSearch } from "./js/brief-search.js";
+import { mountSearch } from "./js/brief-search.js?v=20261216-12";
 import { storyKey } from "./js/story-key.js";
 
 /**
