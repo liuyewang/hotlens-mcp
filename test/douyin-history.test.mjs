@@ -144,3 +144,24 @@ test("SUGAR export rejects absent data, missing capture times and missing origin
     assert.throws(() => sugarJsonl(report), /No Douyin|capture time|original title/);
   }
 });
+
+test("offline SUGAR merge keeps repeated videos, deduplicates equal editions and rejects revisions", async () => {
+  const { mergeSugar, sugarJsonl } = await import("../examples/douyin-history.mjs");
+  const day = (date, rank, changes) => edition(date, [{ ...row, rank, source_fetched_at: date + "T00:00:00Z", ...changes }]);
+  const second = "2026-12-07";
+  const one = async (date, rank, changes) => sugarJsonl(await history(date, date, async () => day(date, rank, changes)));
+  const a = await one(first, 2);
+  const b = await one(second, 7);
+  const both = [day(first, 2), day(second, 7)];
+  const expected = sugarJsonl(await history(first, second, async () => both.shift()));
+  assert.equal(mergeSugar([a, b]), expected);
+  assert.equal(mergeSugar([b, a, a]), expected);
+  const revised = await one(first, 2, { correction: { date: second, note: "Revised" } });
+  const swapped = await one(first, 2, { url: row.url + "0" });
+  for (const other of [revised, swapped]) {
+    assert.throws(() => mergeSugar([a, other]), /conflict.*2026-12-06/);
+  }
+  assert.throws(() => mergeSugar([a, ""]), /empty/i);
+  assert.throws(() => mergeSugar([a, b.replace(id, "123")]), /invalid/i);
+  assert.throws(() => mergeSugar([a, b.replace('"board_rank":7','"board_rank":0')]), /invalid/i);
+});

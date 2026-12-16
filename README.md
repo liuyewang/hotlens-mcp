@@ -438,6 +438,14 @@ node examples/douyin-history.mjs 2026-12-06 2026-12-16 --sugar > douyin.jsonl
 
 Check stderr for missing dates. If an entry lacks its original title or capture time, the export stops. Use the default JSON output to inspect those entries. The command never submits data to SUGAR.
 
+For separate date ranges, merge the original HotLens exports **before importing**. Simply concatenating files can silently drop rankings even in strict mode. This offline command takes two or more files and writes to a new filename you choose.
+
+```sh
+node examples/douyin-history.mjs --merge-sugar week1.jsonl week2.jsonl > combined.jsonl
+```
+
+Identical overlapping editions count once. If an edition differs, including a change to a correction, the command stops and names the date. Refresh the affected exports before retrying. Keep the original files and check that the command succeeds before importing the output.
+
 In a Python environment with SUGAR available, check the file locally before saving anything to a research project.
 
 ```python
@@ -445,6 +453,8 @@ from pathlib import Path
 from sugar_core.importers import ImportSpec, import_external_records
 
 result = import_external_records(Path("douyin.jsonl"), ImportSpec(source_system="hotlens", strict=True))
+if result.duplicate_rows:
+    raise ValueError("Repeated video IDs. Merge the original HotLens exports first.")
 print("Videos", result.accepted_rows, "duplicates", result.duplicate_rows)
 print("Rankings", sum(len(r.raw_stats["observations"]) for r in result.records))
 ```

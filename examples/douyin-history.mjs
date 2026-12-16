@@ -1,5 +1,7 @@
 // Node 18+. One GET per edition. Keep video IDs as strings (too long for Number).
 import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 
 const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date)
   && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date);
@@ -124,25 +126,79 @@ export function sugarJsonl(report) {
         original_text: a.title, ai_headline_en: a.title_en, correction: a.correction,
         story_url: a.story_url, story_json_url: a.story_json_url,
       };
-    }).sort((a, b) => time(a.collected_at) - time(b.collected_at));
-    const latest = observations.at(-1);
-    return JSON.stringify({
-      platform: "douyin", native_id: video.id, canonical_url: video.url,
-      source_host: "api.hotlens.ai", source_url: latest.source_url,
-      content_type: "ranking_entry", collected_at: latest.collected_at,
-      original_text: latest.original_text, raw_stats: { observations },
     });
+    return JSON.stringify(sugarRecord(video.id, observations));
   }).join("\n") + "\n";
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const format = process.argv[4];
+function sugarRecord(id, observations) {
+  observations.sort((a, b) => time(a.collected_at) - time(b.collected_at) || a.edition.localeCompare(b.edition));
+  const latest = observations.at(-1);
+  return {
+    platform: "douyin", native_id: id, canonical_url: "https://www.douyin.com/video/" + id,
+    source_host: "api.hotlens.ai", source_url: latest.source_url,
+    content_type: "ranking_entry", collected_at: latest.collected_at,
+    original_text: latest.original_text, raw_stats: { observations },
+  };
+}
+
+// Accept the original --sugar files only. Compare entire editions before
+// regrouping: merging by video alone could retain a removed or replaced row.
+export function mergeSugar(files) {
+  if (files.length < 2) throw Error("Provide at least two HotLens --sugar files");
+  const editions = new Map();
+  for (const file of files) {
+    if (!file.trim()) throw Error("Empty SUGAR file");
+    const batch = new Map();
+    for (const line of file.trim().split(/\r?\n/)) {
+      const record = JSON.parse(line);
+      const id = record.native_id, rows = record.raw_stats?.observations;
+      if (typeof id !== "string" || !/^\d+$/.test(id) || !Array.isArray(rows) || !rows.length)
+        throw Error("Invalid HotLens SUGAR record");
+      for (const o of rows) {
+        const date = o.edition;
+        if (typeof date !== "string" || !validDate(date) || o.source_url !== "https://api.hotlens.ai/brief/" + date ||
+            !(time(o.collected_at) <= time(o.generated_at)) || !Number.isSafeInteger(o.board_rank) ||
+            o.board_rank < 1 || typeof o.original_text !== "string" || !o.original_text.trim())
+          throw Error("Invalid observation for " + id);
+        if (!batch.has(date)) batch.set(date, new Map());
+        if (batch.get(date).has(id)) throw Error("Duplicate video " + id + " in " + date);
+        batch.get(date).set(id, o);
+      }
+      if (!isDeepStrictEqual(record, sugarRecord(id, [...rows]))) throw Error("Invalid record for " + id);
+    }
+    for (const [date, rows] of batch) {
+      if (editions.has(date) && !isDeepStrictEqual(editions.get(date), rows))
+        throw Error("Edition conflict for " + date + ". Re-export the overlapping dates.");
+      editions.set(date, rows);
+    }
+  }
+  const videos = new Map();
+  for (const date of [...editions.keys()].sort()) {
+    for (const [id, observation] of editions.get(date)) {
+      if (!videos.has(id)) videos.set(id, []);
+      videos.get(id).push(observation);
+    }
+  }
+  return [...videos].map(([id, rows]) => JSON.stringify(sugarRecord(id, rows))).join("\n") + "\n";
+}
+
+async function main(args) {
+  if (args[0] === "--merge-sugar") {
+    process.stdout.write(mergeSugar(args.slice(1).map(path => readFileSync(path, "utf8"))));
+    return;
+  }
+  const [first, last, format] = args;
   if (format && !["--csv", "--sugar"].includes(format)) throw Error("Expected --csv or --sugar");
-  const report = await history(process.argv[2], process.argv[3]);
+  const report = await history(first, last);
   if (format) {
     for (const gap of report.gaps) console.error(gap.date + ": " + gap.reason);
     process.stdout.write(format === "--csv" ? rankCsv(report) : sugarJsonl(report));
   } else {
     console.log(JSON.stringify(report, null, 2));
   }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main(process.argv.slice(2));
 }
