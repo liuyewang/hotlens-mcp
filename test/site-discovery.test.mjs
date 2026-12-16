@@ -323,3 +323,17 @@ test("related studies and language examples have direct links to existing sectio
     assert.equal(read(to).split('id="' + section + '"').length, 2, to);
   }
 });
+
+test("each sitemap landing page advertises both named RSS feeds, daily first", () => {
+  const sitemap = readFileSync(new URL("../site/sitemap.xml", import.meta.url), "utf8");
+  const pages = [...sitemap.matchAll(/<loc>https:\/\/hotlens\.ai\/([^<]*)<\/loc>/g)];
+  assert.ok(pages.length);
+  for (const [, path] of pages) {
+    const html = readFileSync(new URL("../site/" + (path || "index") + ".html", import.meta.url), "utf8");
+    const feeds = html.split("</head>")[0].match(/<link rel="alternate" type="application\/rss\+xml"[^>]*>/g) || [];
+    assert.deepEqual(feeds, [
+      '<link rel="alternate" type="application/rss+xml" title="HotLens daily brief" href="https://api.hotlens.ai/brief.xml">',
+      '<link rel="alternate" type="application/rss+xml" title="HotLens headlines by board" href="https://api.hotlens.ai/headlines.xml">',
+    ], path);
+  }
+});
