@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { BoardBrief } from "./enrich.js";
+import type { BoardBrief, BriefItem } from "./enrich.js";
 
 /**
  * The English brief for one day, kept beside the raw archive rather than inside
@@ -79,32 +79,33 @@ export function flattenBrief(day: BriefDay): Array<Record<string, unknown>> {
   );
 }
 
-/**
- * The brief keyed by platform and then by the exact Chinese title.
- *
- * The live fetch and the morning capture both come from the same endpoint, so
- * an unchanged headline matches verbatim — no fuzzy matching needed, and no
- * chance of attaching the wrong translation to a story that merely looks
- * similar. A headline that moved off the board simply finds nothing, which is
- * the honest outcome.
- */
-export function loadBriefIndex(date: string): Map<string, Map<string, { title_en: string; gloss: string }>> {
-  const day = loadBriefs(date);
-  const index = new Map<string, Map<string, { title_en: string; gloss: string }>>();
-  if (!day) return index;
+type Observation = Pick<BriefItem, "title" | "url" | "rank" | "source_fetched_at">;
+type BriefIndex = Map<string, Map<string, BriefItem>>;
 
+// Search links and titles can recur across captures. Unknown times cannot establish identity.
+export function observationKey(item: Observation): string | null {
+  if (!item.title || !item.url || !Number.isSafeInteger(item.rank) || item.rank < 1 ||
+      !item.source_fetched_at || !Number.isFinite(Date.parse(item.source_fetched_at))) return null;
+  return JSON.stringify([item.title, item.url, item.rank, item.source_fetched_at]);
+}
+
+export function loadBriefIndex(date: string): BriefIndex {
+  const index: BriefIndex = new Map();
+  const day = loadBriefs(date);
+  if (!day || day.date !== date) return index;
   for (const board of day.boards) {
-    const byTitle = new Map<string, { title_en: string; gloss: string }>();
+    const entries = new Map<string, BriefItem>();
     for (const item of board.items) {
-      byTitle.set(item.title, { title_en: item.title_en, gloss: item.gloss });
+      const key = observationKey(item);
+      if (key) entries.set(key, item);
     }
-    index.set(board.platform, byTitle);
+    index.set(board.platform, entries);
   }
   return index;
 }
 
 /** The newest brief on disk at or before `date`, since a day may have none. */
-export function loadNewestBriefIndex(maxAgeDays = 7): { date: string; index: Map<string, Map<string, { title_en: string; gloss: string }>> } | null {
+export function loadNewestBriefIndex(maxAgeDays = 7): { date: string; index: BriefIndex } | null {
   for (const date of listBriefDates().slice(0, maxAgeDays)) {
     const index = loadBriefIndex(date);
     if (index.size > 0) return { date, index };

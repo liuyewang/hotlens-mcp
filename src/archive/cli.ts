@@ -3,7 +3,7 @@ import { publishBrief } from "./publish.js";
 import { loadDotEnv } from "../env.js";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
 import { archiveStats, saveDay, todayLocal } from "./store.js";
-import { parseServiceBoard, type ServiceBoardResponse } from "./fromService.js";
+import { SERVICE_BOARDS, parseServiceBoard, type ServiceBoardResponse } from "./fromService.js";
 import { BRIEF_PLATFORMS, briefBoard } from "../brief/enrich.js";
 import { loadBriefs, saveBriefs } from "../brief/store.js";
 import { loadConfig } from "../config.js";
@@ -15,20 +15,6 @@ import type { HotItem } from "../types.js";
  * Intended to run from cron once a day. It writes exactly one file per day, so
  * running it twice simply overwrites today's snapshot with a fresher one.
  */
-/**
- * Board ids used by the English brief, and where they live in the service.
- *
- * Baidu is absent from the account's watchlist, so it is dropped rather than
- * fetched on the side: the brief reads four boards instead of five, which
- * changes nothing a reader would notice.
- */
-const SERVICE_BOARDS: Record<string, string> = {
-  weibo: "KqndgxeLl9",
-  douyin: "DpQvNABoNE",
-  zhihu: "mproPpoq6O",
-  bilibili: "74KvxwokxM",
-};
-
 /** Read boards from the service. No paid upstream requests. */
 async function fetchFromService(limit: number): Promise<{ items: HotItem[]; failed: string[] }> {
   const items: HotItem[] = [];

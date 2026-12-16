@@ -500,15 +500,17 @@ export interface CategorySnapshot {
   boards: SnapshotBoard[];
 }
 
-export async function fetchCategorySnapshot(category: string, timeoutMs = 12000): Promise<CategorySnapshot> {
+export async function fetchCategorySnapshot(category: string, timeoutMs = 12000, boards = 3): Promise<CategorySnapshot> {
   try {
-    const res = await fetch(`${HOTLENS_FREE_BASE}/v1/snapshot/${category}`, {
+    // Preserve the default cache coverage even when the caller displays fewer rows.
+    const query = boards > 3 ? `?boards=${boards}` : "";
+    const res = await fetch(`${HOTLENS_FREE_BASE}/v1/snapshot/${category}${query}`, {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new Error(`free snapshot returned HTTP ${res.status}`);
     const body = (await res.json()) as { data?: CategorySnapshot };
-    if (!body.data?.boards || body.data.category !== category) throw new Error("free snapshot returned an unexpected shape");
+    if (!Array.isArray(body.data?.boards) || body.data.category !== category) throw new Error("free snapshot returned an unexpected shape");
     writeSnapshotCache(category, body.data);
     return { ...body.data, source: "network" };
   } catch (error) {

@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 const dir = mkdtempSync(join(tmpdir(), "hotlens-brief-"));
 process.env.HOTLENS_BRIEF_DIR = dir;
 
-const { saveBriefs, loadBriefs, listBriefDates, flattenBrief, loadBriefIndex, loadNewestBriefIndex } = await import("../src/brief/store.js");
+const { saveBriefs, loadBriefs, listBriefDates, flattenBrief, observationKey, loadBriefIndex, loadNewestBriefIndex } = await import("../src/brief/store.js");
 
 const day = {
   date: "2026-12-02",
@@ -21,7 +21,7 @@ const day = {
       generated_at: "2026-12-02T09:10:00.000Z",
       model: "deepseek-chat",
       items: [
-        { rank: 1, title: "巴菲特去世", url: "https://example.com/a", title_en: "Buffett has died", gloss: "A headline claiming the investor has died." },
+        { rank: 1, source_fetched_at: "2026-12-02T08:00:00Z", title: "巴菲特去世", url: "https://example.com/a", title_en: "Buffett has died", gloss: "A headline claiming the investor has died." },
         { rank: 2, title: "苹果新旗舰", url: "https://example.com/b", heat: "1.2M", title_en: "Apple's new flagship", gloss: "Sales claim about Apple's latest phone." },
       ],
     },
@@ -32,7 +32,7 @@ const day = {
       generated_at: "2026-12-02T09:10:00.000Z",
       model: "deepseek-chat",
       items: [
-        { rank: 1, title: "如何评价", url: "https://example.com/c", title_en: "How to judge this", gloss: "A question inviting opinions." },
+        { rank: 1, source_fetched_at: "2026-12-02T08:00:00Z", title: "如何评价", url: "https://example.com/c", title_en: "How to judge this", gloss: "A question inviting opinions." },
       ],
     },
   ],
@@ -78,10 +78,10 @@ test("a malformed date is refused rather than written", () => {
   assert.throws(() => saveBriefs({ ...day, date: "2026-12-2" }));
 });
 
-test("the index finds a translation by exact title, per board", () => {
+test("the index separates board observations", () => {
   const index = loadBriefIndex("2026-12-02");
-  assert.equal(index.get("weibo")?.get("巴菲特去世")?.title_en, "Buffett has died");
-  assert.equal(index.get("zhihu")?.get("如何评价")?.title_en, "How to judge this");
+  assert.equal(index.get("weibo")?.get(observationKey(day.boards[0].items[0])!)?.title_en, "Buffett has died");
+  assert.equal(index.get("zhihu")?.get(observationKey(day.boards[1].items[0])!)?.title_en, "How to judge this");
   // A title the brief never saw must not borrow its neighbour's translation.
   assert.equal(index.get("weibo")?.get("一条简报没见过的标题"), undefined);
 });

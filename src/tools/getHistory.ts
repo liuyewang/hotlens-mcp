@@ -114,7 +114,7 @@ export function registerGetHistory(server: McpServer): void {
                   model: brief.model,
                   count: items.length,
                   boards_in_brief: Object.fromEntries(boards.map((b) => [b.platform, b.items.length])),
-                  note: "title_en and gloss were produced from the Chinese headline at capture time. gloss explains what the item is and why it trended, using only information in the headline itself.",
+                  note: "The English text is AI-generated from the headline and any available excerpt. Use source_fetched_at for the ranking time when available. The brief generation time is separate.",
                   items,
                 },
                 null,

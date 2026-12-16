@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { saveBriefs } from "../src/brief/store.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -34,6 +35,7 @@ async function connect(t: TestContext, respond: (url: URL) => unknown) {
   const env = process.env;
   process.env = {
     ...env,
+    HOTLENS_BRIEF_DIR: join(dir, "briefs"),
     HOTLENS_ARCHIVE_DIR: join(dir, "archive"),
     HOTLENS_SNAPSHOT_CACHE_DIR: join(dir, "snapshots"),
     HOTLENS_CATALOGUE_PATH: join(dir, "boards.json"),
@@ -199,4 +201,50 @@ test("a category honours computed availability even when the raw stale flag was 
   assert.equal(result.snapshot_generated_at, generated);
   assert.equal(result.stale, true);
   assert.equal(result.items[0].stale, true);
+});
+
+test("English context belongs to a single board observation, including in category results", async t => {
+  const call = await connect(t, u => u.pathname.startsWith("/v1/snapshot/") ? {
+    data: { category: "general", generated_at: generated, attempted: 1, ok: 1,
+      boards: [{ ...board, hashid: "mproPpoq6O", domain: "zhihu.com", source_fetched_at: captured, items: stories }] },
+  } : mixedSources(u));
+  const day = { date: "2025-12-15", generated_at: "2025-12-15T01:10:00Z", model: "fixture" };
+  const item = { ...stories[0], title_en: "Headline", gloss: "Context", source_fetched_at: captured };
+  const save = (edits: Partial<typeof item>) => saveBriefs({
+    ...day, boards: [{ ...day, platform: "zhihu", platform_en: "Zhihu", items: [{ ...item, ...edits }] }],
+  });
+  const read = () => call({ platform: "zhihu", limit: 1, lang: "en" });
+  for (const edits of [{ url: stories[1].url }, { rank: 2 }, { source_fetched_at: generated },
+    { source_fetched_at: undefined }, { title: "另一条" }]) {
+    save(edits);
+    const result = await read();
+    assert.equal(result.items[0].title, item.title);
+    assert.equal(result.items[0].gloss, undefined, JSON.stringify(edits));
+  }
+  save({});
+  assert.equal((await read()).items[0].title_en, "Headline");
+  const category = await call({ category: "general", lang: "en", limit: 1 });
+  assert.equal(category.items[0].platform, "zhihu.com");
+  assert.equal(category.items[0].gloss, "Context");
+  assert.equal((await call({ platform: "zhihu", limit: 1 })).items[0].gloss, undefined);
+});
+
+test("a wider category reaches the service and a narrower cached copy is disclosed", async t => {
+  let offline = false;
+  const call = await connect(t, url => {
+    if (offline) throw Error("offline");
+    const count = Number(url.searchParams.get("boards") ?? 3);
+    const boards = Array.from({ length: 6 }, (_, i) => ({
+      ...board, hashid: "board" + i, source_fetched_at: captured, items: stories,
+    }));
+    return { data: { category: "ent", attempted: 6, ok: 6, generated_at: generated, boards: boards.slice(0, count) } };
+  });
+  const request = { category: "ent", boards: 8, limit: 1 };
+  assert.equal((await call(request)).boards_read.length, 6);
+  assert.equal((await call({ category: "ent", limit: 1 })).boards_read.length, 3);
+  offline = true;
+  const fallback = await call(request);
+  assert.equal(fallback.stale, true);
+  assert.equal(fallback.boards_read.length, 3);
+  assert.match(fallback.warnings.join(" "), /cached snapshot contains 3/i);
 });

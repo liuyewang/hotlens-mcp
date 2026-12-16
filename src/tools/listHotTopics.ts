@@ -10,27 +10,19 @@ import {
 } from "../sources/freeTier.js";
 import { HotLensError } from "../errors.js";
 import { findLatestBefore, mergeIntoDay, todayLocal } from "../archive/store.js";
-import { BRIEF_PLATFORMS } from "../brief/enrich.js";
-import { loadNewestBriefIndex } from "../brief/store.js";
+import { SERVICE_BOARDS } from "../archive/fromService.js";
+import { loadBriefIndex, loadNewestBriefIndex, observationKey } from "../brief/store.js";
 import { PLATFORM_IDS, type HotItem } from "../types.js";
 import { responseTimes } from "./captureTime.js";
 
-type EnIndex = Map<string, Map<string, { title_en: string; gloss: string }>>;
+const platformByBoard = new Map(Object.entries(SERVICE_BOARDS).map(([id, hash]) => [hash, id]));
+const briefNote = "English text comes from a local brief matching platform, exact title, URL, rank and source capture time. Unmatched items keep their original titles.";
 
-/**
- * Attach the morning's English reading to live items by exact title.
- *
- * Only a title that is byte-identical gets a translation. Anything else would
- * be guessing which story a gloss belongs to, and a wrong gloss is worse than
- * a missing one — the agent would report a plausible-sounding explanation for
- * the wrong headline.
- */
-function attachEnglish<T extends { platform: string; title: string }>(
-  items: T[],
-  index: EnIndex,
-): Array<T & { title_en?: string; gloss?: string }> {
-  return items.map((item) => {
-    const hit = index.get(item.platform)?.get(item.title);
+function attachEnglish(items: (HotItem & { board_hashid?: string })[], index: ReturnType<typeof loadBriefIndex>) {
+  return items.map(item => {
+    const platform = item.board_hashid ? platformByBoard.get(item.board_hashid) : item.platform;
+    const key = observationKey(item);
+    const hit = platform && key ? index.get(platform)?.get(key) : undefined;
     return hit ? { ...item, title_en: hit.title_en, gloss: hit.gloss } : item;
   });
 }
@@ -53,7 +45,7 @@ export function registerListHotTopics(server: McpServer): void {
         .enum(FREE_CATEGORIES)
         .optional()
         .describe(
-          'A vertical, instead of a platform: "news", "tech", "ent", "community", "shopping", "finance", "government", "newspaper", "general" (mixed boards such as WeChat Official Accounts). government is the National Bureau of Statistics; newspaper returns page headlines from the current edition (front page, editorial) — not a ranking, no heat score. Returns every board in that vertical merged, three by default -- raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site. A board tagged with several verticals is returned under each of them, so `tech` includes the tech stories from WeChat Official Accounts even though that board is primarily mixed.',
+          'A vertical, instead of a platform: "news", "tech", "ent", "community", "shopping", "finance", "government", "newspaper", "general" (mixed boards such as WeChat Official Accounts). government is the National Bureau of Statistics; newspaper returns page headlines from the current edition (front page, editorial) — not a ranking, no heat score. Merges up to three boards by default. Raise `boards` to widen it. Use this when the user asks "what is hot in Chinese tech/finance/e-commerce" rather than naming a site. A board tagged with several verticals is returned under each of them, so `tech` includes the tech stories from WeChat Official Accounts even though that board is primarily mixed.',
         ),
       boards: z
         .number()
@@ -87,7 +79,7 @@ export function registerListHotTopics(server: McpServer): void {
         .enum(["zh", "en"])
         .default("zh")
         .describe(
-          'Use "en" for English text when the local brief has an exact platform and title match. Named board queries return the source titles. No model calls are made.',
+          'Use "en" for English text when the local brief has the same platform, title, URL, rank and source capture time. Named board queries return the source titles. No model calls are made.',
         ),
     },
     async ({ category, boards: wantBoardsArg, platform, board, limit, lang }) => {
@@ -110,18 +102,21 @@ export function registerListHotTopics(server: McpServer): void {
           const failed: string[] = [];
 
           try {
-            snap = await fetchCategorySnapshot(category);
+            snap = await fetchCategorySnapshot(category, undefined, wantBoards);
           } catch (err) {
             warnings.push(
               `snapshot unavailable (${err instanceof Error ? err.message : String(err)}); no successful local snapshot cache is available`,
             );
           }
           if (snap?.warning) warnings.push(snap.warning);
+          if (snap?.source === "disk" && snap.boards.length < Math.min(wantBoards, snap.ok)) {
+            warnings.push(`Cached snapshot contains ${snap.boards.length} boards. Wider coverage requires a live snapshot.`);
+          }
           if (!snap) {
             return errorContent(`No current or cached snapshot is available for "${category}". ${warnings.join("; ")}`);
           }
 
-          const items: HotItem[] = [];
+          const items: (HotItem & { board_hashid: string })[] = [];
           const boardsRead: Array<{ hashid: string; name: string; display: string }> = [];
 
           if (snap) {
@@ -159,6 +154,7 @@ export function registerListHotTopics(server: McpServer): void {
                   ...(item.description ? { summary: item.description } : {}),
                   ...(item.thumbnail ? { thumbnail: item.thumbnail } : {}),
                   platform: board.domain,
+                  board_hashid: board.hashid,
                   ...board.times,
                 });
               }
@@ -195,7 +191,7 @@ export function registerListHotTopics(server: McpServer): void {
             ...(lang === "en" && newest
               ? {
                   brief_date: newest.date,
-                  brief_note: `title_en and gloss come from that morning's brief capture, matched by exact title. That capture covers ${BRIEF_PLATFORMS.map((b) => b.id).join(", ")} only — a ${category} query is outside it, so zero hits here is expected, not a failure. For English on any other board, call explain_topic with a title.`,
+                  brief_note: briefNote,
                 }
               : {}),
             items: lang === "en" && newest ? attachEnglish(items, newest.index) : items,
@@ -272,8 +268,7 @@ export function registerListHotTopics(server: McpServer): void {
           ...(lang === "en" && newest
             ? {
                 brief_date: newest.date,
-                brief_note:
-                  "title_en and gloss come from that morning's capture, matched by exact title. Items without them were not covered by the brief.",
+                brief_note: briefNote,
               }
             : {}),
           items: lang === "en" && newest ? attachEnglish(outcome.items, newest.index) : outcome.items,

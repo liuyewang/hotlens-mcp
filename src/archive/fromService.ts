@@ -1,6 +1,14 @@
 import type { HotItem } from "../types.js";
 import { makeItem } from "../sources/types.js";
 
+/** Board identities shared by the archive reader and category brief matching. */
+export const SERVICE_BOARDS: Record<string, string> = {
+  weibo: "KqndgxeLl9",
+  douyin: "DpQvNABoNE",
+  zhihu: "mproPpoq6O",
+  bilibili: "74KvxwokxM",
+};
+
 export interface ServiceBoardResponse {
   error?: boolean;
   msg?: string;

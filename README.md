@@ -103,11 +103,13 @@ list_hot_topics({ category: "shopping", boards: 4, limit: 10 })
 list_hot_topics({ platform: "weibo", lang: "en", limit: 5 })
 ```
 
-`category` accepts `news`, `tech`, `ent`, `community`, `shopping`, `finance`, `government`, `newspaper` or `general`. It combines up to three available boards by default. Set `boards` to sample more.
+`category` accepts `news`, `tech`, `ent`, `community`, `shopping`, `finance`, `government`, `newspaper` or `general`. It combines up to three available boards by default. The repository build forwards larger `boards` requests to the service. In 0.10.2 the default three-board limit still applies. For a wider sample, use [the category API](https://api.hotlens.ai/v1/snapshot/ent?boards=8).
 
 Items include `title`, `url`, `platform` and `fetched_at`, with rank and heat where available. Check `warnings` and `stale` before reporting results.
 
-On platform and category queries, `lang: "en"` looks for an exact platform and title match in the latest **local** brief. Matches gain `title_en` and `gloss` without a model call. A named `board` query skips this step.
+With `lang: "en"`, platform and category queries can add `title_en` and `gloss` from the latest **local** brief without a model call. A named `board` query skips this step.
+
+**Version 0.10.2** matches by platform and title alone. Before citing English context, verify the URL, rank and source capture time against the corresponding `https://api.hotlens.ai/brief/YYYY-MM-DD` edition. The repository build checks all five fields and omits the English text when the capture time is unknown. Direct platform reads may therefore return only the original titles.
 
 ### `list_boards`
 

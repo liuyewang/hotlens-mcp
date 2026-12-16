@@ -43,10 +43,7 @@ mkdirSync(archiveDir, { recursive: true });
 /**
  * Prepare a real BriefDay on disk from the live `/brief` endpoint, in the same
  * envelope `src/brief/store.ts` reads: `{ date, generated_at, model, boards:
- * [{ platform, platform_en, date, generated_at, model, items }] }`. The live
- * endpoint does not carry the Chinese source title; that field is left absent
- * rather than fabricated — exact-title matching simply yields no hit, which the
- * note already describes as the honest outcome.
+ * [{ platform, platform_en, date, generated_at, model, items }] }`. Keep source identity fields for observation matching.
  */
 async function prepareBrief() {
   const existing = readdirSync(briefDir).filter((n) => n.endsWith(".json"));
@@ -76,6 +73,8 @@ async function prepareBrief() {
       model: live.model,
       items: board.items.map((item) => ({
         rank: item.rank,
+        title: item.title,
+        source_fetched_at: item.source_fetched_at ?? null,
         url: item.url,
         ...(item.heat ? { heat: item.heat } : {}),
         title_en: item.title_en,
