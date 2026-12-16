@@ -40,6 +40,7 @@ p,blockquote {font-size:clamp(17px,2vw,19px); line-height:1.6; max-width:68ch}
 .lead {color:var(--muted); font-size:clamp(19px,2.5vw,23px)}
 [download] {display:inline-block; padding:12px 19px; background:var(--blue); color:white; border-radius:30px; text-decoration:none; font-weight:650}
 [download]:hover {background:var(--ink)}
+#python summary {cursor:pointer; color:var(--blue); padding:14px 0; font-weight:600}
 figure {margin:32px 0; padding:22px 0; border-block:1px solid var(--line)}
 figcaption {font-size:18px; font-weight:650}
 ol {display:grid; grid-template-columns:repeat(7,1fr); gap:clamp(3px,1vw,9px); padding:0; list-style:none; text-align:center; font-variant-numeric:tabular-nums}
@@ -80,6 +81,11 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 <p class="lead">Of 152 Douyin videos in ten English briefs, 36 appeared more than once. One turned up in five editions. <a href="#next-day">See which videos returned the next day</a>.</p>
 <a href="/douyin-ranks-2026-12-06-to-16.csv" download>Download 199 rankings (CSV)</a>
  &nbsp; <a href="#cite">Cite this dataset</a>
+<details id="python">
+<summary>Use Python or download from GitHub</summary>
+<p>If you get HTTP 403, use the same files on GitHub. The <a href="https://raw.githubusercontent.com/liuyewang/hotlens-mcp/7417c3859fadaec5606296e541286f622aab9208/site/douyin-ranks-2026-12-06-to-16.csv">199 edition rankings</a> and <a href="https://raw.githubusercontent.com/liuyewang/hotlens-mcp/7417c3859fadaec5606296e541286f622aab9208/site/douyin-evening-captures-2026-12-14-to-15.csv">58 evening observations</a> come from separate samples.</p>
+<p>Open the <a href="https://github.com/liuyewang/hotlens-mcp#how-often-did-the-same-douyin-video-appear-at-a-different-rank">pandas example in the README</a> to compare video URLs and ranks across captures.</p>
+</details>
 <figure>
 <figcaption>One <a href="https://www.douyin.com/video/7683484394523619200">video</a> across seven December dates</figcaption>
 <ol aria-label="December edition dates and Douyin ranks">

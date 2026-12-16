@@ -24,3 +24,16 @@ test("agents get a text guide to the public brief and source timestamps", () => 
     if (page.hash) assert.ok(html.includes('id="' + page.hash.slice(1) + '"'), url);
   }
 });
+
+test("readers and agents can fetch both Douyin CSVs from the pandas example's revision", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const base = readme.match(/base = "(https:\/\/raw\.githubusercontent\.com\/liuyewang\/hotlens-mcp\/[a-f0-9]{40}\/site\/)"/)?.[1];
+  assert.ok(base);
+  for (const file of ["douyin-rankings-dec-2026.html", "llms.txt"]) {
+    const text = read(file);
+    for (const csv of ["douyin-ranks-2026-12-06-to-16.csv", "douyin-evening-captures-2026-12-14-to-15.csv"]) {
+      assert.ok(text.includes(base + csv), file + " is missing the mirror for " + csv);
+    }
+    assert.ok(text.includes("https://github.com/liuyewang/hotlens-mcp#how-often-did-the-same-douyin-video-appear-at-a-different-rank"));
+  }
+});
