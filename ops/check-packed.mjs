@@ -1,5 +1,5 @@
 // Exercise the actual tarball as a new consumer. Resolver access is needed only
-// for npm install. The MCP requests use fixtures and never contact a source.
+// for npm install. MCP requests use fixtures unless --live is explicitly requested.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,6 +11,10 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const [mode, published, ...extra] = process.argv.slice(2);
+const live = mode === "--live";
+assert.ok((!mode || live) && (published === undefined || /^\d+\.\d+\.\d+$/.test(published)) && !extra.length,
+  "Usage: npm run test:pack -- [--live [published-version]]");
 const dir = mkdtempSync(join(tmpdir(), "hotlens-package-"));
 const client = new Client({ name: "packed-check", version: "1" });
 const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], {
@@ -18,19 +22,19 @@ const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_ex
 });
 
 try {
-  npm(root, "pack", "--ignore-scripts", "--silent", "--pack-destination", dir);
+  if (!published) npm(root, "pack", "--ignore-scripts", "--silent", "--pack-destination", dir);
   writeFileSync(join(dir, "package.json"), '{"private":true}');
   npm(dir, "install", "--ignore-scripts", "--no-fund", "--no-audit", "--engine-strict",
-    "./" + pkg.name + "-" + pkg.version + ".tgz");
+    "--registry=https://registry.npmjs.org", published ? pkg.name + "@" + published : "./" + pkg.name + "-" + pkg.version + ".tgz");
   const installed = join(dir, "node_modules", pkg.name);
   const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
-  assert.equal(manifest.version, pkg.version);
+  assert.equal(manifest.version, published ?? pkg.version);
   assert.deepEqual(manifest.bin, pkg.bin);
   for (const path of Object.values(manifest.bin)) {
     assert.ok(readFileSync(join(installed, path), "utf8").startsWith("#!/usr/bin/env node"));
   }
   const fixture = join(dir, "fixture.mjs");
-  writeFileSync(fixture, `
+  if (!live) writeFileSync(fixture, `
     globalThis.fetch = async url => {
       if (String(url) === "https://api.hotlens.ai/v1/catalogue") {
         return Response.json({data: [{hashid:"WxPub00001",name:"微信公众号",domain:"mp.weixin.qq.com"}]});
@@ -44,12 +48,13 @@ try {
     };
   `);
   await client.connect(new StdioClientTransport({
-    command: process.execPath, args: ["--import", pathToFileURL(fixture).href, join(installed, manifest.bin[pkg.name])],
+    command: process.execPath, args: [...(live ? [] : ["--import", pathToFileURL(fixture).href]), join(installed, manifest.bin[pkg.name])],
     cwd: dir, env: { HOME: dir, USERPROFILE: dir },
   }));
   assert.equal(client.getServerVersion().name, pkg.name);
-  assert.equal(client.getServerVersion().version, pkg.version);
-  assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(),
+  assert.equal(client.getServerVersion().version, manifest.version);
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(t => t.name).sort(),
     ["cross_platform_view", "explain_topic", "get_history", "list_boards", "list_hot_topics"]);
   async function call(name, args) {
     const result = await client.callTool({ name, arguments: args });
@@ -57,13 +62,39 @@ try {
     return JSON.parse(result.content[0].text);
   }
   assert.equal((await call("get_history", {})).total_dates, 0);
-  const day = await call("get_history", { source: "public_brief", date: "2026-12-10" });
-  assert.equal(day.items[0].title_en, "Example");
-  assert.equal(day.items[0].correction.note, "Updated.");
+  if (live) {
+    const schema = tools.find(t => t.name === "get_history").inputSchema.properties;
+    assert.ok(schema.source && schema.story_url, "Installed get_history lacks public citation support");
+    const args = { source: "public_brief" };
+    const edition = await call("get_history", { ...args, platform: "weibo", limit: 1 });
+    assert.equal(edition.source, args.source);
+    assert.equal(edition.items.length, 1);
+    const [row] = edition.items;
+    assert.equal(row.board, "weibo");
+    assert.equal(row.rank, 1);
+    assert.match(row.title, /\S/);
+    assert.match(row.title_en, /[A-Za-z]/);
+    assert.ok(Number.isFinite(Date.parse(row.source_fetched_at)));
+    assert.match(row.url, /^https:\/\/s\.weibo\.com\//);
+    assert.ok(row.story_json_url.startsWith(`https://api.hotlens.ai/brief/${edition.date}/weibo/`));
+    assert.match(row.story_url, /^https:\/\/hotlens\.ai\//);
+    for (const story_url of [row.story_url, row.story_json_url]) {
+      const single = await call("get_history", { ...args, story_url });
+      assert.equal(single.scope, "story");
+      assert.equal(single.date, edition.date);
+      assert.equal(single.source_url, row.story_json_url);
+      assert.deepEqual(single.items, [row]);
+    }
+    console.log("Public citation OK", row.story_json_url);
+  } else {
+    const day = await call("get_history", { source: "public_brief", date: "2026-12-10" });
+    assert.equal(day.items[0].title_en, "Example");
+    assert.equal(day.items[0].correction.note, "Updated.");
+    const matches = await call("list_boards", { query: "WeChat Official Accounts" });
+    assert.equal(matches.boards[0].hashid, "WxPub00001");
+  }
   assert.equal((await call("get_history", {})).total_dates, 0);
-  const matches = await call("list_boards", { query: "WeChat Official Accounts" });
-  assert.equal(matches.boards[0].hashid, "WxPub00001");
-  console.log("Packed client OK", pkg.version, process.version);
+  console.log(published ? "npm client OK" : "Local tarball OK", manifest.version, process.version);
 } finally {
   try { await client.close(); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
