@@ -104,3 +104,45 @@ test("Douyin video ranks and hot searches have distinct prompt and citation labe
     assert.equal(prompt.split("\n")[0], "Board: " + expected);
   }
 });
+
+test("repeat captures reuse only complete readings of the same source and model input", async t => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    calls.push(JSON.parse(String(init.body)).messages[1].content);
+    const items = [1, 2].map(i => ({ i, en: "Reading " + calls.length, gloss: "Context." }));
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ items }) } }] });
+  });
+  const config = { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" };
+  const stamp = "2025-12-10T14:00:27.021Z";
+  const rows = [1, 2].map(rank => ({
+    rank, title: "示例", url: "https://example.org/" + rank, heat: "20", summary: "摘要",
+    platform: "bilibili" as const, fetched_at: stamp, source_fetched_at: stamp,
+  }));
+  const first = await briefBoard("bilibili", "Bilibili", rows, "2025-12-11", config);
+  const next = (items = rows, prev = first, model = config) =>
+    briefBoard("bilibili", "Bilibili", items, "2025-12-12", model, prev);
+  const reused = await next();
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes(stamp));
+  assert.deepEqual(reused.items, first.items);
+  assert.equal(reused.date, "2025-12-12");
+  assert.equal(reused.generated_at, first.generated_at);
+  for (const change of [{ rank: 4 }, { title: "另一条" }, { url: "https://example.org/4" },
+    { summary: "新摘要" }, { heat: "21" }, { source_fetched_at: "2025-12-10T14:01:00Z" }]) {
+    const n = calls.length;
+    await next([rows[0], { ...rows[1], ...change }]);
+    assert.equal(calls.length, n + 1);
+  }
+  const n = calls.length;
+  await next(rows, { ...first, missing: 1 });
+  await next(rows, { ...first, items: first.items.slice(1) });
+  await next(rows, { ...first, input_hash: undefined });
+  await next(rows, { ...first, items: first.items.map(x => ({ ...x, gloss: "" })) });
+  await next(rows, first, { ...config, model: "other" });
+  await next(rows, first, { ...config, baseUrl: "https://other.invalid" });
+  assert.equal(calls.length, n + 6);
+  const unknown = rows.map(row => ({ ...row, source_fetched_at: "" }));
+  const noStamp = await next(unknown);
+  await next(unknown, noStamp);
+  assert.equal(calls.length, n + 8);
+});

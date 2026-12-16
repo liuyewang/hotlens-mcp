@@ -5,7 +5,7 @@ import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
 import { archiveStats, saveDay, todayLocal } from "./store.js";
 import { SERVICE_BOARDS, parseServiceBoard, type ServiceBoardResponse } from "./fromService.js";
 import { BRIEF_PLATFORMS, briefBoard } from "../brief/enrich.js";
-import { loadBriefs, saveBriefs } from "../brief/store.js";
+import { listBriefDates, loadBriefs, saveBriefs } from "../brief/store.js";
 import { loadConfig } from "../config.js";
 import type { HotItem } from "../types.js";
 
@@ -60,6 +60,12 @@ async function main(): Promise<void> {
     ? await fetchFromService(50)
     : await fetchFromPlatforms(availablePlatforms(), 50, { deadlineMs: 45_000 });
 
+  if (outcome.items.length === 0) {
+    console.error("[hotlens archive] captured nothing — every source failed. Not a success.");
+    process.exitCode = 1;
+    return;
+  }
+
   const grouped: Record<string, HotItem[]> = {};
   for (const item of outcome.items) {
     const key = String(item.platform);
@@ -85,11 +91,6 @@ async function main(): Promise<void> {
       (outcome.failed.length ? ` failed=${outcome.failed.join(",")}` : ""),
   );
 
-  if (outcome.items.length === 0) {
-    console.error("[hotlens archive] captured nothing — every source failed. Not a success.");
-    process.exitCode = 1;
-  }
-
   // The English brief is a derived reading of the snapshot above, written to
   // its own directory so the raw record stays untouched and re-generatable.
   const config = loadConfig();
@@ -101,6 +102,8 @@ async function main(): Promise<void> {
   } else {
     const boards = [];
     const briefStart = Date.now();
+    const lastDate = listBriefDates().find(d => d <= date);
+    const prior = lastDate ? loadBriefs(lastDate) : null;
     for (const spec of BRIEF_PLATFORMS) {
       const items = grouped[spec.id];
       if (!items?.length) {
@@ -111,11 +114,13 @@ async function main(): Promise<void> {
       try {
         // 20 per board: enough to characterise the day, few enough that one
         // request stays inside the model's comfort zone.
-        const brief = await briefBoard(spec.id, spec.label, items.slice(0, 20), date, config.llm);
+        const previous = prior?.boards.find(board => board?.platform === spec.id);
+        const brief = await briefBoard(spec.id, spec.label, items.slice(0, 20), date, config.llm, previous);
+        const action = brief.items === previous?.items ? "reused" : "translated";
         boards.push(brief);
         const wall = ((Date.now() - t0) / 1000).toFixed(1);
         console.log(
-          `[hotlens brief] ${spec.id}: ${brief.items.length}/${items.slice(0, 20).length} translated in ${wall}s` +
+          `[hotlens brief] ${spec.id}: ${brief.items.length}/${items.slice(0, 20).length} ${action} in ${wall}s` +
             (brief.missing ? ` (${brief.missing} skipped by the model)` : ""),
         );
       } catch (err) {

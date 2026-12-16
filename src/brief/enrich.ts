@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { observationKey } from "./store.js";
 import type { LlmConfig } from "../config.js";
 import { chatJson } from "../enrich/llm.js";
 import type { HotItem } from "../types.js";
@@ -26,6 +28,8 @@ export interface BoardBrief {
   generated_at: string;
   model: string;
   items: BriefItem[];
+  /** Only present for a single known capture. Legacy readings are never reused. */
+  input_hash?: string;
   /** Items the model skipped. Kept visible rather than silently dropped. */
   missing?: number;
 }
@@ -127,6 +131,7 @@ export async function briefBoard(
   items: HotItem[],
   date: string,
   config: LlmConfig,
+  previous?: BoardBrief,
 ): Promise<BoardBrief> {
   const label = platform === "douyin" ? douyinBriefLabel(items) : defaultLabel;
   if (items.length === 0) {
@@ -146,14 +151,31 @@ export async function briefBoard(
     ...(item.summary ? { d: item.summary.slice(0, 120) } : {}),
   }));
 
+  // Date the evidence, not the edition. An unchanged board can span multiple editions.
+  const stamp = items[0].source_fetched_at;
+  const captured = stamp ? Date.parse(stamp) : NaN;
+  const known = stamp && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(stamp)
+    && captured <= Date.now() && new Date(captured).toISOString().slice(0, 10) === stamp.slice(0, 10)
+    && items.every(item => item.platform === platform && item.source_fetched_at === stamp && observationKey(item));
+  const when = known ? `Board captured: ${stamp}` : `Edition date: ${date}`;
+  const prompt = `Board: ${label}\n${when}\nHeadlines:\n${JSON.stringify(payload)}`;
+  const hash = known ? createHash("sha256")
+    .update(JSON.stringify([config.baseUrl, config.model, SYSTEM_PROMPT, prompt, groundedReading.toString()])).digest("hex") : undefined;
+  if (hash && previous?.input_hash === hash && !previous.missing &&
+      previous.model === config.model && previous.platform === platform && previous.platform_en === label &&
+      Date.parse(previous.generated_at) >= captured && Date.parse(previous.generated_at) <= Date.now() &&
+      Array.isArray(previous.items) && previous.items.length === items.length &&
+      previous.items.every((row, i) => row && observationKey(row) === observationKey(items[i]) &&
+        row.heat === items[i].heat && typeof row.title_en === "string" && row.title_en.trim() &&
+        typeof row.gloss === "string" && row.gloss.trim())) {
+    return { ...previous, date };
+  }
+
   const reply = await chatJson(
     config,
     [
       { role: "system", content: SYSTEM_PROMPT },
-      {
-        role: "user",
-        content: `Board: ${label}\nDate: ${date}\nHeadlines:\n${JSON.stringify(payload)}`,
-      },
+      { role: "user", content: prompt },
     ],
     45000,
   );
@@ -203,6 +225,7 @@ export async function briefBoard(
     generated_at: new Date().toISOString(),
     model: config.model,
     items: briefItems,
+    ...(hash ? { input_hash: hash } : {}),
     ...(missing ? { missing } : {}),
   };
 }
