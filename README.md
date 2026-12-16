@@ -156,7 +156,18 @@ Returns each platform's rank for that topic, plus `platforms_silent`. A `null` r
 
 ### `get_history`
 
-Read back past days from the local archive. Useful for "when did this start" questions that a live feed cannot answer.
+By default this tool stays offline. Call it without arguments to list local dates, or pass a date to read a local snapshot. Local English output requires a previously generated brief.
+
+**Repository build only.** Check that your client lists `source` in the tool schema before trying these calls. npm 0.10.2 only reads local history. On that version, use [the public brief](https://api.hotlens.ai/brief) directly.
+
+```js
+get_history({ source: "public_brief", platform: "weibo", limit: 3 })
+get_history({ source: "public_brief", date: "2026-12-14", platform: "zhihu", limit: 5 })
+```
+
+Public mode works on a fresh installation. It makes one request to `api.hotlens.ai` for the latest available edition or the requested date. Platform and limit filters run locally. The response includes original Chinese headlines and AI-generated English, regardless of `lang`. No model key or local archive is needed.
+
+Check the returned edition date and cite `source_url` alongside each item's original link. Missing dates return an error. Public mode leaves the local archive untouched.
 
 ---
 

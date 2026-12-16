@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerGetHistory } from "../src/tools/getHistory.js";
+
+const date = "2026-12-14";
+const item = { rank: 1, title: "原题", url: "https://example.org/1", title_en: "Headline",
+  gloss: "Context", source_fetched_at: "2026-12-13T14:00:08Z" };
+const brief = { date, generated_at: "2026-12-14T01:10:00Z", boards: [
+  { platform: "zhihu", items: [{ ...item, source_fetched_at: null }] },
+  { platform: "weibo", items: [item, { ...item, rank: 2 }] },
+] };
+
+async function connect(t: TestContext) {
+  const env = process.env;
+  const root = mkdtempSync(join(tmpdir(), "brief-mcp-"));
+  process.env = { ...env, HOTLENS_ARCHIVE_DIR: root, HOTLENS_BRIEF_DIR: root };
+  const client = new Client({ name: "reader", version: "1" });
+  const server = new McpServer({ name: "test", version: "1" });
+  registerGetHistory(server);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  t.after(async () => {
+    await client.close();
+    await server.close();
+    process.env = env;
+    rmSync(root, { recursive: true, force: true });
+  });
+  await server.connect(a);
+  await client.connect(b);
+  return async (args: Record<string, unknown>) => {
+    const r = await client.callTool({ name: "get_history", arguments: args });
+    const text = (r.content as { text: string }[])[0].text;
+    if (r.isError) throw Error(text);
+    return JSON.parse(text);
+  };
+}
+
+test("a fresh client can explicitly read public bilingual items while local history stays offline", async t => {
+  const read = await connect(t);
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    requests.push(String(url));
+    return Response.json(brief);
+  });
+  assert.equal((await read({})).total_dates, 0);
+  await assert.rejects(read({ date, lang: "en" }), /Nothing archived/);
+  assert.equal(requests.length, 0);
+  const latest = await read({ source: "public_brief", platform: "weibo", limit: 1 });
+  assert.deepEqual(latest.items, [{ ...item, board: "weibo" }]);
+  assert.equal(latest.source_url, "https://api.hotlens.ai/brief/" + date);
+  assert.equal(latest.generated_at, brief.generated_at);
+  const day = await read({ source: "public_brief", date, lang: "en" });
+  assert.equal(day.items[0].source_fetched_at, null);
+  assert.equal(day.items.length, 3);
+  assert.equal((await read({})).total_dates, 0);
+  assert.deepEqual(requests, ["https://api.hotlens.ai/brief", latest.source_url]);
+});
+
+test("missing and invalid public editions never substitute other dates or private records", async t => {
+  const read = await connect(t);
+  const args = { source: "public_brief", date };
+  const responses = [new Response(null, { status: 404 }), new Response(null, { status: 503 }),
+    Response.json({ ...brief, date: "2026-12-13" }), Response.json({ ...brief, boards: [] }),
+    Response.json(brief)];
+  const mock = t.mock.method(globalThis, "fetch", async () => responses.shift());
+  await assert.rejects(read({ ...args, date: "2026-02-30" }), /valid YYYY-MM-DD/);
+  assert.equal(mock.mock.callCount(), 0);
+  for (const pattern of [/404/, /503/, /date/i, /invalid/i]) await assert.rejects(read(args), pattern);
+  await assert.rejects(read({ ...args, platform: "unlisted" }), /platform/i);
+  assert.equal(mock.mock.callCount(), 5);
+});

@@ -1,21 +1,24 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { archiveStats, listDays, loadDay, isValidDate, todayLocal } from "../archive/store.js";
+import { publicBrief } from "../brief/public.js";
 import { loadBriefs } from "../brief/store.js";
 
 export function registerGetHistory(server: McpServer): void {
   server.tool(
     "get_history",
-    "Read a board as it looked on a past date, from this machine's local archive. This is the only way to see the past: every live source only serves the present, and the archive starts from the day it was first captured, so there is nothing before that. Use it when the user asks what was trending yesterday, or when they want to compare today against an earlier day. Call it with no arguments to find out which dates exist.",
+    'Browse local history or use source="public_brief" for free English headlines, original Chinese titles, ranks and source links from HotLens. No account or model key needed. Omit the date for the latest public edition or to list local dates.',
     {
+      source: z.enum(["local", "public_brief"]).default("local")
+        .describe("Local reads stay offline. Public mode requests the latest or dated brief from api.hotlens.ai and always includes both languages."),
       date: z
         .string()
         .optional()
-        .describe('An archived date as YYYY-MM-DD, e.g. "2026-12-01". Omit to list the dates that exist.'),
+        .describe('An archived date as YYYY-MM-DD, e.g. "2026-12-01". Omit for the latest public edition or a list of local dates.'),
       platform: z
         .string()
         .optional()
-        .describe('Restrict to one platform or board domain, e.g. "weibo" or "bbs.hupu.com".'),
+        .describe('Filter by platform ID, e.g. "weibo". Board domains are local only.'),
       limit: z
         .number()
         .int()
@@ -27,10 +30,11 @@ export function registerGetHistory(server: McpServer): void {
         .enum(["zh", "en"])
         .default("zh")
         .describe(
-          'Output language. "en" returns the English title and a one-sentence gloss for the five core boards (weibo, douyin, baidu, zhihu, bilibili); the brief is generated once a day at capture time, so it exists only for dates the archive ran with a model key configured.',
+          'Local only. "en" reads a previously generated local brief. Public briefs are bilingual.',
         ),
     },
-    async ({ date, platform, limit, lang }) => {
+    async ({ source, date, platform, limit, lang }) => {
+      if (source === "public_brief") return publicBrief(date, platform, limit);
       const stats = archiveStats();
 
       if (!date) {
@@ -41,7 +45,7 @@ export function registerGetHistory(server: McpServer): void {
           total_dates: dates.length,
           note:
             dates.length === 0
-              ? "Nothing archived yet. The archive fills one day at a time once `hotlens-archive` runs on a schedule; it cannot be backfilled, because live sources do not serve the past."
+              ? "No local snapshots yet. To read the latest bilingual edition online, call get_history with source=public_brief."
               : "Pass one of these dates to read that day. Snapshots begin at the first day archiving ran — earlier dates will never appear.",
         };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }] };
