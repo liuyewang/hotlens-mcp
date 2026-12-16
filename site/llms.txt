@@ -46,4 +46,5 @@ Keep the platform, rank and original URL with each citation. Attribute an Englis
 ## Use an MCP client
 
 - [Local installation](https://hotlens.ai/#install) for Node.js clients.
+- For English on a fresh installation, call get_history with `{"source":"public_brief","platform":"weibo","limit":3}`. Keep the edition date, original title, AI translation, rank, source_fetched_at, original URL, story_json_url and any correction. Missing capture times are unknown. Without source, get_history reads local history.
 - [MCP tool reference](https://github.com/liuyewang/hotlens-mcp) for examples and optional model configuration. On-demand explanations require a model key and may incur charges.

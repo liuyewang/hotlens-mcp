@@ -253,3 +253,30 @@ test("the no-install Weibo prompt matches the README and selects the full text i
   await button.listeners.click();
   assert.equal(selection.ranges[0].node, code);
 });
+
+test("the first installed prompt reads English without local history and copies independently of the config", async () => {
+  const readme = read("README.md");
+  const setup = readme.split("## Quick start")[1].split("## What you get")[0];
+  const install = read("site/index.html").split('id="install"')[1].split("</section>")[0];
+  const card = install.split('id="first-brief"')[1];
+  assert.ok(card);
+  const prompt = card.match(/<code>([^<]+)<\/code>/)[1];
+  assert.equal(prompt, setup.split("```text\n")[1].split("```")[0].trim());
+  assert.match(prompt, /get_history/);
+  const args = JSON.parse(prompt.match(/\{[^}]+\}/)[0]);
+  assert.deepEqual(args, {source:"public_brief", platform:"weibo", limit:3});
+  assert.ok(read("site/llms.txt").includes(JSON.stringify(args)));
+  assert.match(prompt, /source_fetched_at/);
+  assert.match(prompt, /correction/i);
+  assert.match(prompt, /story_json_url/);
+  assert.match(card, /data-copy="" aria-label="Copy English brief prompt"/);
+  const code = { textContent: prompt };
+  const button = makeButton({ copy: "", code });
+  let copied;
+  runCopyScript({ buttons: [button], writeText: async text => { copied = text; } });
+  await button.listeners.click();
+  assert.equal(copied, prompt);
+  const { selection } = runCopyScript({ buttons: [button] });
+  await button.listeners.click();
+  assert.equal(selection.ranges[0].node, code);
+});
