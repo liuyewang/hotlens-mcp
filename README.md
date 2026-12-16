@@ -110,10 +110,13 @@ An asterisk marks a board listed under multiple categories. Count each `hashid` 
 Query a category, a platform or a specific board.
 
 ```
+list_hot_topics({ limit: 1 }) // One headline per available default platform
 list_hot_topics({ category: "finance", limit: 10 })
 list_hot_topics({ category: "shopping", boards: 4, limit: 10 })
 list_hot_topics({ platform: "weibo", lang: "en", limit: 5 })
 ```
+
+For a quick scan, start with `limit: 1`. The limit applies **per platform**. With all seven default sources available, this returns seven items. An empty request asks for up to 20 per platform (140 total). If you need a deeper ranking from the same observation, ask for that depth once and select the first items locally. A later, larger request can fetch fresh data. Keep each result’s own `fetched_at`.
 
 `category` accepts `news`, `tech`, `ent`, `community`, `shopping`, `finance`, `government`, `newspaper` or `general`. It combines up to three available boards by default. The repository build forwards larger `boards` requests to the service. In 0.10.2 the default three-board limit still applies. For a wider sample, use [the category API](https://api.hotlens.ai/v1/snapshot/ent?boards=8).
 
