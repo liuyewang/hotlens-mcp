@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/hotlens-mcp.svg)](https://www.npmjs.com/package/hotlens-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.liuyewang%2Fhotlens--mcp-blue)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.liuyewang%2Fhotlens-mcp/versions/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Glama MCP listing](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp/badge)](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp)
+[![Glama tool rating](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp/badges/score.svg)](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp)
 
 **Follow Chinese trending topics in English and check the original sources.**
 
@@ -38,7 +38,11 @@ Keep any correction date and note. If a story link is missing, cite
 the dated edition. A ranking alone cannot verify a headline’s claims.
 ```
 
-**No TopHub key is needed for public reads.** Leave that field blank if a directory shows it. Follow the [quick start](#quick-start) to run the five tools locally.
+### Checking HotLens on Glama
+
+Browse the five tools and their ratings on [Glama](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp). Its setup guide may show older options. **No TopHub key is needed for public reads.** Leave that field blank. The npm 0.10.2 client no longer accepts `toutiao` or `wechat` as platform names. For WeChat Official Accounts, use the board ID below.
+
+Follow the [quick start](#quick-start) to run the tools locally. Check the [official MCP Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.liuyewang%2Fhotlens-mcp/versions/latest) for the published package and optional settings.
 
 ### Check your installation without a key
 
