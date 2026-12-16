@@ -1,7 +1,9 @@
 """Print up to 20 scheduled Weibo rankings as JSON Lines. Python 3.10+, no key."""
 import json
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
+from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 BASE = "https://api.hotlens.ai"
@@ -15,12 +17,16 @@ def read(path):
         return json.load(response)
 
 
-def translations(stamp):
+def translations(stamp, captured, now):
     """Treat the English edition as optional. Duplicate matches are ambiguous."""
     matches = {}
     try:
         day = read("/brief")
         edition = date.fromisoformat(day["date"]).isoformat()
+        generated = datetime.fromisoformat(day["generated_at"].replace("Z", "+00:00"))
+        if generated.tzinfo is None or not captured <= generated <= now:
+            return {}
+        prefix = f"https://hotlens.ai/?brief={edition}&board=weibo&story="
         for board in day["boards"]:
             if board["platform"] != "weibo":
                 continue
@@ -34,11 +40,18 @@ def translations(stamp):
                 matches[key] = {}
                 title = item.get("title_en")
                 if isinstance(title, str) and title.strip():
-                    matches[key] = {"title_en": title, "brief_url": f"{BASE}/brief/{edition}"}
-                    for field in ("story_url", "correction"):
+                    matches[key] = dict(title_en=title, brief_url=f"{BASE}/brief/{edition}",
+                                        generated_at=day["generated_at"])
+                    link = item.get("story_url")
+                    if isinstance(link, str) and link.startswith(prefix):
+                        story = re.fullmatch(r"([a-z0-9]{1,13})#story", link[len(prefix):])
+                        if story:
+                            matches[key]["story_url"] = link
+                            matches[key]["story_json_url"] = f"{BASE}/brief/{edition}/weibo/{story[1]}"
+                    for field in ("gloss", "correction"):
                         if field in item:
                             matches[key][field] = item[field]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (HTTPException, OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
     return matches
 
@@ -51,7 +64,8 @@ def snapshot(now=None):
     if not isinstance(stamp, str):
         raise ValueError("unknown capture time")
     captured = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-    if captured.tzinfo is None or not timedelta() <= (now or datetime.now(timezone.utc)) - captured <= timedelta(hours=26):
+    now = now or datetime.now(timezone.utc)
+    if captured.tzinfo is None or not timedelta() <= now - captured <= timedelta(hours=26):
         raise ValueError("unknown or out-of-window capture time")
 
     rows = []
@@ -64,7 +78,7 @@ def snapshot(now=None):
                          source_fetched_at=stamp, board_url=BASE + PATH))
     if not rows:
         raise ValueError("empty board")
-    english = translations(stamp)
+    english = translations(stamp, captured, now)
     for row in rows:
         row.update(english.get((row["rank"], row["title"], row["url"]), {}))
     return rows
@@ -73,7 +87,7 @@ def snapshot(now=None):
 if __name__ == "__main__":
     try:
         results = snapshot()
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (HTTPException, OSError, ValueError, KeyError, TypeError) as exc:
         sys.exit(f"No usable Weibo snapshot ({exc}). Try again later.")
     for result in results:
         print(json.dumps(result, ensure_ascii=False))

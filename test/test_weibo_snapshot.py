@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timezone
+from http.client import IncompleteRead
 from unittest.mock import patch
 
 from examples import weibo_snapshot as weibo
@@ -9,13 +10,14 @@ STAMP = "2026-12-13T14:00:00Z"
 ROW = dict(rank=1, title="微博热搜", url="https://s.weibo.com/weibo?q=test", extra="60万")
 BOARD = dict(hashid="KqndgxeLl9", source_fetched_at=STAMP, stale=False,
              degraded=False, items=[ROW])
-EN = dict(**ROW, source_fetched_at=STAMP, title_en="Weibo Hot Search",
+GENERATED = "2026-12-14T01:10:00.000Z"
+EN = dict(**ROW, gloss="An explanation.", source_fetched_at=STAMP, title_en="Weibo Hot Search",
           correction={"date": "2026-12-14", "note": "Updated."},
           story_url="https://hotlens.ai/?brief=2026-12-14&board=weibo&story=x#story")
 
 
 def edition(*items):
-    return dict(date="2026-12-14", boards=[dict(platform="weibo", items=list(items))])
+    return dict(date="2026-12-14", generated_at=GENERATED, boards=[dict(platform="weibo", items=list(items))])
 
 
 class WeiboTest(unittest.TestCase):
@@ -31,9 +33,27 @@ class WeiboTest(unittest.TestCase):
         self.assertEqual(row["story_url"], EN["story_url"])
         self.assertEqual(row["correction"], EN["correction"])
         self.assertEqual(row["brief_url"], "https://api.hotlens.ai/brief/2026-12-14")
+        self.assertEqual(row["generated_at"], GENERATED)
+        self.assertEqual(row["gloss"], EN["gloss"])
+        self.assertEqual(row["story_json_url"], "https://api.hotlens.ai/brief/2026-12-14/weibo/x")
+
+    def test_invalid_generation_only_removes_english(self):
+        for stamp in [None, "2026-12-13T13:59:59Z", "2026-12-14T01:31:00Z", GENERATED[:-1]]:
+            with self.subTest(stamp=stamp):
+                row, = self.read({**edition(EN), "generated_at": stamp})
+                self.assertEqual(row["title"], ROW["title"])
+                self.assertNotIn("title_en", row)
+
+    def test_invalid_story_links_keep_edition_citation(self):
+        for old, new in [("weibo", "zhihu"), ("2026-12-14", "2026-12-13"),
+                         ("hotlens.ai", "example.org"), ("=x#", "=../#")]:
+            row, = self.read(edition({**EN, "story_url": EN["story_url"].replace(old, new)}))
+            self.assertNotIn("story_json_url", row)
+            self.assertNotIn("story_url", row)
+            self.assertEqual(row["brief_url"], "https://api.hotlens.ai/brief/2026-12-14")
 
     def test_unmatched_or_ambiguous(self):
-        for brief in [TimeoutError(), {}, edition(EN, EN), {"boards": [], "date": "invalid"},
+        for brief in [TimeoutError(), IncompleteRead(b""), {}, edition(EN, EN), {"boards": [], "date": "invalid"},
                       *(edition({**EN, key: value}) for key, value in
                         [("title", "同名"), ("rank", 2), ("url", "https://s.weibo.com/b"),
                          ("source_fetched_at", None), ("source_fetched_at", "2026-12-13T14:01:00Z")])]:
