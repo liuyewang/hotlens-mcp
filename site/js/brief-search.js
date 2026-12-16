@@ -72,7 +72,15 @@ export function mountSearch(view, load, beijingTime, clipboard) {
   submit.disabled = false;
   let revision = 0;
   toggle.hidden = false;
+  // The reader's edition may differ from the result being reported.
+  const correction = document.querySelector("#brief-correction");
+  const datedDraft = correction?.href;
   function show(open) {
+    if (datedDraft) {
+      const draft = new URL(datedDraft);
+      if (open) draft.searchParams.delete("title");
+      correction.href = draft.href;
+    }
     panel.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
     (open ? field : toggle).focus();

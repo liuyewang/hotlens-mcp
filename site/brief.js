@@ -1,4 +1,4 @@
-import { mountSearch } from "./js/brief-search.js?v=20261216-16";
+import { mountSearch } from "./js/brief-search.js?v=20261216-17";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -224,13 +224,13 @@ export async function initLiveBrief(root, options = {}) {
     try {
       const view = await fetchBrief({ ...options, date });
       showDate(view.date);
-      mountSearch(view, loadEdition, beijingTime, options.clipboard);
       const correction = document.querySelector("#brief-correction");
       if (correction) {
         const draft = new URL(correction.href);
         draft.searchParams.set("title", "[Correction] " + view.date + " · ");
         correction.href = draft.href;
       }
+      mountSearch(view, loadEdition, beijingTime, options.clipboard);
       const generated = new Date(view.generatedAt);
       const webUrl = `https://hotlens.ai/?brief=${view.date}#brief`;
       const jsonUrl = `${BRIEF_URL}/${view.date}`;

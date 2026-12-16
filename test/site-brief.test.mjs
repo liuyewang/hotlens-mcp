@@ -656,6 +656,36 @@ test("archive searches match straight and curly apostrophes in official English 
   }
 });
 
+test("searching across editions keeps the correction draft free of dates and search terms", async t => {
+  const { mountSearch } = await import("../site/js/brief-search.js");
+  const previous = globalThis.document;
+  t.after(() => { globalThis.document = previous; });
+  const doc = installFakeDocument();
+  const elements = {};
+  doc.querySelector = selector => elements[selector] ??= new FakeElement(selector);
+  const panel = doc.querySelector("#brief-search");
+  panel.querySelector = doc.querySelector;
+  panel.hidden = true;
+  const toggle = doc.querySelector("#search-toggle");
+  toggle.focus = doc.querySelector("input").focus = () => {};
+  const draft = doc.querySelector("#brief-correction");
+  const base = "https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md";
+  const dated = base + "&title=%5BCorrection%5D+2026-12-03+%C2%B7+";
+  draft.href = dated;
+  mountSearch({ date: "2026-12-03", boards: [{items: []}] }, async date => ({
+    date, boards: [{platform: "weibo", label: "Weibo", items: [
+      {title: "Private query", gloss: "", url: "https://example.org/", rank: 1}
+    ]}]
+  }));
+  toggle.onclick();
+  elements.input.value = "private query";
+  await elements.button.onclick();
+  assert.equal(elements.ol.children.length, 1);
+  assert.equal(draft.href, base);
+  panel.onkeydown({key: "Escape"});
+  assert.equal(draft.href, dated);
+});
+
 test("search citations keep the board capture distinct from the edition and survive clipboard denial", async t => {
   const { mountSearch } = await import("../site/js/brief-search.js");
   const previous = globalThis.document;
