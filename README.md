@@ -576,6 +576,14 @@ To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotl
 
 RSS publication dates refer to the edition. The board feed shows the capture time in UTC and a dated JSON link above the preview. The daily feed lists capture times below the previews. Check both feeds for dated corrections, including changes to entries outside the preview. A reader may truncate the description or keep an older copy. Open the dated JSON to check the current wording before quoting it.
 
+### Filter bilingual headlines in n8n
+
+[Download the manual workflow](https://raw.githubusercontent.com/liuyewang/hotlens-mcp/main/examples/bilingual-headlines.n8n.json) and import the JSON file into n8n. Inspect the three nodes, then select **Execute Workflow**. It reads one public edition without credentials, a schedule or a model call.
+
+The sample finds [Bilibili #3 on December 16, 2026](https://hotlens.ai/?brief=2026-12-16&board=bilibili&story=5wxm7rpsorkf#story) by matching `Anastasya` or `安娜丝塔夏`. An RSS title covers only one headline per board, and its description can mention other stories in corrections. This workflow searches only the Chinese and English headline fields. Each match keeps the original link and any correction. No matches produce no rows.
+
+Edit `terms` in **Match bilingual headlines**. For the latest available edition, change the request path to `/brief` and check its date. Use `source_fetched_at` for the ranking time (null means unknown). Two editions can reuse one capture.
+
 ### Follow the brief in TrendRadar
 
 If you already use [TrendRadar](https://github.com/sansan0/TrendRadar), enable RSS and append this item under `rss.feeds` in [config/config.yaml](https://github.com/sansan0/TrendRadar/blob/c4dd6063814018585399bcbc3d1a3d06c02bc7aa/config/config.yaml). Keep your existing feeds and match their indentation.

@@ -1,0 +1,75 @@
+{
+  "name": "Find Chinese and English headlines with HotLens",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Run manually",
+      "id": "8a17c89f-cf34-4199-b94b-cdadc29cb55b",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Read English edition",
+      "id": "de8c02ca-5a6a-4c3f-be0a-f52ed2e2a6b2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.hotlens.ai/brief/2026-12-16",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Match bilingual headlines",
+      "id": "be513bc1-7a97-412d-a36e-90cb47e1a9a6",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Edit these terms to match either headline. Keep corrections out of the search.\nconst terms = ['Anastasya', '安娜丝塔夏'].map(t => t.trim().toLowerCase()).filter(Boolean)\nif (!terms.length) throw new Error('Enter a headline keyword')\nconst results = []\nfor (const [index, input] of $input.all().entries()) {\n  const day = input.json\n  if (!day?.date || !day.generated_at || day.scope === 'story' ||\n      !Array.isArray(day.boards) || !day.boards.length) {\n    throw new Error('Expected a HotLens edition. Check the date and HTTP response.')\n  }\n  for (const board of day.boards) {\n    if (!board.platform || !Array.isArray(board.items)) throw new Error('Invalid board in edition')\n    for (const item of board.items) {\n      if (![item.title, item.title_en].some(text =>\n        typeof text === 'string' && terms.some(term => text.toLowerCase().includes(term))\n      )) continue\n      results.push({\n        pairedItem: { item: index },\n        json: {\n          date: day.date, generated_at: day.generated_at,\n          platform: board.platform, rank: item.rank,\n          source_fetched_at: item.source_fetched_at ?? null,\n          title: item.title, title_en: item.title_en, gloss: item.gloss ?? null,\n          url: item.url, story_url: item.story_url ?? null,\n          story_json_url: item.story_json_url ?? null, correction: item.correction ?? null\n        }\n      })\n    }\n  }\n}\nreturn results"
+      }
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Read English edition",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read English edition": {
+      "main": [
+        [
+          {
+            "node": "Match bilingual headlines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
