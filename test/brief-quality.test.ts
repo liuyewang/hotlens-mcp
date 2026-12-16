@@ -229,3 +229,32 @@ test("video briefs distinguish captions from footage and Bilibili 三连 from sh
   assert.match(requests[2][1], /CreatorName/);
   assert.doesNotMatch(requests[2][0], /三连/);
 });
+
+test("a death-related Weibo search remains a search when its English fields are quoted separately", async t => {
+  const cases = [
+    ["甲去世", "A has died", "A has died, prompting tributes."],
+    ["公司收到死亡相关通报", "Company receives death reports", "The product caused deaths."],
+    ["遇难者身份", "Weibo search about victims", "The search term gives no names."],
+    ["乙去世消息不实", "B denies death rumor", "The search term denies the rumor."],
+    ["儿童死亡率下降", "Child mortality declines", "A rate fell."],
+    ["游戏死亡次数", "Deaths in a game", "Players compare scores."],
+    ["死亡搁浅", "Death Stranding", "A game title."],
+  ];
+  const items = cases.map(([, en, gloss], i) => ({ i: i + 1, en, gloss }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ items }) } }],
+  }));
+  const run = (platform: string) => briefBoard(platform, platform, cases.map(([title], i) => ({
+    title, platform, rank: i + 1, url: "https://example.com/" + i, fetched_at: "2026-12-16T00:00:00Z",
+  })), "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+  const { items: rows } = await run("weibo");
+  for (const row of rows.slice(0, 2)) {
+    assert.match(row.title_en, /^Weibo search term/);
+    assert.match(row.gloss, /does not verify/);
+    assert.doesNotMatch(row.gloss, /tributes|caused/);
+  }
+  assert.equal(rows[3].title_en, "Weibo search term “B denies death rumor”");
+  assert.equal(rows[3].gloss, cases[3][2]);
+  for (const i of [2, 4, 5, 6]) assert.deepEqual([rows[i].title_en, rows[i].gloss], cases[i].slice(1));
+  assert.equal((await run("zhihu")).items[0].title_en, cases[0][1]);
+});
