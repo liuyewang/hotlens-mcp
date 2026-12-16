@@ -110,11 +110,38 @@ export function rankCsv(report) {
     + rows.map(row => row.join(",")).join("\n") + "\n";
 }
 
+// SUGAR merges records by platform and native ID. Keep repeat observations
+// together so an import cannot discard the earlier ranks within this window.
+export function sugarJsonl(report) {
+  if (!report.observations) throw Error("No Douyin observations available.");
+  return report.videos.map(video => {
+    const observations = video.appearances.map(a => {
+      if (!a.captured) throw Error(a.edition + ": missing capture time");
+      if (typeof a.title !== "string" || !a.title.trim()) throw Error(a.edition + ": missing original title");
+      return {
+        edition: a.edition, board_rank: a.rank, heat_label: a.heat,
+        collected_at: a.captured, generated_at: a.generated, source_url: a.source,
+        original_text: a.title, ai_headline_en: a.title_en, correction: a.correction,
+        story_url: a.story_url, story_json_url: a.story_json_url,
+      };
+    }).sort((a, b) => time(a.collected_at) - time(b.collected_at));
+    const latest = observations.at(-1);
+    return JSON.stringify({
+      platform: "douyin", native_id: video.id, canonical_url: video.url,
+      source_host: "api.hotlens.ai", source_url: latest.source_url,
+      content_type: "ranking_entry", collected_at: latest.collected_at,
+      original_text: latest.original_text, raw_stats: { observations },
+    });
+  }).join("\n") + "\n";
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const format = process.argv[4];
+  if (format && !["--csv", "--sugar"].includes(format)) throw Error("Expected --csv or --sugar");
   const report = await history(process.argv[2], process.argv[3]);
-  if (process.argv[4] === "--csv") {
+  if (format) {
     for (const gap of report.gaps) console.error(gap.date + ": " + gap.reason);
-    process.stdout.write(rankCsv(report));
+    process.stdout.write(format === "--csv" ? rankCsv(report) : sugarJsonl(report));
   } else {
     console.log(JSON.stringify(report, null, 2));
   }

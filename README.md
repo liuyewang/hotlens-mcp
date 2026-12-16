@@ -428,6 +428,29 @@ Run [the SQL query](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/
 duckdb :memory: < examples/douyin-next-day.sql
 ```
 
+### Import Douyin rankings into SUGAR
+
+[SUGAR’s file importer](https://github.com/FL2744/SUGAR/blob/8c526b0e833b50300155283fbf673f639b87eb7c/docs/importer-interface.md) merges posts with the same platform and video ID. To preserve repeat appearances, export the whole date range in one file. Run this from the HotLens checkout with a new output filename.
+
+```sh
+node examples/douyin-history.mjs 2026-12-06 2026-12-16 --sugar > douyin.jsonl
+```
+
+Check stderr for missing dates. If an entry lacks its original title or capture time, the export stops. Use the default JSON output to inspect those entries. The command never submits data to SUGAR.
+
+In a Python environment with SUGAR available, check the file locally before saving anything to a research project.
+
+```python
+from pathlib import Path
+from sugar_core.importers import ImportSpec, import_external_records
+
+result = import_external_records(Path("douyin.jsonl"), ImportSpec(source_system="hotlens", strict=True))
+print("Videos", result.accepted_rows, "duplicates", result.duplicate_rows)
+print("Rankings", sum(len(r.raw_stats["observations"]) for r in result.records))
+```
+
+The December example has 152 videos and 199 rankings. Each record describes the last capture for one video. Read `raw_stats.observations` for earlier ranks, capture times, raw metric labels, links and any translation corrections. A post count or flattened research view can hide repeat appearances. Video publication times and authors are unknown. Keep the JSONL file for analysis across editions.
+
 ### Read a sourced headline in Python
 
 This prints the first entry on each covered board. Keep any correction with the English text. The original URL may lead to changing search results, so cite the dated HotLens record alongside it.

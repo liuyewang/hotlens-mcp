@@ -111,3 +111,36 @@ test("never silently export a corrected headline with an unusable note", async (
     await assert.rejects(history(first, first, async () => edition(first, [{ ...row, correction }])), /invalid correction/);
   }
 });
+
+test("SUGAR JSONL groups ranks by video and uses the latest capture, not the latest edition", async () => {
+  const { sugarJsonl } = await import("../examples/douyin-history.mjs");
+  const correction = { date: "2026-12-16", note: "The caption gave no price." };
+  const recent = first + "T00:00:00Z";
+  const responses = [
+    edition(first, [{ ...row, correction, source_fetched_at: recent }]),
+    edition("2026-12-07", [{ ...row, rank: 7, source_fetched_at: "2026-12-05T00:00:00Z" }]),
+  ];
+  const report = await history(first, "2026-12-07", async () => responses.shift());
+  const record = JSON.parse(sugarJsonl(report));
+  assert.equal(record.native_id, id);
+  assert.equal(record.canonical_url, row.url);
+  assert.equal(record.collected_at, recent);
+  assert.equal(record.source_url, "https://api.hotlens.ai/brief/" + first);
+  assert.equal(record.original_text, row.title);
+  assert.equal(record.published_at, undefined);
+  const observations = record.raw_stats.observations;
+  assert.deepEqual(observations.map(a => a.board_rank), [7, 1]);
+  assert.equal(observations[0].correction, undefined);
+  assert.deepEqual(observations[1].correction, correction);
+  assert.equal(observations[1].ai_headline_en, row.title_en);
+  assert.equal(observations[1].heat_label, null);
+  assert.equal(report.videos[0].appearances[0].edition, first);
+});
+
+test("SUGAR export rejects absent data, missing capture times and missing originals", async () => {
+  const { sugarJsonl } = await import("../examples/douyin-history.mjs");
+  for (const items of [undefined, [row], [{ ...row, title: " ", source_fetched_at: first + "T00:00:00Z" }]]) {
+    const report = await history(first, first, async () => edition(first, items));
+    assert.throws(() => sugarJsonl(report), /No Douyin|capture time|original title/);
+  }
+});
