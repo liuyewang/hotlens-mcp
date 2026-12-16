@@ -81,3 +81,20 @@ test("flag missing verified English names without changing text or matching ordi
   assert.deepEqual(reviewNames(rows), [1, 2, 6, 7]);
   assert.deepEqual(rows, before);
 });
+
+test("check Genshin's Anastasya and distinguish the trailer from the teaser", async () => {
+  const { reviewNames } = await import("../src/brief/review.js");
+  const teaser = "《原神》安娜丝塔夏角色PV——「一夜安眠」";
+  const trailer = "《原神》角色预告-「安娜丝塔夏：破晓」";
+  const rows = [
+    [teaser, "Anastasia: A Night of Peaceful Sleep"],
+    [trailer, "Anastasya: Daybreak"],
+    [teaser, "Anastasya: A Night of Peaceful Slumber"],
+    [trailer, "Anastasya: Dawnbreak"],
+    ["安娜丝塔夏谈破晓", "Anastasia on Daybreak"],
+    ["《原神》安娜丝塔夏", "Anastasya", "Anastasia appears"],
+    [teaser, "Anastasya: Dawnbreak"],
+    ["《原神》安娜丝塔夏", "Anastasya"],
+  ].map(([title, title_en, gloss = ""], i) => ({ rank: i + 1, title, title_en, gloss }));
+  assert.deepEqual(reviewNames(rows), [1, 2, 6, 7]);
+});

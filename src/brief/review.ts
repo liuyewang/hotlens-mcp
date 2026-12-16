@@ -54,6 +54,11 @@ export function reviewNames(items: Pick<BriefItem, "rank" | "title" | "title_en"
   return items.filter(({ title, title_en, gloss }) =>
     (title.includes("甲亢哥") && (!/\bIShowSpeed\b/i.test(title_en) ||
       /\bhyperthyroid\s+(?:bro|guy)\b/i.test(title_en + " " + gloss))) ||
-    (title.includes("《无限大》") && !/\bANANTA\b/i.test(title_en))
+    (title.includes("《无限大》") && !/\bANANTA\b/i.test(title_en)) ||
+    (title.includes("原神") && title.includes("安娜丝塔夏") && (
+      !/\bAnastasya\b/i.test(title_en) || /\bAnastasia\b/i.test(title_en + " " + gloss) ||
+      (title.includes("一夜安眠") && !/\bA Night of Peaceful Slumber\b/i.test(title_en)) ||
+      (title.includes("安娜丝塔夏：破晓") && !/\bDawnbreak\b/i.test(title_en))
+    ))
   ).map(row => row.rank);
 }
