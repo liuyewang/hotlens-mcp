@@ -2,7 +2,7 @@
 import { publishBrief } from "./publish.js";
 import { loadDotEnv } from "../env.js";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
-import { archiveStats, saveDay, todayLocal } from "./store.js";
+import { archiveStats, loadDay, saveDay, todayLocal } from "./store.js";
 import { SERVICE_BOARDS, parseServiceBoard, type ServiceBoardResponse } from "./fromService.js";
 import { BRIEF_PLATFORMS, briefBoard } from "../brief/enrich.js";
 import { listBriefDates, loadBriefs, saveBriefs } from "../brief/store.js";
@@ -13,7 +13,7 @@ import type { HotItem } from "../types.js";
  * Capture one snapshot of every enabled platform and write it to the archive.
  *
  * Intended to run from cron once a day. It writes exactly one file per day, so
- * running it twice simply overwrites today's snapshot with a fresher one.
+ * a failed retry must not discard a previously published board.
  */
 /** Read boards from the service. No paid upstream requests. */
 async function fetchFromService(limit: number): Promise<{ items: HotItem[]; failed: string[] }> {
@@ -26,6 +26,7 @@ async function fetchFromService(limit: number): Promise<{ items: HotItem[]; fail
       const res = await fetch(`${base}/v1/boards/${hashid}?limit=${limit}`, {
         signal: AbortSignal.timeout(20_000),
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const payload = (await res.json()) as ServiceBoardResponse;
       const boardItems = parseServiceBoard(id, payload);
       items.push(...boardItems);
@@ -73,28 +74,34 @@ async function main(): Promise<void> {
   }
 
   const date = todayLocal();
-  const path = saveDay({
-    date,
-    captured_at: new Date().toISOString(),
-    platforms: grouped,
-    failed: outcome.failed,
-    produced_by: "archive-cli",
-  });
+  const existing = loadDay(date);
+  const todayBrief = loadBriefs(date);
+  const scheduled = existing?.produced_by === "archive-cli"
+    ? existing.scheduled_platforms ?? Object.keys(existing.platforms) : [];
+  const required = new Set([...scheduled, ...(todayBrief?.boards.map(b => b.platform) ?? [])]);
+  for (const id of required) {
+    if (!grouped[id]?.length) {
+      throw new Error(`Missing ${id} on retry; preserving the existing archive and brief for ${date}.`);
+    }
+  }
 
-  const counts = Object.entries(grouped)
-    .map(([k, v]) => `${k}=${v.length}`)
-    .join(" ");
-  const secs = ((Date.now() - startedAt) / 1000).toFixed(1);
+  const captured_at = new Date().toISOString();
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  const saveCapture = () => {
+    const path = saveDay({ date, captured_at, platforms: grouped, failed: outcome.failed, produced_by: "archive-cli" });
+    const counts = Object.entries(grouped).map(([k, v]) => `${k}=${v.length}`).join(" ");
+    console.log(
+      `[hotlens archive] ${date} → ${path} (${outcome.items.length} items in ${seconds}s) ${counts}` +
+        (outcome.failed.length ? ` failed=${outcome.failed.join(",")}` : ""),
+    );
+  };
 
-  console.log(
-    `[hotlens archive] ${date} → ${path} (${outcome.items.length} items in ${secs}s) ${counts}` +
-      (outcome.failed.length ? ` failed=${outcome.failed.join(",")}` : ""),
-  );
-
-  // The English brief is a derived reading of the snapshot above, written to
-  // its own directory so the raw record stays untouched and re-generatable.
   const config = loadConfig();
   const skipBrief = process.argv.includes("--no-brief");
+  // Keep the first raw capture even if translation fails. On a same-day retry
+  // keep the previous evidence until the candidate brief passes coverage checks.
+  const deferCapture = !!todayBrief && !skipBrief && !!config.llm.apiKey;
+  if (!deferCapture) saveCapture();
   if (skipBrief) {
     console.log("[hotlens brief] skipped (--no-brief)");
   } else if (!config.llm.apiKey) {
@@ -102,8 +109,8 @@ async function main(): Promise<void> {
   } else {
     const boards = [];
     const briefStart = Date.now();
-    const lastDate = listBriefDates().find(d => d <= date);
-    const prior = lastDate ? loadBriefs(lastDate) : null;
+    const lastDate = listBriefDates().find(d => d < date);
+    const prior = todayBrief ?? (lastDate ? loadBriefs(lastDate) : null);
     for (const spec of BRIEF_PLATFORMS) {
       const items = grouped[spec.id];
       if (!items?.length) {
@@ -131,7 +138,14 @@ async function main(): Promise<void> {
       }
     }
 
+    for (const old of todayBrief?.boards ?? []) {
+      const next = boards.find(b => b.platform === old.platform);
+      if (!next || next.missing) {
+        throw new Error(`Incomplete ${old.platform} translation; preserving the existing archive and brief for ${date}.`);
+      }
+    }
     if (boards.length > 0) {
+      if (deferCapture) saveCapture();
       const day = {
         date,
         generated_at: new Date().toISOString(),

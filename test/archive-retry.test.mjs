@@ -22,3 +22,58 @@ test("a failed same-day archive run leaves the last good snapshot intact", async
     }), e => e.code === 1 && /captured nothing/.test(e.stderr));
   assert.equal(readFileSync(file, "utf8"), saved);
 });
+
+test("same-day source and translation failures cannot replace a complete edition or its raw archive", async t => {
+  const root = mkdtempSync(join(tmpdir(), "hotlens-edition-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const stub = join(root, "service.mjs");
+  writeFileSync(stub, `
+    import { appendFileSync } from "node:fs";
+    globalThis.fetch = async (url, init) => {
+      const mode = process.env.MODE;
+      if (init?.method === "PUT") {
+        appendFileSync("published", init.body + "\\n");
+        return Response.json({success:true});
+      }
+      if (url.endsWith("/chat/completions")) {
+        const prompt = JSON.parse(init.body).messages[1].content;
+        const items = [1, 2].map(i => ({i, en:"Headline", gloss:"Context."}));
+        if (prompt.startsWith("Board: Weibo")) {
+          if (mode === "model") throw new Error("offline");
+          if (mode === "partial") items.pop();
+        }
+        return Response.json({choices:[{message:{content:JSON.stringify({items})}}]});
+      }
+      const items = [1, 2].map(rank => ({rank,title:mode + rank,url:"https://example.org/" + rank}));
+      const status = mode === "source" && url.includes("KqndgxeLl9") ? 503 : 200;
+      return Response.json({ data: {source_fetched_at:"2025-12-10T14:00:00Z",items} }, {status});
+    };
+  `);
+  const cli = fileURLToPath(new URL("../src/archive/cli.ts", import.meta.url));
+  const run = MODE => promisify(execFile)(process.execPath,
+    ["--import", import.meta.resolve("tsx"), "--import", stub, cli, "--from-api"], {
+      cwd: root, env: { HOME: root, MODE, TZ: "UTC", HOTLENS_LLM_API_KEY: "fixture",
+        HOTLENS_LLM_BASE_URL: "https://mock.invalid", HOTLENS_FREE_BASE: "https://mock.invalid",
+        CLOUDFLARE_API_TOKEN: "fixture", CLOUDFLARE_ACCOUNT_ID: "test" },
+    });
+  // On the first run there is no earlier edition to preserve. Publish the
+  // available boards, even when the failed HTTP response contains valid JSON.
+  await run("source");
+  const day = JSON.parse(readFileSync(join(root, "published"), "utf8"));
+  assert.equal(day.boards.length, 3);
+  assert.ok(!day.boards.some(b => b.platform === "weibo"));
+  await run("initial");
+  const snapshot = () => ["published", ".hotlens/archive/" + day.date + ".json",
+    ".hotlens/briefs/" + day.date + ".json"].map(file => readFileSync(join(root, file), "utf8"));
+  const original = snapshot();
+  assert.equal(JSON.parse(original[2]).boards.length, 4);
+  for (const mode of ["source", "model", "partial"]) {
+    await assert.rejects(run(mode), e => e.code === 1 && /preserving/.test(e.stderr));
+    assert.deepEqual(snapshot(), original);
+  }
+  await run("recovered");
+  const [published, raw, brief] = snapshot();
+  assert.equal(published.trim().split("\n").length, 3);
+  assert.equal(JSON.parse(raw).platforms.weibo[0].title, "recovered1");
+  assert.equal(JSON.parse(brief).boards[0].items[0].title, "recovered1");
+});
