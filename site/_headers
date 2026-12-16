@@ -33,3 +33,7 @@
 
 /home.css
   Cache-Control: public, no-cache
+
+/douyin-rankings-dec-2026.ris
+  Content-Type: application/x-research-info-systems; charset=utf-8
+  Content-Disposition: attachment; filename="douyin-rankings-dec-2026.ris"

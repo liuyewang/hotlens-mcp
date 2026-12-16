@@ -79,6 +79,7 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 <h1>Which videos kept coming back?</h1>
 <p class="lead">Of 152 Douyin videos in ten English briefs, 36 appeared more than once. One turned up in five editions. <a href="#next-day">See which videos returned the next day</a>.</p>
 <a href="/douyin-ranks-2026-12-06-to-16.csv" download>Download 199 rankings (CSV)</a>
+ &nbsp; <a href="#cite">Cite this dataset</a>
 <figure>
 <figcaption>One <a href="https://www.douyin.com/video/7683484394523619200">video</a> across seven December dates</figcaption>
 <ol aria-label="December edition dates and Douyin ranks">
@@ -145,10 +146,12 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 <h2>How to count distinct videos</h2>
 <p>Group rows by <code>video_url</code> and count distinct <code>edition</code> dates. Keep the full URL so your spreadsheet preserves the 19-digit ID. We found 116 videos in one edition, 27 in two, eight in three and one in five. All 36 returning videos had more than one <code>rank</code>.</p>
 <p>The briefs cover selected videos. They cannot tell us how long a video stayed on Douyin’s chart. The last capture was at 08:00 in Shanghai, while the earlier nine were around 22:00 the evening before each edition.</p>
-<h2>How to cite a rank</h2>
+<h2 id="cite">How to cite a rank</h2>
 <p>Use <code>captured_utc</code> for the observation and <code>edition_url</code> for the dated record. For example, the Dec 10 edition shows #9 from Dec 9 at 14:00 UTC. The <code>generated_utc</code> field dates the brief. Video publication times are unknown.</p>
 <blockquote>HotLens. “Douyin rankings in HotLens English briefs, December 6–16, 2026.” Published December 16, 2026. <a href="https://hotlens.ai/douyin-rankings-dec-2026">https://hotlens.ai/douyin-rankings-dec-2026</a></blockquote>
-<p><a href="https://github.com/liuyewang/hotlens-mcp/blob/e3a3311/examples/douyin-history.mjs">View the extraction script</a> · <a href="/#douyin-history">Explore another video</a></p>
+<p><a href="/douyin-rankings-dec-2026.ris" download>Download RIS</a> · <a href="https://raw.githubusercontent.com/liuyewang/hotlens-mcp/main/examples/douyin-rankings-dec-2026.bib">Open BibTeX</a> · <a href="https://github.com/liuyewang/hotlens-mcp/blob/e3a3311/examples/douyin-history.mjs">View the extraction script</a></p>
+<p>Using SUGAR? <a href="https://github.com/liuyewang/hotlens-mcp#import-douyin-rankings-into-sugar">Export the rankings as JSONL</a> to keep all 199 observations under 152 video IDs. Merge separate date ranges before importing.</p>
+<p><a href="/#douyin-history">Explore another video</a></p>
 <p><a href="https://github.com/liuyewang/hotlens-mcp/issues/new?template=usage.md&amp;title=%5BUse%20case%5D%20Douyin%20dataset%20Dec%202026" rel="noreferrer">Share your analysis or notebook</a> or <a href="https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md&amp;title=%5BCorrection%5D%20Douyin%20dataset%20Dec%202026" rel="noreferrer">suggest a correction</a>. GitHub issues are public. Leave out private details.</p>
 </main>
 </body>

@@ -340,3 +340,23 @@ test("each sitemap landing page advertises both named RSS feeds, daily first", (
     ], path);
   }
 });
+
+test("the Douyin citation downloads describe the dataset and point to the reproducible import", () => {
+  const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  const slug = "douyin-rankings-dec-2026";
+  const page = read("site/" + slug + ".html");
+  const metadata = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+  assert.ok(page.includes('<h2 id="cite">'));
+  assert.ok(page.includes('href="/' + slug + '.ris" download'));
+  const bib = "https://raw.githubusercontent.com/liuyewang/hotlens-mcp/main/examples/" + slug + ".bib";
+  assert.ok(page.includes('href="' + bib + '"'));
+  assert.ok(page.includes('href="https://github.com/liuyewang/hotlens-mcp#import-douyin-rankings-into-sugar"'));
+  const lines = read("site/" + slug + ".ris").trimEnd().split(/\r?\n/);
+  assert.equal(lines[0], "TY  - DATA");
+  assert.equal(lines.at(-1), "ER  -");
+  for (const field of ["TI  - " + metadata.name, "AU  - " + metadata.creator.name,
+    "DA  - " + metadata.datePublished.replaceAll("-", "/"), "UR  - " + metadata.url]) {
+    assert.equal(lines.filter(l => l === field).length, 1, field);
+  }
+  assert.ok(read("site/llms.txt").includes(metadata.url + "#cite"));
+});
