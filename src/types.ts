@@ -32,6 +32,8 @@ export interface Board {
 }
 
 export interface HotItem {
+  /** Distinguishes rankings published on the same domain. */
+  board_hashid?: string;
   rank: number;
   title: string;
   url: string;

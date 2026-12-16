@@ -11,6 +11,8 @@ import { resetBoardCatalogueForTests } from "../src/sources/catalog.js";
 import { resetCacheForTests } from "../src/sources/registry.js";
 import { registerCrossPlatformView } from "../src/tools/crossPlatformView.js";
 import type { HotItem, CrossPlatformRow } from "../src/types.js";
+import { registerGetHistory } from "../src/tools/getHistory.js";
+import { todayLocal } from "../src/archive/store.js";
 import { registerListHotTopics } from "../src/tools/listHotTopics.js";
 
 const captured = "2025-12-14T14:00:09.423Z";
@@ -30,7 +32,7 @@ function mixedSources(u: URL) {
 }
 
 // Exercise the MCP boundary, including its actual catalogue, source cache and error handling.
-async function connect(t: TestContext, respond: (url: URL) => unknown) {
+async function connect(t: TestContext, respond: (url: URL) => unknown, catalogue = [board]) {
   const dir = mkdtempSync(join(tmpdir(), "hotlens-mcp-time-"));
   const env = process.env;
   process.env = {
@@ -44,10 +46,11 @@ async function connect(t: TestContext, respond: (url: URL) => unknown) {
   resetBoardCatalogueForTests();
   t.mock.method(globalThis, "fetch", async (url: string) => {
     const u = new URL(url);
-    return Response.json(u.pathname === "/v1/catalogue" ? { data: [board] } : respond(u));
+    return Response.json(u.pathname === "/v1/catalogue" ? { data: catalogue } : respond(u));
   });
   const server = new McpServer({ name: "hotlens-test", version: "1" });
   registerListHotTopics(server);
+  registerGetHistory(server);
   registerCrossPlatformView(server);
   const client = new Client({ name: "citation-test", version: "1" });
   const [left, right] = InMemoryTransport.createLinkedPair();
@@ -387,4 +390,30 @@ test("an archive collision warns the reader without losing the response or leaki
   process.env.HOTLENS_ARCHIVE_DIR = archive;
   const recovered = await call({ platform: "zhihu" });
   assert.doesNotMatch(recovered.warnings.join(" "), /not saved/i);
+});
+
+test("local history keeps 36Kr lists separate across named and category queries", async t => {
+  const boards = ["Q1Vd5Ko85R", "qndgNRZvLl"].map((hashid, i) => ({
+    hashid, domain: "36kr.com", name: "36氪", display: i ? "收藏榜" : "24小时热榜",
+    source_fetched_at: captured, items: stories.map(row => ({ ...row, title: hashid + row.rank })),
+  }));
+  const [hot, saved] = boards;
+  const call = await connect(t, url => {
+    if (url.pathname === "/v1/snapshot/tech") {
+      return { data: { generated_at: generated, category: "tech", boards: [hot], attempted: 1, ok: 1 } };
+    }
+    const data = boards.find(b => url.pathname === "/v1/boards/" + b.hashid);
+    assert.ok(data);
+    return { generated_at: generated, data };
+  }, boards);
+  const history = (platform: string) => call({ date: todayLocal(), platform }, "get_history");
+  for (const b of boards) await call({ board: b.hashid, limit: 2 });
+  assert.equal((await history(hot.domain)).count, 4);
+  await call({ category: "tech", boards: 1, limit: 2 });
+  assert.equal((await history(hot.domain)).count, 4);
+  for (const b of [hot, saved]) {
+    const result = await history(b.hashid);
+    assert.deepEqual(result.items.map((x: HotItem) => x.title), b.items.map(x => x.title));
+    assert.ok(result.items.every((x: { board_hashid: string }) => x.board_hashid === b.hashid));
+  }
 });

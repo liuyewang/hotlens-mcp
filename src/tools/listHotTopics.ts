@@ -21,7 +21,7 @@ const briefNote = "English text comes from a local brief uniquely matching platf
 const archiveWarning = "Results were not saved to the local archive. Check write access, disk space and that archive and brief directories are separate.";
 const publicOption = 'For selected bilingual stories, get_history with source="public_brief" reads a separate edition online. It may use a different capture.';
 
-function reading(items: (HotItem & { board_hashid?: string })[], lang: string, reason?: string) {
+function reading(items: HotItem[], lang: string, reason?: string) {
   if (lang !== "en") return { items };
   if (reason) return { items, brief_note: reason + " " + publicOption };
   const newest = loadNewestBriefIndex();
@@ -225,9 +225,10 @@ export function registerListHotTopics(server: McpServer): void {
             );
           }
           const warnings: string[] = [];
-          if (result.items.length > 0) {
+          const items = result.items.map(item => ({ ...item, board_hashid: found.hashid }));
+          if (items.length > 0) {
             try {
-              mergeIntoDay(todayLocal(), { [found.domain || found.hashid]: result.items }, {
+              mergeIntoDay(todayLocal(), { [found.domain || found.hashid]: items }, {
                 producedBy: "list_hot_topics",
               });
             } catch {
@@ -245,7 +246,7 @@ export function registerListHotTopics(server: McpServer): void {
             ...responseTimes(result.items, warnings),
             cached: result.fromCache,
             count: result.items.length,
-            ...reading(result.items.map(item => ({ ...item, board_hashid: found.hashid })), lang),
+            ...reading(items, lang),
           });
         }
 

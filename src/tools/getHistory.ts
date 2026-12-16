@@ -20,7 +20,7 @@ export function registerGetHistory(server: McpServer): void {
       platform: z
         .string()
         .optional()
-        .describe('Filter by platform ID, e.g. "weibo". Board domains are local only.'),
+        .describe('Filter by platform ID, e.g. "weibo". Local original-language history also accepts a domain or exact board hashid.'),
       limit: z
         .number()
         .int()
@@ -134,9 +134,12 @@ export function registerGetHistory(server: McpServer): void {
         };
       }
 
-      const selected = platform ? keys.filter((k) => k === platform || k.includes(platform)) : keys;
+      const matchingBoard = platform
+        ? keys.flatMap(k => day.platforms[k].filter(row => row.board_hashid === platform))
+        : [];
+      const selected = platform ? keys.filter(k => k.includes(platform)) : keys;
 
-      if (selected.length === 0) {
+      if (!matchingBoard.length && !selected.length) {
         return {
           isError: true as const,
           content: [
@@ -148,7 +151,7 @@ export function registerGetHistory(server: McpServer): void {
         };
       }
 
-      const items = selected.flatMap((k) => day.platforms[k]).slice(0, limit);
+      const items = (matchingBoard.length ? matchingBoard : selected.flatMap(k => day.platforms[k])).slice(0, limit);
 
       return {
         content: [

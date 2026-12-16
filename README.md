@@ -259,6 +259,8 @@ Returns each platform's rank for that topic, plus `platforms_silent`. A `null` r
 
 By default this tool stays offline. Call it without arguments to list local dates, or pass a date to read a local snapshot. Local English output requires a previously generated brief. Keep `HOTLENS_ARCHIVE_DIR` and `HOTLENS_BRIEF_DIR` separate. Both use the same dated filenames. The defaults are `~/.hotlens/archive` and `~/.hotlens/briefs`.
 
+**Local board history in the repository build.** Two rankings can share a domain. After reading both 36Kr boards with `list_hot_topics`, pass a local archive date and `platform: "Q1Vd5Ko85R"` to `get_history` for the 24-hour list or `platform: "qndgNRZvLl"` for the most-saved list. Use `platform: "36kr.com"` to read both together. Match the exact case and leave `lang` at its default. Older rows without `board_hashid` remain visible by domain only.
+
 **Repository build only.** Check that your client lists `source` in the tool schema before trying these calls. npm 0.10.2 only reads local history. On that version, use [the public brief](https://api.hotlens.ai/brief) directly.
 
 ```js

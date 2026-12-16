@@ -109,6 +109,26 @@ export function archiveStats(): {
   };
 }
 
+// Replace only the boards in this lookup. Two boards can share a domain,
+// and a narrow cache hit can be an exact prefix of a wider earlier read.
+function updateRows(previous: HotItem[], incoming: HotItem[]): HotItem[] {
+  if (!previous.length) return incoming;
+  const replaced = new Set(incoming.map(row => row.board_hashid));
+  for (const id of replaced) {
+    const before = previous.filter(row => row.board_hashid === id);
+    const next = incoming.filter(row => row.board_hashid === id);
+    if (before.length > next.length &&
+        isDeepStrictEqual(before.slice(0, next.length), JSON.parse(JSON.stringify(next)))) {
+      replaced.delete(id);
+    }
+  }
+  if (!replaced.size) return previous;
+  return [
+    ...incoming.filter(row => replaced.has(row.board_hashid)),
+    ...previous.filter(row => !replaced.has(row.board_hashid)),
+  ];
+}
+
 /**
  * Merge one platform's fresh items into that day's snapshot instead of
  * replacing the file. Calling list_hot_topics five times for five platforms
@@ -121,14 +141,12 @@ export function mergeIntoDay(
 ): string {
   const existing = loadDay(date);
   const merged: Record<string, HotItem[]> = { ...(existing?.platforms ?? {}) };
-  // A cached top-one lookup can repeat the start of a much larger capture.
-  // Compare the persisted representation, including times and freshness flags.
-  const updates = Object.entries(incoming).filter(([key, items]) => {
-    if (!items.length) return false;
-    const previous = merged[key];
-    if (!previous || previous.length <= items.length) return true;
-    return !isDeepStrictEqual(previous.slice(0, items.length), JSON.parse(JSON.stringify(items)));
-  });
+  const updates: [string, HotItem[]][] = [];
+  for (const [key, items] of Object.entries(incoming)) {
+    if (!items.length) continue;
+    const rows = updateRows(merged[key] ?? [], items);
+    if (rows !== merged[key]) updates.push([key, rows]);
+  }
   if (existing && !updates.length && !options.failed?.length) return pathFor(date);
   // The CLI snapshot is evidence for the published edition. A later MCP
   // lookup may be limited to three rows or belong to a different time slot.
