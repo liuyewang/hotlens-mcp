@@ -38,8 +38,16 @@ function citation(day: string, board: string, key: string) {
 
 // Accept only the two forms HotLens publishes. Never fetch a caller-supplied URL.
 function parseStory(value: string) {
-  const match = /^https:\/\/hotlens\.ai\/\?brief=([0-9-]{10})&board=([a-z0-9_-]{1,64})&story=([a-z0-9]{1,13})(?:#story)?$/.exec(value)
-    ?? /^https:\/\/api\.hotlens\.ai\/brief\/([0-9-]{10})\/([a-z0-9_-]{1,64})\/([a-z0-9]{1,13})$/.exec(value);
+  // Some readers sort query fields and discard the fragment. Sort only
+  // the raw fields so duplicate keys and unexpected encodings stay invalid.
+  const web = /^https:\/\/hotlens\.ai\/\?([a-z0-9_=&-]+)(?:#story)?$/.exec(value);
+  if (web) {
+    const fields = web[1].split("&").sort().join("&");
+    const parts = /^board=([a-z0-9_-]{1,64})&brief=([0-9-]{10})&story=([a-z0-9]{1,13})$/.exec(fields);
+    if (parts && date.safeParse(parts[2]).success) return citation(parts[2], parts[1], parts[3]);
+    return;
+  }
+  const match = /^https:\/\/api\.hotlens\.ai\/brief\/([0-9-]{10})\/([a-z0-9_-]{1,64})\/([a-z0-9]{1,13})$/.exec(value);
   if (match && date.safeParse(match[1]).success) return citation(match[1], match[2], match[3]);
 }
 

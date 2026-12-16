@@ -39,9 +39,12 @@ try {
       if (String(url) === "https://api.hotlens.ai/v1/catalogue") {
         return Response.json({data: [{hashid:"WxPub00001",name:"微信公众号",domain:"mp.weixin.qq.com"}]});
       }
-      if (String(url) === "https://api.hotlens.ai/brief/2026-12-10") {
-        return Response.json({date:"2026-12-10", generated_at:"2026-12-10T01:00:00Z",
+      const edition = "https://api.hotlens.ai/brief/2026-12-10";
+      const single = String(url) === edition + "/zhihu/2ue5s0qybax6a";
+      if (String(url) === edition || single) {
+        return Response.json({scope:single ? "story" : undefined, date:"2026-12-10", generated_at:"2026-12-10T01:00:00Z",
           boards:[{platform:"zhihu",items:[{rank:1,title:"示例",title_en:"Example",gloss:"Context.",
+            story_url:"https://hotlens.ai/?brief=2026-12-10&board=zhihu&story=2ue5s0qybax6a#story",
             url:"https://example.org/question",correction:{date:"2026-12-11",note:"Updated."}}]}]});
       }
       throw Error("Unexpected network request");
@@ -90,6 +93,11 @@ try {
     const day = await call("get_history", { source: "public_brief", date: "2026-12-10" });
     assert.equal(day.items[0].title_en, "Example");
     assert.equal(day.items[0].correction.note, "Updated.");
+    const reordered = "https://hotlens.ai/?board=zhihu&brief=2026-12-10&story=2ue5s0qybax6a";
+    const story = await call("get_history", { source: "public_brief", story_url: reordered });
+    assert.equal(story.scope, "story");
+    assert.equal(story.source_url, "https://api.hotlens.ai/brief/2026-12-10/zhihu/2ue5s0qybax6a");
+    assert.deepEqual(story.items, day.items);
     const matches = await call("list_boards", { query: "WeChat Official Accounts" });
     assert.equal(matches.boards[0].hashid, "WxPub00001");
   }

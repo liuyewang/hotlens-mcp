@@ -226,3 +226,27 @@ test("a full edition suppresses ambiguous or inconsistent permalinks even outsid
     assert.equal(result.items[0].story_json_url, undefined);
   }
 });
+
+test("a reader URL reordered by an agent resolves to the original record in all six orders", async t => {
+  const read = await connect(t);
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    requests.push(url);
+    return Response.json(single);
+  });
+  const [a, b, c] = new URL(readerLink).search.slice(1).split("&");
+  for (const order of [[a,b,c], [a,c,b], [b,a,c], [b,c,a], [c,a,b], [c,b,a]]) {
+    for (const suffix of ["", "#story"]) {
+      const story_url = "https://hotlens.ai/?" + order.join("&") + suffix;
+      const result = await read({ source: "public_brief", story_url });
+      assert.equal(result.source_url, recordLink);
+      assert.equal(result.items[0].story_url, readerLink);
+    }
+  }
+  assert.deepEqual(requests, Array(12).fill(recordLink));
+  for (const query of [[b,b,a,c], [b,c,c], [b,a,c,"other=1"], [b,a,c,""], [b,a,"story=%31uywpcmstdvvg"]]) {
+    const story_url = "https://hotlens.ai/?" + query.join("&");
+    await assert.rejects(read({ source: "public_brief", story_url }), /story_url/);
+  }
+  assert.equal(requests.length, 12);
+});
