@@ -207,3 +207,23 @@ test("MCP installation advice separates the recommended LTS from the package min
   assert.ok(instructions.includes(recommended));
   assert.match(instructions, /EBADENGINE[^\n]+lockfile/);
 });
+
+test("the visible MCP client configuration copies the displayed JSON and can be selected manually", async () => {
+  const install = read("site/index.html").split('id="install"')[1].split("</section>")[0];
+  const match = install.match(/<pre[^>]*><code>([^<]+)<\/code>/);
+  assert.ok(match.index < install.indexOf("<details>"));
+  assert.match(install, /data-copy="" aria-label="Copy MCP client configuration"/);
+  assert.match(install, /Chinese titles only/);
+  assert.match(install, /https:\/\/api\.hotlens\.ai\/brief/);
+  const expected = read("README.md").split("## Quick start")[1].split("```json")[1].split("```")[0];
+  const code = { textContent: match[1] };
+  const button = makeButton({ copy: "", code });
+  let copied;
+  runCopyScript({ buttons: [button], writeText: async text => { copied = text; } });
+  await button.listeners.click();
+  assert.equal(copied, code.textContent);
+  assert.deepEqual(JSON.parse(copied), JSON.parse(expected));
+  const { selection } = runCopyScript({ buttons: [button] });
+  await button.listeners.click();
+  assert.equal(selection.ranges[0].node, code);
+});

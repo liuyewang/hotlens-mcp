@@ -55,7 +55,7 @@
 }
 </script>
 <link rel="stylesheet" href="/base.css">
-<link rel="stylesheet" href="/home.css?v=e63ea968d088">
+<link rel="stylesheet" href="/home.css?v=e45ac09b40a6">
 <link rel="preload" as="image" href="/river.svg">
 <link rel="preconnect" href="https://api.hotlens.ai" crossorigin>
 </head>
@@ -151,18 +151,15 @@
     <div class="wrap install-grid">
       <div>
         <h2>Bring HotLens to your AI assistant</h2>
-        <p>Check a ranking, compare platforms or pull in a source as you write. Public data is free. For deeper explanations, connect your own model. Provider charges may apply.</p>
-        <a href="https://github.com/liuyewang/hotlens-mcp#readme">Read the setup guide</a>
+        <p>Check a ranking, compare platforms or pull in a source as you write. A fresh install may return Chinese titles only. For English headlines with dated sources, open the <a href="#brief">daily brief</a> or its <a href="https://api.hotlens.ai/brief">JSON</a>.</p>
+        <p>Public rankings are free. Optional explanations use your own model and may incur provider charges.</p>
+        <a href="https://github.com/liuyewang/hotlens-mcp#quick-start">Read the setup guide</a>
       </div>
       <div class="setup">
         <h3>Install the MCP server</h3>
-        <p>We recommend Node.js 24 LTS. Run this in a terminal to start the stdio MCP server.</p>
-        <div class="install-box">
-          <code>npx -y hotlens-mcp</code>
-          <button type="button" class="button copy" data-copy="npx -y hotlens-mcp">Copy</button>
-        </div>
-        <details>
-          <summary>Show MCP client configuration</summary>
+        <p>We recommend Node.js 24 LTS. If your client uses <code>mcpServers</code>, add HotLens alongside any existing servers. Save and restart the client.</p>
+        <div class="client-config">
+          <div>Client configuration<button type="button" class="button copy" data-copy="" aria-label="Copy MCP client configuration">Copy</button></div>
           <pre><code>{
   "mcpServers": {
     "hotlens": {
@@ -171,7 +168,15 @@
     }
   }
 }</code></pre>
-          <p>Restart your client after saving. Try asking “What are the top five Weibo stories? Show the original titles, links and capture times.”</p>
+        </div>
+        <p>Try asking “Use HotLens to show the top five Weibo topics with original titles, links and capture times. Flag stale results.”</p>
+        <details>
+          <summary>Start from a terminal</summary>
+          <p>This starts the stdio MCP server. It waits for a client connection and may appear silent. If your client runs the command for you, skip this step.</p>
+          <div class="install-box">
+            <code>npx -y hotlens-mcp</code>
+            <button type="button" class="button copy" data-copy="npx -y hotlens-mcp">Copy</button>
+          </div>
         </details>
         <p id="copy-status" role="status" aria-live="polite"></p>
       </div>
@@ -241,14 +246,15 @@
   const copyStatus = document.querySelector("#copy-status");
   for (const button of document.querySelectorAll("button[data-copy]")) {
     button.addEventListener("click", async () => {
-      const text = button.dataset.copy;
+      const code = (button.closest?.(".client-config") ?? button.parentElement).querySelector("code");
+      const text = button.dataset.copy || code?.textContent;
+      if (!text) return;
       try {
         if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
         await navigator.clipboard.writeText(text);
         button.textContent = "Copied";
         copyStatus.textContent = "Copied to clipboard.";
       } catch {
-        const code = button.parentElement.querySelector("code");
         if (code) {
           const range = document.createRange();
           range.selectNodeContents(code);
