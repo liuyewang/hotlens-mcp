@@ -155,6 +155,7 @@ async function main(): Promise<void> {
       );
       await publishBrief(day);
     } else {
+      process.exitCode = 1;
       console.error("[hotlens brief] nothing translated; no brief written for this date.");
     }
   }

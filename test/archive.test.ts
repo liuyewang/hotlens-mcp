@@ -73,6 +73,23 @@ describe("archive store", () => {
     assert.equal(loadDay("2026-12-04")?.platforms.weibo[0].title, "kept");
   });
 
+  it("a three-item lookup cannot replace the capture behind a scheduled brief", () => {
+    const date = "2026-12-05";
+    const captured_at = date + "T01:10:00Z";
+    const weibo = Array.from({ length: 50 }, (_, i) => item("weibo", i + 1, "original " + i));
+    saveDay({ date, captured_at, produced_by: "archive-cli", platforms: { weibo }, failed: ["missing"] });
+    const opts = { producedBy: "list_hot_topics" };
+    mergeIntoDay(date, { weibo: weibo.slice(0, 3), other: [item("other", 1, "added")] }, opts);
+    mergeIntoDay(date, { weibo: [item("weibo", 1, "new")], other: [item("other", 1, "updated")] }, opts);
+    const day = loadDay(date)!;
+    assert.equal(day.platforms.weibo.length, 50);
+    assert.deepEqual(day.platforms.weibo, weibo);
+    assert.equal(day.platforms.other[0].title, "updated");
+    assert.equal(day.captured_at, captured_at);
+    assert.equal(day.produced_by, "archive-cli");
+    assert.deepEqual(day.failed, ["missing"]);
+  });
+
   it("never returns a future date as the fallback for a failed fetch", () => {
     const fallback = findLatestBefore("2026-12-03");
     assert.equal(fallback?.date, "2026-12-02");

@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { briefBoard } from "../src/brief/enrich.js";
+
+test("headline-only English separates unrelated topics and preserves explicit reactions", async t => {
+  const titles = ["G20", "新国标充电宝卖到400元", "调价引发争议", "冷🥶", "记录", "另一条", "来源", "相似度爆表，你没觉得呢"];
+  const replies = [
+    ["G20 summit", "The G20 summit is trending, apparently tied to discussion of Japan's leader at the event."],
+    ["Power banks priced at 400 yuan", "The headline gives a price of 400 yuan, sparking debate over cost."],
+    ["Price change sparks debate", "The price changed, sparking debate."],
+    ["Cold 🥶", "The post says it is cold, likely with a winter photo."],
+    ["Record", "A first answer."], ["Other", 42], ["Source", "The source."],
+    ["A striking resemblance", "The post points out a resemblance, likely a dog and its owner."],
+  ];
+  const items: unknown[] = replies.map(([en, gloss], i) => ({ i: i + 1, en, gloss }));
+  items.push({ i: 5, en: "Different", gloss: "A conflicting answer." }, null);
+  let prompt = "";
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    prompt = JSON.parse(String(init.body)).messages[0].content;
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ items: items.reverse() }) } }] });
+  });
+  const board = await briefBoard("weibo", "Weibo", titles.map((title, i) => ({
+    rank: i + 1, title, platform: "weibo", url: "https://example.com/" + i, fetched_at: "2026-12-16T00:00:00Z",
+  })), "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+  assert.doesNotMatch(prompt, /why it would be trending/);
+  assert.match(prompt, /independent/i);
+  assert.equal(board.missing, 2);
+  assert.deepEqual(board.items.map(x => x.rank), [1, 2, 3, 4, 7, 8]);
+  assert.equal(board.items[0].title_en, "G20");
+  assert.doesNotMatch(board.items[0].gloss, /Japan|summit/);
+  assert.equal(board.items[1].gloss, "The headline gives a price of 400 yuan.");
+  assert.equal(board.items[2].gloss, "The price changed, sparking debate.");
+  assert.equal(board.items[3].gloss, "The post says it is cold.");
+  assert.equal(board.items[5].gloss, "The post points out a resemblance.");
+});
+
+test("an excerpt can explain a label and a later sentence survives the tail filter", async t => {
+  const items = [
+    { i: 1, en: "G20 agenda", gloss: "The post lists the summit agenda." },
+    { i: 2, en: "A change", gloss: "The rules changed, sparking debate. The author asks for examples." },
+    { i: 3, en: "Price increase", gloss: "Prices rose again, sparking debate." },
+  ];
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ items }) } }],
+  }));
+  const rows = ["G20", "改变", "涨价"].map((title, index) => ({
+    title, summary: ["峰会议程", "", "引发热议"][index], platform: "weibo", rank: index + 1,
+    url: "https://example.com/" + index, fetched_at: "2026-12-16T00:00:00Z",
+  }));
+  const board = await briefBoard("weibo", "Weibo", rows, "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+  assert.deepEqual(board.items.map(x => [x.title_en, x.gloss]), items.map(x => [x.en, x.gloss]));
+});
+
+test("an unusable model response cannot publish an empty board", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: '{"items":[null,{"i":1,"en":"Title","gloss":""}]}' } }],
+  }));
+  await assert.rejects(briefBoard("weibo", "Weibo", [{
+    platform: "weibo", title: "原题", rank: 1, url: "https://example.com", fetched_at: "2026-12-16T00:00:00Z",
+  }], "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" }), /no usable/i);
+});

@@ -22,6 +22,8 @@ export interface ArchiveDay {
   failed?: string[];
   /** Which tool or command produced this snapshot. */
   produced_by?: string;
+  /** Original scheduled boards, recorded when a later lookup adds another platform. */
+  scheduled_platforms?: string[];
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -120,6 +122,18 @@ export function mergeIntoDay(
 ): string {
   const existing = loadDay(date);
   const merged: Record<string, HotItem[]> = { ...(existing?.platforms ?? {}) };
+  // The CLI snapshot is evidence for the published edition. A later MCP
+  // lookup may be limited to three rows or belong to a different time slot.
+  if (existing?.produced_by === "archive-cli") {
+    const scheduled = existing.scheduled_platforms ?? Object.keys(merged).filter(key => merged[key].length);
+    const additions = Object.entries(incoming).filter(([key, items]) => items.length && !scheduled.includes(key));
+    if (!additions.length) return pathFor(date);
+    return saveDay({
+      ...existing,
+      scheduled_platforms: scheduled,
+      platforms: { ...merged, ...Object.fromEntries(additions) },
+    });
+  }
   for (const [key, items] of Object.entries(incoming)) {
     if (items.length > 0) merged[key] = items;
   }
