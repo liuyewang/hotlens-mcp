@@ -73,6 +73,13 @@ test("the bilingual comparison is discoverable and readable without JavaScript",
   }
   assert.ok(article.replaceAll("<mark>", "").replaceAll("</mark>", "").includes("拟禁止在飞机上使用充电宝"));
   assert.ok(article.replaceAll("<mark>", "").replaceAll("</mark>", "").includes("仅3C认证的充电宝或不能登机"));
+  assert.doesNotMatch(article, /lack exact collection times|On December 14, power banks/i);
+  const captures = [...article.matchAll(/Captured <time datetime="([^"]+)">([^<]+)<\/time>/g)];
+  assert.equal(captures.length, 4);
+  for (const [, iso, label] of captures) {
+    const local = new Date(Date.parse(iso) + 8 * 3600_000).toISOString();
+    assert.equal(label, "Dec " + local.slice(8, 10) + ", " + local.slice(11, 19) + " Shanghai");
+  }
   assert.equal(article.match(/lang="zh-Hans"/g)?.length, 4);
   assert.doesNotMatch(article, /<script\b(?![^>]*application\/ld\+json)/i);
 });
