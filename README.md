@@ -216,6 +216,31 @@ curl 'https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=3'
 
 Check `date` and `age_days` on the brief. To read another board, replace `KqndgxeLl9` with its `hashid` from the catalogue. Keep the original URL and platform with any English summary.
 
+### Read a sourced headline in Python
+
+Use a descriptive application name in the request headers. The default Python client received HTTP 403 in our test. Treat a failed request as unavailable data.
+
+```python
+import json
+from urllib.request import Request, urlopen
+
+request = Request("https://api.hotlens.ai/brief", headers={
+    "Accept": "application/json",
+    "User-Agent": "HotLens-README-Example/1.0",
+})
+with urlopen(request, timeout=10) as response:
+    brief = json.load(response)
+
+print("Edition", brief["date"], "generated", brief["generated_at"])
+for board in brief["boards"]:
+    for item in board["items"][:1]:
+        print(board["platform_en"], item["rank"], item["title_en"])
+        print(item["title"], item["url"])
+        print("Board captured", item.get("source_fetched_at") or "unknown")
+```
+
+To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotlens.ai/brief.xml). Each entry previews one headline per covered board. Its title highlights the first available story. The dated link identifies the full edition.
+
 ---
 
 ## License
