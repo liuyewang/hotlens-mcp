@@ -457,6 +457,42 @@ interface WebhookStats {
   generated_at?: string;
 }
 
+function validStatsDate(date: string): boolean {
+  const ms = Date.parse(date + "T00:00:00Z");
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(ms) &&
+    new Date(ms).toISOString().slice(0, 10) === date && ms <= Date.now();
+}
+
+function validAggregate(raw: WebhookStats, date: string): boolean {
+  if (raw?.date !== date || !Number.isSafeInteger(raw.total) || !raw.boards ||
+      typeof raw.boards !== "object" || Array.isArray(raw.boards) ||
+      (date >= R2_WEBHOOK_STATS_START && !validIso(raw.generated_at))) return false;
+  const boards = Object.values(raw.boards);
+  return boards.every(row => Number.isSafeInteger(row?.hits) && row.hits > 0) &&
+    boards.reduce((sum, row) => sum + row.hits, 0) === raw.total;
+}
+
+async function readWebhookStats(env: Env, date: string): Promise<Response> {
+  const unavailable = (status: number, msg: string) => json({
+    error: true, status, msg, date, live: false, total: null, cost_yuan: null,
+  }, status, { "cache-control": "no-store" });
+  if (!validStatsDate(date)) return unavailable(400, "Expected a valid UTC date no later than today.");
+  const useR2 = date >= R2_WEBHOOK_STATS_START;
+  if (useR2 ? !env.SNAPSHOTS : !env.BRIEFS) return unavailable(503, "Ledger is not configured.");
+  try {
+    const raw = (useR2
+      ? await (await env.SNAPSHOTS!.get(`v2/webhook/stats/${date}.json`))?.json()
+      : await env.BRIEFS!.get(`wh:stats:${date}`, "json")) as WebhookStats | null | undefined;
+    if (raw == null) return unavailable(404, "No saved aggregate for this date.");
+    if (!validAggregate(raw, date)) return unavailable(503, "Invalid saved aggregate.");
+    return json(publicWebhookStats(raw, useR2 ? "r2-daily-aggregate" : "legacy-kv",
+      useR2 ? "Daily aggregate rebuilt from immutable R2 deliveries; not a real-time counter."
+        : "Historical KV ledger; not updated by R2 webhook deliveries."));
+  } catch {
+    return unavailable(503, "Cannot read the delivery ledger.");
+  }
+}
+
 function publicWebhookStats(raw: WebhookStats, storage: "r2-daily-aggregate" | "legacy-kv", note: string) {
   const boards = Object.entries(raw.boards ?? {})
     .map(([hashid, value]) => ({ hashid, name: value.name, hits: value.hits, last: value.last }))
@@ -470,7 +506,7 @@ function publicWebhookStats(raw: WebhookStats, storage: "r2-daily-aggregate" | "
     storage,
     live: false,
     generated_at: raw.generated_at ?? null,
-    note,
+    note: note + " cost_yuan is an estimate at CNY 0.01 per recorded delivery, not an invoice.",
   };
 }
 
@@ -957,9 +993,8 @@ async function handleWebhookStatsRebuild(request: Request, env: Env, date: strin
   if (request.method !== "POST") {
     return json({ error: true, status: 405, msg: "Stats rebuild accepts POST only." }, 405);
   }
-  const parsedDate = new Date(`${date}T00:00:00.000Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
-    return json({ error: true, status: 400, msg: "date must be a valid UTC YYYY-MM-DD value." }, 400);
+  if (!validStatsDate(date) || date < new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)) {
+    return json({ error: true, status: 400, msg: "Rebuilds require today or one of the preceding six UTC dates." }, 400);
   }
   if (date < R2_WEBHOOK_STATS_START) {
     return json({ error: true, status: 400, msg: "This date predates R2 deliveries; read the legacy KV ledger instead." }, 400);
@@ -975,7 +1010,7 @@ async function handleWebhookStatsRebuild(request: Request, env: Env, date: strin
         // uploaded is only a cheap prefilter; received_at is authoritative.
         if (!Number.isFinite(uploaded.getTime()) || uploaded.toISOString().slice(0, 10) !== date) continue;
         const object = await env.SNAPSHOTS.get(listed.key);
-        if (!object) continue;
+        if (!object) throw new Error("A listed delivery is unavailable.");
         const delivery = await object.json() as WebhookBoard;
         if (!delivery.hashid || !validIso(delivery.received_at) || delivery.received_at.slice(0, 10) !== date) continue;
         const current = aggregate.boards[delivery.hashid] ??= {
@@ -991,9 +1026,19 @@ async function handleWebhookStatsRebuild(request: Request, env: Env, date: strin
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
 
-    await env.SNAPSHOTS.put(`v2/webhook/stats/${date}.json`, JSON.stringify(aggregate), {
+    const key = `v2/webhook/stats/${date}.json`;
+    const prior = await env.SNAPSHOTS.get(key);
+    if (prior) {
+      const previous = await prior.json() as WebhookStats;
+      if (!validAggregate(previous, date) || Object.entries(previous.boards).some(
+        ([id, board]) => (aggregate.boards[id]?.hits ?? 0) < board.hits
+      )) return json({ error: true, status: 409, stored: false, msg: "Rebuild would lose recorded deliveries." }, 409);
+    }
+    const stored = await env.SNAPSHOTS.put(key, JSON.stringify(aggregate), {
       httpMetadata: { contentType: "application/json" },
+      onlyIf: prior?.etag ? { etagMatches: prior.etag } : { etagDoesNotMatch: "*" },
     });
+    if (!stored) return json({ error: true, status: 409, stored: false, msg: "Concurrent ledger update." }, 409);
   } catch (error) {
     return json({ error: true, status: 503, stored: false, msg: error instanceof Error ? error.message : String(error) }, 503);
   }
@@ -1084,29 +1129,7 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
     // Daily aggregate from immutable R2 deliveries. Historical KV remains
     // readable for pre-migration dates, but is never presented as live data.
     if (url.pathname === "/wh/stats") {
-      const date = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
-      if (env.SNAPSHOTS && date >= R2_WEBHOOK_STATS_START) {
-        const object = await env.SNAPSHOTS.get(`v2/webhook/stats/${date}.json`).catch(() => null);
-        if (object) {
-          const raw = await object.json() as WebhookStats;
-          return json(publicWebhookStats(
-            raw,
-            "r2-daily-aggregate",
-            "Daily aggregate rebuilt from immutable R2 deliveries; not a real-time counter.",
-          ));
-        }
-      }
-      if (!env.BRIEFS) return json({ error: true, status: 503, msg: "Store not configured." }, 503);
-      const raw = ((await env.BRIEFS.get(`wh:stats:${date}`, "json").catch(() => null)) as WebhookStats | null) ?? {
-        date,
-        total: 0,
-        boards: {},
-      };
-      return json(publicWebhookStats(
-        raw,
-        "legacy-kv",
-        "Historical KV ledger; not updated by R2 webhook deliveries.",
-      ));
+      return readWebhookStats(env, url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10));
     }
     if (url.pathname === "/" || url.pathname === "/docs") return landing();
 

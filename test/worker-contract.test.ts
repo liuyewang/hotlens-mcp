@@ -373,7 +373,8 @@ test("legacy ingest merges a racing cloud update and keeps its newer board and t
   assert.deepEqual(fixtures["v2/snapshots/watch/local-1.json"], payload);
 });
 
-test("daily webhook stats are rebuilt from immutable R2 deliveries", async () => {
+test("daily webhook stats are rebuilt from immutable R2 deliveries", async t => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-09T23:59:59Z"));
   const worker = await loadWorker();
   const writes: Array<{ key: string; value: unknown }> = [];
   const env = {
@@ -846,4 +847,71 @@ test("brief citations retain source evidence independently of generated English 
     assert.equal(rows[0].title, "原题");
     assert.deepEqual(rows.map((row: any) => row.source_fetched_at), [time, null, null]);
   }
+});
+
+test("missing webhook stats never imply zero deliveries or an empty invoice", async t => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-16T01:00:00Z"));
+  const worker = await loadWorker();
+  const get = (date: string, store: unknown, kv: unknown = blockedKv()) => worker.fetch(
+    new Request("https://api.hotlens.ai/wh/stats?date=" + date),
+    { SNAPSHOTS: store, BRIEFS: kv }, { waitUntil() {} },
+  );
+  const date = "2026-12-16";
+  const key = "v2/webhook/stats/" + date + ".json";
+  for (const [response, code] of [
+    [await get(date, r2({})), 404],
+    [await get(date, blockedKv()), 503],
+    [await get(date, undefined), 503],
+    [await get(date, r2({ [key]: { date, total: 0 } })), 503],
+    [await get("2026-12-02", r2({}), { get: async () => null }), 404],
+    [await get("2026-12-02", r2({})), 503],
+    [await get("2026-12-17", r2({})), 400],
+    [await get("2026-11-31", r2({})), 400],
+  ]) {
+    assert.equal(response.status, code);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = await response.json();
+    assert.equal(body.total, null);
+    assert.equal(body.cost_yuan, null);
+  }
+  const empty = await get(date, r2({ [key]: { date, total: 0, boards: {}, generated_at: date + "T00:30:00Z" } }));
+  assert.equal(empty.status, 200);
+  const saved = await empty.json();
+  assert.equal(saved.total, 0);
+  assert.equal(saved.cost_yuan, 0);
+  assert.match(saved.note, /estimate/i);
+});
+
+test("webhook rebuild cannot overwrite history outside retention or after lost deliveries", async t => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-16T01:00:00Z"));
+  const worker = await loadWorker();
+  const writes: Array<{ key: string; value: unknown }> = [];
+  const store = r2({ "v2/webhook/stats/2026-12-15.json": {
+    date: "2026-12-15", total: 1, boards: { abc: { hits: 1 } }, generated_at: "2026-12-15T23:00:00Z",
+  } }, writes);
+  for (const [date, status] of [["2026-12-09", 400], ["2026-12-17", 400], ["2026-12-15", 409]]) {
+    const response = await worker.fetch(new Request("https://api.hotlens.ai/admin/webhook-stats/rebuild?date=" + date,
+      { method: "POST", headers: { authorization: "Bearer test" } }),
+      { SNAPSHOTS: store, HOTLENS_INGEST_SECRET: "test" }, { waitUntil() {} });
+    assert.equal(response.status, status);
+  }
+  assert.equal(writes.length, 0);
+});
+
+test("ledger rebuild allows a repeated complete scan but rejects partial scans and write races", async t => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-16T01:00:00Z"));
+  const worker = await loadWorker();
+  const key = "v2/webhook/deliveries/item.json";
+  const store = r2({ [key]: pushedBoard("KqndgxeLl9", "微博", "2026-12-15T02:00:00Z", "A") });
+  const run = (snapshots: unknown) => worker.fetch(
+    new Request("https://api.hotlens.ai/admin/webhook-stats/rebuild?date=2026-12-15", {
+      method: "POST", headers: { authorization: "Bearer test" },
+    }), { SNAPSHOTS: snapshots, HOTLENS_INGEST_SECRET: "test" }, { waitUntil() {} },
+  );
+  assert.equal((await run(store)).status, 200);
+  assert.equal((await run(store)).status, 200);
+  assert.equal((await run({ ...store, get: async (k: string) => k === key ? null : store.get(k) })).status, 503);
+  assert.equal((await run({ ...store, put: async () => null })).status, 409);
+  const result = await store.get("v2/webhook/stats/2026-12-15.json");
+  assert.equal((await result!.json() as { total: number }).total, 1);
 });
