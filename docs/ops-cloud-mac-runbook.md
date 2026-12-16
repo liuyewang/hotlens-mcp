@@ -62,7 +62,7 @@
 
 - 回滚只关闭调度：Worker 侧 `triggers.crons: []` 移除云端定时；本机 `launchctl bootout gui/$(id -u)/ai.hotlens.ego-consumer` 并移除对应 plist。DO 中未完成任务按保留期留存，不做数据迁移。
 - **绝不恢复上游 Webhook**：不重新注册回调、不重新启用 webhook secret 分支；回滚后若上游仍残留旧订阅，可能继续投递，该残留风险官方文档无处置说明（未验证），退役前需在外部侧确认取消。
-- Webhook 当前尚未停用；退役清单先行，五阶段顺序（双跑观察 → 覆盖门实测 → 外部取消订阅 → Worker 移除路由/处理器/secret → 保留内部写 API）见 `docs/reports/hotlens-webhook-decommission-checklist-2026-12-09.md`；清单状态按当前事实记录，不提前勾选完成。
+- 2026-12-16 复核上游订阅为 0，回调地址和接收入口仍保留，未经授权不重开；退役清单先行，五阶段顺序（双跑观察 → 覆盖门实测 → 外部取消订阅 → Worker 移除路由/处理器/secret → 保留内部写 API）见 `docs/reports/hotlens-webhook-decommission-checklist-2026-12-09.md`；清单状态按当前事实记录，不提前勾选完成。
 
 ## 7. 安全约束
 
