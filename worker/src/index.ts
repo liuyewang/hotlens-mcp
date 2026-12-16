@@ -10,6 +10,7 @@
  *    migration; it is derived data and never supplies collection timestamps.
  */
 
+import { storyKey } from "../../site/js/story-key.js";
 import { renderFeed } from "./brief-rss";
 import { BOARD_REGISTRY, REGISTRY_BY_ID } from "./registry";
 import { reserveSlot, routeTaskRequest, schedulerTasks, type TaskNamespace } from "./task-binding";
@@ -201,6 +202,27 @@ async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise
   return new Response(request.method === "HEAD" ? null : response.body, { headers });
 }
 
+function publicItems(date: string, board: BriefBoard) {
+  const keys = board.items.map(item => storyKey({
+    rank: item.rank,
+    original: item.title?.trim().replace(/\s+/g, " ") || undefined,
+    url: item.url.trim(),
+  }));
+  const counts = new Map<string, number>();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  const base = `https://hotlens.ai/?brief=${date}&board=${encodeURIComponent(board.platform)}&story=`;
+  return board.items.map((item, i) => ({
+    rank: item.rank,
+    title: item.title,
+    source_fetched_at: item.source_fetched_at ?? null,
+    title_en: item.title_en,
+    gloss: item.gloss,
+    url: item.url,
+    ...(counts.get(keys[i]) === 1 ? { story_url: base + keys[i] + "#story" } : {}),
+    ...(item.heat ? { heat: item.heat } : {}),
+  }));
+}
+
 function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Response {
   return json(
     {
@@ -212,15 +234,7 @@ function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Respon
       boards: day.boards.map((board) => ({
         platform: board.platform,
         platform_en: board.platform_en,
-        items: board.items.map((item) => ({
-          rank: item.rank,
-          title: item.title,
-          source_fetched_at: item.source_fetched_at ?? null,
-          title_en: item.title_en,
-          gloss: item.gloss,
-          url: item.url,
-          ...(item.heat ? { heat: item.heat } : {}),
-        })),
+        items: publicItems(day.date, board),
       })),
     },
     200,

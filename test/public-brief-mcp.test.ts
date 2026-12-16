@@ -99,3 +99,15 @@ test("public results keep board labels and expose boards omitted by the global l
   assert.equal(selected.truncated, false);
   assert.deepEqual(selected.coverage, [{ board: "douyin", available: 1, returned: 1 }]);
 });
+
+test("public MCP keeps the story link alongside the original and drops foreign citation hosts", async t => {
+  const read = await connect(t);
+  const story_url = "https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story";
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ...brief, boards: [
+    { platform: "weibo", items: [{ ...item, story_url }, { ...item, story_url: "https://example.org/" }] },
+  ] }));
+  const result = await read({source: "public_brief", date});
+  assert.equal(result.items[0].story_url, story_url);
+  assert.equal(result.items[0].url, item.url);
+  assert.equal(result.items[1].story_url, undefined);
+});

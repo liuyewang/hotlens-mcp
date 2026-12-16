@@ -915,3 +915,25 @@ test("ledger rebuild allows a repeated complete scan but rejects partial scans a
   const result = await store.get("v2/webhook/stats/2026-12-15.json");
   assert.equal((await result!.json() as { total: number }).total, 1);
 });
+
+test("latest and dated API link to the same individual story as a browser citation", async t => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-10T03:00:00Z"));
+  const worker = await loadWorker();
+  const title = "星光大赏阵容";
+  const url = "https://s.weibo.com/weibo?q=" + encodeURIComponent(title);
+  const item = { rank: 11, title: "  " + title, title_en: "Updated translation", url };
+  const day = { date: "2026-12-10", boards: [{ platform: "weibo", items: [item, { ...item, title: "另一条" }] }] };
+  const read = async (suffix: string) => {
+    const r = await worker.fetch(new Request("https://api.hotlens.ai/brief" + suffix),
+      { BRIEFS: { get: async () => day } }, { waitUntil() {} });
+    return (await r.json()).boards[0].items;
+  };
+  for (const suffix of ["", "/2026-12-10"]) {
+    const [first, second] = await read(suffix);
+    assert.equal(first.url, url);
+    assert.equal(first.story_url, "https://hotlens.ai/?brief=2026-12-10&board=weibo&story=19hj3vukir47r#story");
+    assert.notEqual(first.story_url, second.story_url);
+  }
+  day.boards[0].items.push(item);
+  assert.equal((await read(""))[0].story_url, undefined);
+});

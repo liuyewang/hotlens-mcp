@@ -16,6 +16,7 @@ const edition = z.object({
       gloss: z.string().trim().min(1),
       url: z.string().url().regex(/^https?:\/\//i),
       source_fetched_at: timestamp.nullish().default(null),
+      story_url: z.string().optional().catch(undefined),
       heat: z.string().optional(),
     })).min(1),
   })).min(1),
@@ -47,7 +48,11 @@ export async function publicBrief(requested: string | undefined, platform: strin
       return { board: b.platform, available: b.items.length, returned };
     });
     const items = boards.flatMap((b, i) => b.items.slice(0, coverage[i].returned)
-      .map(item => ({ board: b.platform, platform_en: b.platform_en, ...item })));
+      .map(({ story_url, ...item }) => {
+        const prefix = `https://hotlens.ai/?brief=${day.date}&board=${encodeURIComponent(b.platform)}&story=`;
+        const valid = story_url?.startsWith(prefix) && /^[a-z0-9]+#story$/.test(story_url.slice(prefix.length));
+        return { board: b.platform, platform_en: b.platform_en, ...item, ...(valid ? { story_url } : {}) };
+      }));
     const payload = {
       source: "public_brief", source_url: base + "/" + day.date,
       date: day.date, generated_at: day.generated_at,
