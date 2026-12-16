@@ -974,3 +974,51 @@ test("the reader and copied citation identify a changing search page", async t =
   assert.ok(text.includes("Search results"));
   assert.ok(text.includes(url));
 });
+
+test("search flags one capture across editions without merging citations or similar rankings", async t => {
+  const { mountSearch } = await import("../site/js/brief-search.js");
+  const previous = globalThis.document;
+  t.after(() => { globalThis.document = previous; });
+  const doc = installFakeDocument();
+  const elements = {};
+  doc.querySelector = id => elements[id] ??= new FakeElement(id);
+  doc.querySelector("#brief-search").querySelector = doc.querySelector;
+  const item = { rank: 5, original: "同一作品", title: "Trailer", gloss: "",
+    url: "https://www.bilibili.com/video/av123/", captured: "2026-12-01T14:00:00Z" };
+  const day = (date, changes = {}, platform = "bilibili") => ({ date, boards: [{
+    label: platform, platform, items: [{ ...item, ...changes }]
+  }] });
+  let text;
+  const run = async (latest, earlier) => {
+    mountSearch(latest, async () => earlier, {format: d => d.toISOString()},
+      {writeText: async value => text = value});
+    elements.input.value = "trailer";
+    await elements.button.onclick();
+    return elements.ol.children;
+  };
+  const old = day("2026-12-02");
+  const now = day("2026-12-03", {title: "Edited trailer"});
+  const [first, second] = await run(now, old);
+  assert.notEqual(first.children[0].href, second.children[0].href);
+  assert.match(elements['[role="status"]'].textContent, /1 ranking appears in multiple editions/);
+  for (const [row, other] of [[first, old.date], [second, now.date]]) {
+    assert.ok(row.find(el => el.textContent.includes("Same capture as " + other)));
+    await row.find(el => el.tag === "button").onclick();
+    assert.ok(text.includes("Same capture as " + other));
+  }
+  const single = await run(now, day(old.date, {title: "Teaser"}));
+  assert.equal(single.length, 1);
+  assert.ok(single[0].find(el => el.textContent.includes("Same capture as 2026-12-02")));
+  for (const other of [{ rank: 6 }, { original: "新作品" }, { url: "https://example.org" },
+    { captured: "2026-12-01T14:00:01Z" }, { captured: undefined }, { rank: undefined },
+    { original: undefined }, { platform: "other" }]) {
+    const rows = await run(now, day(old.date, other, other.platform));
+    assert.equal(rows.length, 2);
+    assert.doesNotMatch(elements['[role="status"]'].textContent, /multiple editions/);
+    assert.ok(rows.every(row => !row.find(el => el.textContent.includes("Same capture"))));
+  }
+  for (const key of ["rank", "original", "captured"]) {
+    await run(day(now.date, {[key]: undefined}), day(old.date, {[key]: undefined}));
+    assert.doesNotMatch(elements['[role="status"]'].textContent, /multiple editions/);
+  }
+});

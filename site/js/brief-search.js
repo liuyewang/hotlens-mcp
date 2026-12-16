@@ -102,6 +102,9 @@ export function createSearch(view, load) {
       }
     }));
     const results = [], missing = [], failed = [];
+    // Index every loaded observation. A different translation in another
+    // edition may not match this query even when the original is identical.
+    const captures = new Map();
     for (const date of days) {
       const edition = cache.get(date);
       if (!edition) {
@@ -111,12 +114,20 @@ export function createSearch(view, load) {
       for (const board of edition.boards) {
         let links;
         for (const item of board.items) {
+          const { original: raw, url, rank, captured } = item;
+          let dates;
+          if (board.platform && raw && url && captured && Number.isInteger(rank) && rank > 0) {
+            const key = JSON.stringify([board.platform, raw, url, rank, captured]);
+            if (!captures.has(key)) captures.set(key, new Set());
+            dates = captures.get(key);
+            dates.add(date);
+          }
           const title = fold(item.title), original = fold(item.original || ""), gloss = fold(item.gloss);
           const inTitle = matches => matches(title) || matches(original);
           const showGloss = !groups.some(terms => terms.every(inTitle));
           if (showGloss && !groups.some(terms => terms.every(matches => inTitle(matches) || matches(gloss)))) continue;
           links ??= citationLinks(edition, board);
-          results.push({ date, label: board.label, item, ...links(item), showGloss });
+          results.push({ date, label: board.label, item, ...links(item), showGloss, dates });
         }
       }
     }
@@ -181,12 +192,14 @@ export function mountSearch(view, load, beijingTime, clipboard) {
     submit.disabled = false;
     if (current !== revision || field.value.trim() !== query) return;
     const count = days.length - missing.length - failed.length;
+    const shared = new Set(results.map(row => row.dates).filter(dates => dates?.size > 1)).size;
     status.textContent = [
-      count ? `${results.length} ${results.length === 1 ? "match" : "matches"} across ${count} edition${count === 1 ? "" : "s"}.` : "No editions could be searched.",
+      count ? `${results.length} ${results.length === 1 ? "match" : "matches"}. ${count} edition${count === 1 ? "" : "s"} searched.` : "No editions could be searched.",
+      shared ? `${shared} ${shared === 1 ? "ranking appears" : "rankings appear"} in multiple editions from the same capture.` : "",
       missing.length ? "No edition on " + missing.join(", ") + "." : "",
       failed.length ? "Could not load " + failed.join(", ") + ". Search again to retry." : "",
     ].filter(Boolean).join(" ");
-    for (const { date, label, item, href, json, showGloss } of results) {
+    for (const { date, label, item, href, json, showGloss, dates } of results) {
       const row = document.createElement("li");
       const link = document.createElement("a");
       link.href = href;
@@ -217,6 +230,9 @@ export function mountSearch(view, load, beijingTime, clipboard) {
         // Older cached readers can still import the unversioned module without a formatter.
         capture.textContent = "Captured " + (beijingTime
           ? beijingTime.format(new Date(item.captured)) + " Beijing" : item.captured);
+      }
+      if (dates?.size > 1) {
+        capture.textContent += " · Same capture as " + [...dates].filter(other => other !== date).join(", ");
       }
       const footer = document.createElement("div");
       const copy = document.createElement("button");

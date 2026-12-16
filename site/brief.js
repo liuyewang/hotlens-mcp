@@ -1,4 +1,4 @@
-import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-28";
+import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-29";
 import { storyKey } from "./js/story-key.js";
 
 /**
