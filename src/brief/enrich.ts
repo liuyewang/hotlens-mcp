@@ -19,6 +19,7 @@ export interface BriefItem {
   heat?: string;
   title_en: string;
   gloss: string;
+  correction?: { date: string; note: string };
 }
 
 export interface BoardBrief {

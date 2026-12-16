@@ -104,10 +104,13 @@ test("public MCP keeps the story link alongside the original and drops foreign c
   const read = await connect(t);
   const story_url = "https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story";
   t.mock.method(globalThis, "fetch", async () => Response.json({ ...brief, boards: [
-    { platform: "weibo", items: [{ ...item, story_url }, { ...item, story_url: "https://example.org/" }] },
+    { platform: "weibo", items: [{ ...item, story_url, correction: { date: "2026-12-16", note: "Updated." } },
+      { ...item, story_url: "https://example.org/", correction: { date: "bad", note: "Invalid" } }] },
   ] }));
   const result = await read({source: "public_brief", date});
   assert.equal(result.items[0].story_url, story_url);
   assert.equal(result.items[0].url, item.url);
   assert.equal(result.items[1].story_url, undefined);
+  assert.deepEqual(result.items[0].correction, { date: "2026-12-16", note: "Updated." });
+  assert.equal(result.items[1].correction, undefined);
 });

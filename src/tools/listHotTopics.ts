@@ -31,7 +31,7 @@ function reading(items: (HotItem & { board_hashid?: string })[], lang: string, r
     const key = observationKey(item);
     const hit = platform && key ? newest.index.get(platform)?.get(key) : undefined;
     if (hit) matched++;
-    return hit ? { ...item, title_en: hit.title_en, gloss: hit.gloss } : item;
+    return hit ? { ...item, title_en: hit.title_en, gloss: hit.gloss, ...(hit.correction ? { correction: hit.correction } : {}) } : item;
   });
   return {
     items: rows,

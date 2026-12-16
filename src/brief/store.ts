@@ -73,6 +73,7 @@ export function flattenBrief(day: BriefDay): Array<Record<string, unknown>> {
       source_fetched_at: item.source_fetched_at ?? null,
       title_en: item.title_en,
       gloss: item.gloss,
+      ...(item.correction ? { correction: item.correction } : {}),
       url: item.url,
       ...(item.heat ? { heat: item.heat } : {}),
     })),

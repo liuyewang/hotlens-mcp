@@ -16,6 +16,7 @@ const edition = z.object({
       gloss: z.string().trim().min(1),
       url: z.string().url().regex(/^https?:\/\//i),
       source_fetched_at: timestamp.nullish().default(null),
+      correction: z.object({ date, note: z.string().trim().min(1) }).optional().catch(undefined),
       story_url: z.string().optional().catch(undefined),
       heat: z.string().optional(),
     })).min(1),

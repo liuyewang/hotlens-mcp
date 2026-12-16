@@ -148,7 +148,7 @@ async function cacheKeyFor(url: string, authorization: string): Promise<Request>
 interface BriefBoard {
   platform: string;
   platform_en: string;
-  items: Array<{ rank: number; title: string; source_fetched_at?: string | null; title_en: string; gloss: string; url: string; heat?: string }>;
+  items: Array<{ rank: number; title: string; source_fetched_at?: string | null; title_en: string; gloss: string; url: string; heat?: string; correction?: { date: string; note: string } }>;
 }
 
 interface BriefDay {
@@ -223,6 +223,15 @@ function briefStoryKey(item: BriefBoard["items"][number]): string {
   });
 }
 
+// Publish only the editorial note, never internal review fields or a replacement timestamp.
+function publicCorrection(edition: string, value: BriefBoard["items"][number]["correction"]) {
+  if (!value || typeof value.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)
+      || value.date < edition || typeof value.note !== "string" || !value.note.trim()) return {};
+  const ms = Date.parse(value.date);
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== value.date) return {};
+  return { correction: { date: value.date, note: value.note.trim() } };
+}
+
 function publicItems(date: string, board: BriefBoard) {
   const keys = board.items.map(briefStoryKey);
   const counts = new Map<string, number>();
@@ -234,6 +243,7 @@ function publicItems(date: string, board: BriefBoard) {
     source_fetched_at: item.source_fetched_at ?? null,
     title_en: item.title_en,
     gloss: item.gloss,
+    ...publicCorrection(date, item.correction),
     url: item.url,
     ...(counts.get(keys[i]) === 1 ? { story_url: base + keys[i] + "#story" } : {}),
     ...(item.heat ? { heat: item.heat } : {}),

@@ -74,7 +74,7 @@ const beijingTime = new Intl.DateTimeFormat("en-US", {
 /**
  * @param {unknown} payload - raw brief response
  * @param {number} [now] - epoch ms; defaults to Date.now()
- * @returns {{date:string, generatedAt:string, stale:boolean, boards:Array<{platform:string,label:string,items:Array<{rank:number,title:string,original?:string,captured?:string,gloss:string,url:string}>}>}}
+ * @returns {{date:string, generatedAt:string, stale:boolean, boards:Array<{platform:string,label:string,items:Array<{rank:number,title:string,original?:string,captured?:string,revision?:string,gloss:string,url:string}>}>}}
  */
 export function normalizeBrief(payload, now = Date.now()) {
   const data = resolveEnvelope(payload);
@@ -104,6 +104,9 @@ export function normalizeBrief(payload, now = Date.now()) {
           ...(typeof entry.title === "string" && entry.title.trim()
             ? { original: entry.title.trim().replace(/\s+/g, " ") } : {}),
           ...captureFields(entry.source_fetched_at, timestamp),
+          ...(validEdition(entry.correction?.date) && entry.correction.date >= data.date &&
+            typeof entry.correction.note === "string" && entry.correction.note.trim()
+            ? { revision: `Correction (${entry.correction.date}) · ${entry.correction.note.trim()}` } : {}),
           gloss: typeof entry.gloss === "string" ? entry.gloss : "",
           url: entry.url.trim(),
         })),
@@ -298,7 +301,7 @@ export async function initLiveBrief(root, options = {}) {
           trigger ? `${jsonUrl}/${board}/${key}` : jsonUrl,
           `AI-generated English context. Verify the sources.${stale ? " This brief may be stale." : ""}`,
           ...items.map(item => [
-            item.title, item.gloss.trim(),
+            item.title, item.gloss.trim(), item.revision,
             item.original && "Original: " + item.original,
             item.captured ? "Board captured: " + item.captured : "Board capture time unknown",
             sourceLabel(item), item.url,
@@ -368,6 +371,12 @@ export async function initLiveBrief(root, options = {}) {
             row.append(original);
           }
           if (entry.gloss.trim()) row.append(gloss);
+          if (entry.revision) {
+            const revision = document.createElement("p");
+            revision.className = "brief-revision";
+            revision.textContent = entry.revision;
+            row.append(revision);
+          }
           const citeStory = document.createElement("button");
           citeStory.type = "button";
           citeStory.className = "cite-story";

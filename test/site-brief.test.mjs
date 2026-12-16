@@ -496,7 +496,8 @@ test("a reader can cite one story without copying other headlines", async t => {
 test("Cite keeps the original title and distinguishes board collection from generation", async t => {
   let copied;
   const data = structuredClone(mixedBrief);
-  Object.assign(data.boards[0].items[0], { title: "原题", source_fetched_at: "2026-12-03T00:00:02Z" });
+  Object.assign(data.boards[0].items[0], { title: "原题", source_fetched_at: "2026-12-03T00:00:02Z",
+    correction: { date: "2026-12-16", note: "900 万 means 9 million." } });
   data.boards[1].items[1].source_fetched_at = "invalid";
   const { root } = await mountBrief(t, {
     fetchImpl: async () => Response.json(data),
@@ -505,10 +506,13 @@ test("Cite keeps the original title and distinguishes board collection from gene
   const rows = root.find(el => el.className === "brief-list").children;
   rows[0].find(el => el.className === "cite-story").fire("click");
   assert.ok(copied.includes("Original: 原题"));
+  const notice = "Correction (2026-12-16) · 900 万 means 9 million.";
+  assert.equal(rows[0].find(el => el.className === "brief-revision").textContent, notice);
+  assert.ok(copied.includes(notice));
   assert.ok(copied.includes("Board captured: 2026-12-03T00:00:02.000Z"));
   assert.ok(copied.includes("Generated " + generatedAt));
   rows[1].find(el => el.className === "cite-story").fire("click");
-  assert.doesNotMatch(copied, /Board captured|Original:/);
+  assert.doesNotMatch(copied, /Board captured|Original:|Correction/);
   assert.match(copied, /Board capture time unknown/);
   assert.match(rows[0].find(el => el.className === "brief-source").textContent, /Captured Dec 3, 2026, 08:00 Beijing/);
   assert.match(rows[1].find(el => el.className === "brief-source").textContent, /Capture time unknown/);

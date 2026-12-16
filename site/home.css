@@ -100,6 +100,7 @@
   padding-left: 12px;
 }
 .brief-gloss { margin: 12px 0 0; color: #475972; line-height: 1.55; font-size: 16px; letter-spacing: -.012em; max-width: 72ch; }
+.brief-revision { margin: 12px 0 0; padding-left: 12px; border-left: 3px solid var(--blue); color: var(--ink); font-size: 15px; line-height: 1.55; max-width: 72ch; }
 .brief-source {
   order: -1; display: flex; gap: 9px; align-items: center; color: var(--muted);
   padding-right: 53px; margin: 0 0 14px; font-size: 13px; font-weight: 500; letter-spacing: -.015em;

@@ -943,9 +943,10 @@ test("single-story JSON returns one source and never silently substitutes a diff
   const date = "2026-12-10";
   const title = "星光大赏阵容";
   const item = { rank: 11, title, url: "https://s.weibo.com/weibo?q=" + encodeURIComponent(title),
-    title_en: "Starlight Awards lineup", gloss: "Context", private_field: "not public" };
+    title_en: "Starlight Awards lineup", gloss: "Context", private_field: "not public",
+    correction: { date: "2026-12-16", note: "Corrected quantity.", private_field: "internal" } };
   const day = { date, generated_at: date + "T01:10:00Z", boards: [
-    { platform: "weibo", platform_en: "Weibo", items: [item, { ...item, rank: 12 }] },
+    { platform: "weibo", platform_en: "Weibo", items: [item, { ...item, rank: 12, correction: { ...item.correction, date: "2026-02-30" } }] },
   ] };
   const path = date + "/weibo/19hj3vukir47r";
   const read = (suffix: string, get = async () => day) => worker.fetch(
@@ -958,6 +959,8 @@ test("single-story JSON returns one source and never silently substitutes a diff
   assert.equal(result.date, date);
   assert.equal(result.generated_at, day.generated_at);
   assert.equal(result.boards[0].items[0].private_field, undefined);
+  assert.deepEqual(result.boards[0].items[0].correction, { date: "2026-12-16", note: "Corrected quantity." });
+  assert.equal(full.boards[0].items[1].correction, undefined);
   assert.equal((await read(path.replace("weibo","zhihu"))).status, 404);
   assert.equal((await read(path + "x")).status, 400);
   assert.equal((await read(path.slice(0,-1))).status, 404);
