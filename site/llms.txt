@@ -29,6 +29,7 @@ For a single story, link to `story_url` when present and retain `url` as the ori
 
 - [Browse Chinese boards](https://hotlens.ai/boards) for original headlines and capture times.
 - [Board catalogue by category](https://api.hotlens.ai/v1/categories) for board identifiers. Count each `hashid` once across categories.
+- [Weibo Hot Search API and Python export](https://hotlens.ai/weibo-hot-search-api) shows two ranks for the same search URL. Join a translation only on an exact, unique match of platform, capture time, rank, original title and URL.
 - [Weibo board JSON](https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=3) for an example. Replace the board identifier to query another board. Report `data.source_fetched_at` and flag `data.stale` or `data.degraded`. The capture time describes the ranking, not when an event occurred.
 
 Keep the platform, rank and original URL with each citation. Attribute an English explanation to the brief when available. Label any translation you add yourself.

@@ -188,6 +188,7 @@ test("Douyin dataset page matches the public CSV, including the two kinds of gap
 test("direct visitors can report use and corrections without forwarding searches or private details", () => {
   for (const [page, subject] of [
     ["boards", "Boards"],
+    ["weibo-hot-search-api", "Weibo API guide"],
     ["weibo-zhihu-power-banks", "Power bank comparison"],
     ["douyin-rankings-dec-2026", "Douyin dataset Dec 2026"],
   ]) {
@@ -243,4 +244,21 @@ test("next-day chart checks each starting rank against the very next calendar ed
   assert.deepEqual([matched.size,up,same,down], [33,14,2,24]);
   assert.match(page, /40 of 160/);
   assert.ok(page.includes("examples/douyin-next-day.sql"));
+});
+
+test("Weibo API guide links two distinct observations of the same search and both examples", () => {
+  const read = file => readFileSync(new URL("../site/" + file, import.meta.url), "utf8");
+  const slug = "/weibo-hot-search-api";
+  assert.ok(home.includes('href="' + slug + '"'));
+  for (const page of [read("sitemap.xml"), read("llms.txt")]) assert.ok(page.includes("https://hotlens.ai" + slug));
+  const guide = read(slug.slice(1) + ".html");
+  assert.ok(guide.includes('rel="canonical" href="https://hotlens.ai' + slug + '"'));
+  for (const [day, key, stamp] of [["10","wl9vpv5nnvq3","09T14:00:10.694Z"],["11","x9yoa1663jt","10T14:00:10.232Z"]]) {
+    assert.ok(guide.includes("https://api.hotlens.ai/brief/2026-12-" + day + "/weibo/" + key));
+    assert.ok(guide.includes('datetime="2026-12-' + stamp + '"'));
+  }
+  for (const file of ["weibo_snapshot.py", "trend_pulse_weibo.py"]) {
+    assert.ok(guide.includes("/examples/" + file));
+    assert.ok(read("../examples/" + file).includes("weibo"));
+  }
 });

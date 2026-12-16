@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weibo Hot Search API with English headlines and Python | HotLens</title>
+<meta name="description" content="Read a Weibo Hot Search snapshot without an API key. Export ranked Chinese headlines to JSON Lines, match English translations and cite a dated ranking.">
+<link rel="canonical" href="https://hotlens.ai/weibo-hot-search-api">
+<link rel="alternate" type="application/rss+xml" title="HotLens headlines by board" href="https://api.hotlens.ai/headlines.xml">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="stylesheet" href="/base.css">
+<style>
+article {width:min(780px,calc(100% - 36px));margin:clamp(28px,5vw,66px) auto 72px;font-size:18px;line-height:1.6;overflow-wrap:anywhere}
+article a,.kicker {color:var(--blue);text-underline-offset:4px}
+.kicker,.note {font-size:15px}
+.kicker {font-weight:650}
+.note,.lead {color:var(--muted)}
+.lead {font-size:clamp(18px,2vw,22px);max-width:58ch}
+h1,h2 {letter-spacing:-.04em;line-height:1.1;text-wrap:balance}
+h1 {font-size:clamp(40px,6vw,68px);margin:14px 0}
+h2 {font-size:clamp(26px,3vw,35px);margin:44px 0 14px}
+code {font: .9em/1.6 var(--mono)}
+pre {white-space:pre-wrap;background:var(--pale);padding:16px;border-radius:12px}
+ol {display:grid;grid-template-columns:1fr 1fr;list-style:none;padding:0;gap:22px;font-variant-numeric:tabular-nums}
+li {border-block:1px solid var(--line);padding:16px 0}
+li strong {display:block;font-size:40px;line-height:1.3;letter-spacing:-.04em}
+li time,li a {display:block;font-size:16px}
+li a {margin-top:10px}
+@media(max-width:600px){ol{grid-template-columns:1fr;gap:0}li+li{border-top:0}article{font-size:17px}}
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+<a class="brand" href="/"><img src="/favicon.svg?v=2" width="34" height="34" alt="">HotLens</a>
+<nav class="primary-nav" aria-label="Primary"><a href="/#brief">Brief</a><a href="/boards">Boards</a><a href="/#install">Get MCP</a></nav>
+</div></header>
+<main><article>
+<div class="kicker">Developer guide &nbsp; / &nbsp; 16 December 2026</div>
+<h1>Weibo Hot Search API</h1>
+<p class="lead">Get ranked Chinese search terms from a scheduled HotLens snapshot. Add English headlines when the daily brief covers the same ranking. No account or API key required.</p>
+<p><a href="https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=5">Open the top five as JSON</a> · <a href="#python">Export with Python</a></p>
+<pre><code>curl -fsS 'https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=5'</code></pre>
+<p>Check <code>data.source_fetched_at</code> before reading <code>data.items</code>. If the time is missing or either <code>stale</code> or <code>degraded</code> is true, skip the snapshot for current rankings. The board can change between captures.</p>
+<h2>One search link, two rankings</h2>
+<p>The same <a href="https://s.weibo.com/weibo?q=%E4%BA%91%E5%88%9D%E4%BB%A4">Weibo search for <span lang="zh-Hans">云初令</span></a> (Yun Chu Ling) appeared in two editions. Using the search URL as a unique key would erase one observation.</p>
+<ol>
+<li><div class="kicker">December 10 edition</div><strong>#1</strong><time datetime="2026-12-09T14:00:10.694Z">Captured Dec 9, 22:00 Shanghai</time>Weibo label · <span lang="zh-Hans">107万</span><a href="https://api.hotlens.ai/brief/2026-12-10/weibo/wl9vpv5nnvq3">Check the first ranking</a></li>
+<li><div class="kicker">December 11 edition</div><strong>#10</strong><time datetime="2026-12-10T14:00:10.232Z">Captured Dec 10, 22:00 Shanghai</time>Weibo label · <span lang="zh-Hans">49万</span><a href="https://api.hotlens.ai/brief/2026-12-11/weibo/x9yoa1663jt">Check the second ranking</a></li>
+</ol>
+<p>These captures show where the term ranked at two moments. Its path between them is unknown. Keep the platform’s numeric label as supplied. It does not establish a count of unique readers.</p>
+<h2 id="python">Export the top 20 with Python</h2>
+<p>Save <a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/weibo_snapshot.py">weibo_snapshot.py</a> in your working directory. Run it with Python 3.10 or later using only the standard library.</p>
+<pre><code>python3 weibo_snapshot.py &gt; weibo.jsonl</code></pre>
+<p>Check the exit code before opening the file. The script skips unusable snapshots and rejects captures over 26 hours old. Each line holds one ranking. A failed <a href="https://api.hotlens.ai/brief">English brief</a> request leaves the Chinese results intact.</p>
+<p>To attach an English headline, match platform, exact capture time, rank, original title and URL. The script omits English when the match is missing or ambiguous. Keep <code>story_url</code> or <code>brief_url</code> alongside the original <code>url</code> and include any correction when citing the translation.</p>
+<p>For a multi-source project, see the <a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/trend_pulse_weibo.py">optional trend-pulse adapter</a> and <a href="https://github.com/liuyewang/hotlens-mcp#weibo-hot-search-in-python">setup instructions</a>. Its score uses rank alone.</p>
+<p class="note"><a href="https://github.com/liuyewang/hotlens-mcp/issues/new?template=usage.md&amp;title=%5BUse%20case%5D%20Weibo%20API%20guide" rel="noreferrer">Share what you built</a> or <a href="https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md&amp;title=%5BCorrection%5D%20Weibo%20API%20guide" rel="noreferrer">suggest a correction</a>. GitHub issues are public. Omit private data and credentials.</p>
+</article></main>
+</body>
+</html>
