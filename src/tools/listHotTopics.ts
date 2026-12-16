@@ -79,7 +79,7 @@ export function registerListHotTopics(server: McpServer): void {
         .string()
         .optional()
         .describe(
-          'A specific board from list_boards, by hashid or domain, e.g. "ARe1QZ2e7n" for Pinduoduo or "xueqiu.com" for Xueqiu. Read a stored snapshot from the curated catalogue. Each board can have a different capture time.',
+          'A specific board from list_boards, by hashid, exact English label or unique domain, e.g. "ARe1QZ2e7n" for Pinduoduo or "xueqiu.com" for Xueqiu. Read a stored snapshot from the curated catalogue. Each board can have a different capture time.',
         ),
       limit: z
         .number()
@@ -210,7 +210,7 @@ export function registerListHotTopics(server: McpServer): void {
           const found = findBoard(catalogue.boards, board);
           if (!found) {
             return errorContent(
-              `No board matched "${board}". Call list_boards to see which boards exist, or pass one of the core platforms instead: ${availablePlatforms().join(", ")}.`,
+              `No unique board matched "${board}". Call list_boards and select a hashid, or pass one of the core platforms instead: ${availablePlatforms().join(", ")}.`,
             );
           }
           // A board that fails must not fall back to yesterday's *other*

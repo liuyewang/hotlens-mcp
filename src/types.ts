@@ -27,6 +27,7 @@ export interface Board {
   logo?: string;
   /** Category id from the provider's own table: news, tech, ent, wxmp, ... */
   category: string;
+  groups?: string[];
   cid: string;
 }
 

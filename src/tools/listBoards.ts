@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getBoardCatalogue } from "../sources/catalog.js";
+import { boardMetadata, getBoardCatalogue } from "../sources/catalog.js";
 import { FREE_CATEGORIES } from "../sources/freeTier.js";
 
 /**
@@ -27,7 +27,7 @@ export function registerListBoards(server: McpServer): void {
       query: z
         .string()
         .optional()
-        .describe('Filter by site name, display label, or domain, e.g. "拼多多", "pinduoduo" or "xueqiu".'),
+        .describe('Filter by English label, site name, hashid, or domain, e.g. "拼多多", "pinduoduo" or "xueqiu".'),
       limit: z
         .number()
         .int()
@@ -46,9 +46,12 @@ export function registerListBoards(server: McpServer): void {
         const needle = query?.trim().toLowerCase();
 
         const matches = catalogue.boards.filter((board) => {
-          if (category && board.category !== category) return false;
+          const { label, groups } = boardMetadata(board);
+          if (category && !groups.includes(category)) return false;
           if (!needle) return true;
           return (
+            label?.toLowerCase().includes(needle) ||
+            board.hashid.toLowerCase() === needle ||
             board.domain.toLowerCase().includes(needle) ||
             board.name.toLowerCase().includes(needle) ||
             board.display.toLowerCase().includes(needle) ||
@@ -65,13 +68,14 @@ export function registerListBoards(server: McpServer): void {
           shown: shown.length,
           note:
             category && matches.length === 0
-              ? `No board has category "${category}". The curated set uses the nine verticals listed above.`
-              : "Pass a hashid (or its domain) to list_hot_topics as `board`. Every board here is served from our own snapshot: no account, no API key, no per-user quota, nothing billed to you.",
+              ? `No board matches these filters in category "${category}". The curated set uses the nine verticals listed above.`
+              : "Pass a hashid (or a unique domain) to list_hot_topics as `board`. Every board here is served from our own snapshot: no account, no API key, no per-user quota, nothing billed to you.",
           ...(matches.length > shown.length
             ? { truncation_note: `Showing ${shown.length} of ${matches.length}. Narrow with category or query, or raise limit.` }
             : {}),
           boards: shown.map((board) => ({
             hashid: board.hashid,
+            ...boardMetadata(board),
             name: board.name,
             display: board.display,
             domain: board.domain,

@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Board } from "../types.js";
+import { FREE_BOARDS } from "./freeTier.js";
 import { fetchJson } from "./types.js";
 
 /**
@@ -102,6 +103,7 @@ function toBoard(node: CatalogueWire): Board | null {
     domain: (node.domain ?? "").trim(),
     ...(node.logo?.trim() ? { logo: node.logo.trim() } : {}),
     category: node.groups?.[0]?.trim() || CID[cid] || "general",
+    ...(node.groups?.length ? { groups: node.groups } : {}),
     cid,
   };
 }
@@ -148,14 +150,27 @@ export async function getBoardCatalogue(options: { refresh?: boolean } = {}): Pr
   return { boards, source: "network", fetchedAt: new Date(memory.fetchedAt).toISOString() };
 }
 
+// Join at read time so existing seven-day caches can use the current English labels.
+const metadata = new Map(FREE_BOARDS.map(board => [board.hashid, board]));
+export function boardMetadata(board: Board) {
+  const local = metadata.get(board.hashid);
+  return { label: local?.label, groups: board.groups ?? local?.groups ?? [board.category] };
+}
+
 export function findBoard(boards: Board[], query: string): Board | undefined {
   const q = query.trim().toLowerCase();
   if (!q) return undefined;
-  return (
-    boards.find((b) => b.hashid === query.trim()) ??
-    boards.find((b) => b.domain.toLowerCase() === q) ??
-    boards.find((b) => b.domain.toLowerCase().startsWith(q)) ??
-    boards.find((b) => b.name.toLowerCase() === q) ??
-    boards.find((b) => b.name.includes(query.trim()))
-  );
+  // A domain can host multiple rankings. Never guess which one to cite.
+  for (const match of [
+    (b: Board) => b.hashid === query.trim(),
+    (b: Board) => boardMetadata(b).label?.toLowerCase() === q,
+    (b: Board) => b.domain.toLowerCase() === q,
+    (b: Board) => b.name.toLowerCase() === q,
+    (b: Board) => b.domain.toLowerCase().startsWith(q),
+    (b: Board) => b.name.toLowerCase().includes(q),
+  ]) {
+    const hits = boards.filter(match);
+    if (hits.length) return hits.length === 1 ? hits[0] : undefined;
+  }
+  return undefined;
 }

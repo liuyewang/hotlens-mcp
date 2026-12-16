@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  findBoard,
   getBoardCatalogue,
   resetBoardCatalogueForTests,
 } from "../src/sources/catalog.js";
+import { FREE_BOARDS } from "../src/sources/freeTier.js";
 import { registerListBoards } from "../src/tools/listBoards.js";
 
 const curated = Array.from({ length: 34 }, (_, index) => ({
@@ -162,4 +164,35 @@ test("list_boards never exposes the internal memory source in its JSON payload",
   const again = await handler({ limit: 20 });
   const payload = JSON.parse(again.content[0].text);
   assert.ok(["network", "disk"].includes(payload.catalogue_source), `unexpected catalogue_source: ${payload.catalogue_source}`);
+});
+
+test("English catalogue labels and all advertised category memberships resolve to the correct board", async t => {
+  isolate(t);
+  const labels = JSON.parse(readFileSync(new URL("../scripts/boards-meta.json", import.meta.url), "utf8")).boards;
+  globalThis.fetch = async () => Response.json({ data: FREE_BOARDS });
+  let handler: any;
+  registerListBoards({ tool(...args: any[]) { handler = args.at(-1); } } as never);
+  const search = async (query: string, category?: string) =>
+    JSON.parse((await handler({ query, category, limit: 40 })).content[0].text).boards;
+  const { boards } = await getBoardCatalogue();
+  const misses = [];
+  for (const board of FREE_BOARDS) {
+    const label = labels[board.hashid];
+    const rows = await search(label);
+    if (!rows.some((row: any) => row.hashid === board.hashid)) misses.push(label);
+  }
+  assert.deepEqual(misses, []);
+  for (const board of FREE_BOARDS) {
+    const label = labels[board.hashid];
+    assert.equal(findBoard(boards, label.toUpperCase())?.hashid, board.hashid);
+    for (const category of board.groups) {
+      const rows = await search(label, category);
+      assert.equal(rows.find((row: any) => row.hashid === board.hashid)?.label, label);
+    }
+  }
+  assert.equal((await search("wechat")).length, 2);
+  assert.equal((await search("wechat", "shopping")).length, 0);
+  assert.equal(findBoard(boards, "taobao.com"), undefined);
+  assert.equal(findBoard(boards, "36kr.com"), undefined);
+  assert.equal((await search("WxPub00001"))[0].label, "WeChat Official Accounts");
 });

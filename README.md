@@ -139,7 +139,9 @@ list_boards({ category: "finance", limit: 20 })
 list_boards({ query: "pinduoduo" })
 ```
 
-Pass a returned `hashid` or `domain` to `list_hot_topics` as `board`.
+Pass the returned `hashid` to `list_hot_topics` as `board`. For example, `36kr.com` hosts two rankings. Use `Q1Vd5Ko85R` for its 24-hour hot list or `qndgNRZvLl` for its most saved stories. The published 0.10.2 client can silently pick the first board if you pass a shared domain.
+
+In a build from this repository, you can also search by English label, e.g. `list_boards({ query: "WeChat" })`. Pick **WeChat Official Accounts** or **WeChat Read** from the results. The category filter checks every group a board belongs to.
 
 Why this exists: a general feed answers "what is China talking about", but not "what are Chinese *retail investors* arguing about". Those are different boards.
 

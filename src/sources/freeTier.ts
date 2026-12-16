@@ -1,4 +1,4 @@
-// GENERATED FROM registry/boards.json by scripts/sync-registry.mjs.
+// GENERATED FROM registry/boards.json and scripts/boards-meta.json by scripts/sync-registry.mjs.
 // Do not edit by hand. Run npm run sync:registry after changing the registry.
 
 import { hasSnapshotBoards, readSnapshotCache, writeSnapshotCache } from "./snapshotCache.js";
@@ -22,6 +22,7 @@ export const CATEGORY_LABELS: Record<FreeCategory, string> = {
 
 export interface FreeBoard {
   hashid: string;
+  label: string;
   name: string;
   display: string;
   domain: string;
@@ -35,6 +36,7 @@ export interface FreeBoard {
 export const FREE_BOARDS: FreeBoard[] = [
   {
     "hashid": "KqndgxeLl9",
+    "label": "Weibo",
     "name": "微博",
     "display": "热搜榜",
     "domain": "s.weibo.com",
@@ -48,6 +50,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "Jb0vmloB1G",
+    "label": "Baidu",
     "name": "百度",
     "display": "实时热点",
     "domain": "baidu.com",
@@ -61,6 +64,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "mproPpoq6O",
+    "label": "Zhihu",
     "name": "知乎",
     "display": "热榜",
     "domain": "zhihu.com",
@@ -73,6 +77,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "Q1Vd5Ko85R",
+    "label": "36Kr 24-Hour Hot List",
     "name": "36氪",
     "display": "24小时热榜",
     "domain": "36kr.com",
@@ -85,6 +90,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "KMZd7VOvrO",
+    "label": "Zhihu Daily",
     "name": "知乎日报",
     "display": "Today",
     "domain": "daily.zhihu.com",
@@ -97,6 +103,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "DpQvNABoNE",
+    "label": "Douyin",
     "name": "抖音",
     "display": "总榜",
     "domain": "douyin.com",
@@ -110,6 +117,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "Y2KeDGQdNP",
+    "label": "SSPAI",
     "name": "少数派",
     "display": "热门文章",
     "domain": "sspai.com",
@@ -122,6 +130,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "mDOvnyBoEB",
+    "label": "Douban Movies",
     "name": "豆瓣电影",
     "display": "豆瓣新片榜",
     "domain": "movie.douban.com",
@@ -134,6 +143,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "5VaobgvAj1",
+    "label": "Huxiu",
     "name": "虎嗅网",
     "display": "热文",
     "domain": "huxiu.com",
@@ -146,6 +156,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "Om4ejxvxEN",
+    "label": "Baidu Tieba",
     "name": "百度贴吧",
     "display": "热议榜",
     "domain": "tieba.baidu.com",
@@ -158,6 +169,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "4KvxEX0dkx",
+    "label": "WeChat Read",
     "name": "微信读书",
     "display": "总榜",
     "domain": "weread.qq.com",
@@ -170,6 +182,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "yjvQDpjobg",
+    "label": "Taobao/Tmall Best Sellers",
     "name": "淘宝 ‧ 天猫",
     "display": "热销总榜",
     "domain": "taobao.com",
@@ -182,6 +195,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "7Gdab3peQy",
+    "label": "Taobao/Tmall Daily Deals",
     "name": "淘宝 ‧ 天猫",
     "display": "每日爆款清单",
     "domain": "taobao.com",
@@ -194,6 +208,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "L4MdA5ldxD",
+    "label": "Xiaohongshu",
     "name": "小红书",
     "display": "热榜",
     "domain": "xiaohongshu.com",
@@ -207,6 +222,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "ARe1QZ2e7n",
+    "label": "Pinduoduo",
     "name": "拼多多",
     "display": "实时热销",
     "domain": "yangkeduo.com",
@@ -219,6 +235,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "x9ozqX7eXb",
+    "label": "Remai Today",
     "name": "今日热卖",
     "display": "全网线报聚合",
     "domain": "remai.today",
@@ -231,6 +248,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "0MdKam4ow1",
+    "label": "Yicai",
     "name": "第一财经",
     "display": "新闻排行周榜",
     "domain": "yicai.com",
@@ -243,6 +261,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "X12owXzvNV",
+    "label": "Xueqiu",
     "name": "雪球",
     "display": "今日话题",
     "domain": "xueqiu.com",
@@ -255,6 +274,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "YKd6JOqdaP",
+    "label": "NBS Latest Releases",
     "name": "国家统计局",
     "display": "最新数据发布",
     "domain": "stats.gov.cn",
@@ -267,6 +287,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "rYqoXQ8vOD",
+    "label": "GitHub",
     "name": "GitHub",
     "display": "Trending Today",
     "domain": "github.com",
@@ -279,6 +300,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "rx9ozj7oXb",
+    "label": "Sina Finance",
     "name": "新浪财经新闻",
     "display": "点击量排行",
     "domain": "sina.com.cn",
@@ -291,6 +313,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "n3moBVoN5O",
+    "label": "CSDN",
     "name": "CSDN",
     "display": "今日头条热点",
     "domain": "csdn.net",
@@ -303,6 +326,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "Ywv4J0xePa",
+    "label": "NBS Data Insights",
     "name": "国家统计局",
     "display": "数据解读",
     "domain": "stats.gov.cn",
@@ -315,6 +339,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "QaqeEaVe9R",
+    "label": "Juejin",
     "name": "掘金",
     "display": "全站本周最热",
     "domain": "juejin.cn",
@@ -328,6 +353,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "3adqZlMeng",
+    "label": "MFA",
     "name": "中华人民共和国外交部",
     "display": "发言人表态",
     "domain": "fmprc.gov.cn",
@@ -340,6 +366,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "VaobJ88oAj",
+    "label": "ZCOOL",
     "name": "站酷",
     "display": "作品总榜",
     "domain": "zcool.com.cn",
@@ -352,6 +379,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "3QeLX0Ge7k",
+    "label": "CYZone",
     "name": "创业邦",
     "display": "72小时热文榜",
     "domain": "cyzone.cn",
@@ -364,6 +392,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "qndgNRZvLl",
+    "label": "36Kr Most Saved",
     "name": "36氪",
     "display": "收藏榜",
     "domain": "36kr.com",
@@ -376,6 +405,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "YqoXVNzdOD",
+    "label": "NBD",
     "name": "每日经济新闻",
     "display": "电子报",
     "domain": "nbd.com.cn",
@@ -388,6 +418,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "x9oz0gndXb",
+    "label": "Southern Metropolis Daily",
     "name": "南方都市报",
     "display": "电子报",
     "domain": "epaper.oeeee.com",
@@ -400,6 +431,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "wkvlPjqvz1",
+    "label": "China Education Daily",
     "name": "中国教育报",
     "display": "电子报",
     "domain": "paper.jyb.cn",
@@ -412,6 +444,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "Vaob1JqeAj",
+    "label": "East Money",
     "name": "东方财富网",
     "display": "策略报告",
     "domain": "data.eastmoney.com",
@@ -424,6 +457,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "74KvxwokxM",
+    "label": "Bilibili",
     "name": "哔哩哔哩",
     "display": "全站日榜",
     "domain": "bilibili.com",
@@ -437,6 +471,7 @@ export const FREE_BOARDS: FreeBoard[] = [
   },
   {
     "hashid": "WxPub00001",
+    "label": "WeChat Official Accounts",
     "name": "微信公众号",
     "display": "最新",
     "domain": "mp.weixin.qq.com",

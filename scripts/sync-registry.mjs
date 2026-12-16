@@ -35,8 +35,13 @@ const boards = registry.boards.map((board) => ({
   min_items: board.min_items ?? registry.defaults[board.source].min_items,
 }));
 
+const labels = JSON.parse(readFileSync(new URL("scripts/boards-meta.json", root), "utf8")).boards;
+for (const board of boards) {
+  if (!labels[board.hashid]?.trim()) throw new Error(`Missing English label: ${board.hashid}`);
+}
 const freeBoards = boards.map((board) => ({
   hashid: board.hashid,
+  label: labels[board.hashid],
   name: board.name,
   display: board.display,
   domain: board.domain,
@@ -47,7 +52,7 @@ const freeBoards = boards.map((board) => ({
   minItems: board.min_items,
 }));
 
-const freeTier = `// GENERATED FROM registry/boards.json by scripts/sync-registry.mjs.
+const freeTier = `// GENERATED FROM registry/boards.json and scripts/boards-meta.json by scripts/sync-registry.mjs.
 // Do not edit by hand. Run npm run sync:registry after changing the registry.
 
 import { hasSnapshotBoards, readSnapshotCache, writeSnapshotCache } from "./snapshotCache.js";
@@ -71,6 +76,7 @@ export const CATEGORY_LABELS: Record<FreeCategory, string> = {
 
 export interface FreeBoard {
   hashid: string;
+  label: string;
   name: string;
   display: string;
   domain: string;
