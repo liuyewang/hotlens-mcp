@@ -620,3 +620,23 @@ test("a missing selected edition still allows searching earlier dates without go
   assert.equal(found.results[0].date, "2026-12-02");
   assert.deepEqual(found.missing, ["2026-12-03"]);
 });
+
+test("archive keywords stay within a story and quoted phrases preserve word order", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const view = normalizeBrief({ ...flatBrief, date: "2026-12-02", boards: [{
+    platform: "weibo", items: [
+      { ...item(1), title: "充电宝", title_en: "Power banks sell for 400 yuan", gloss: "New standard" },
+      { ...item(2), title_en: "Shanghai marathon", gloss: "Running event" }
+    ]
+  }] });
+  const search = createSearch(view, () => assert.fail("no earlier edition"));
+  for (const query of ["４００ power banks", "banks 充电宝", '"Power banks"', "“power banks”"]) {
+    const { results } = await search(query);
+    assert.deepEqual(results.map(r => r.item.rank), [1], query);
+    assert.equal(results[0].showGloss, false);
+  }
+  assert.equal((await search("standard 充电宝")).results[0].showGloss, true);
+  for (const query of ['"400 power banks"', "Shanghai power", '"banks sell" Shanghai', '""']) {
+    assert.equal((await search(query)).results.length, 0, query);
+  }
+});

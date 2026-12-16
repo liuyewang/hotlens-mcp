@@ -223,7 +223,7 @@ export async function initLiveBrief(root, options = {}) {
     try {
       const view = await fetchBrief({ ...options, date });
       showDate(view.date);
-      mountSearch(view, loadEdition);
+      mountSearch(view, loadEdition, beijingTime);
       const correction = document.querySelector("#brief-correction");
       if (correction) {
         const draft = new URL(correction.href);
@@ -428,7 +428,7 @@ export async function initLiveBrief(root, options = {}) {
       retry.textContent = "Retry";
       retry.addEventListener("click", load);
       if (dated) {
-        if (error?.status === 404 && validEdition(date)) mountSearch({ date, missing: true }, loadEdition);
+        if (error?.status === 404 && validEdition(date)) mountSearch({ date, missing: true }, loadEdition, beijingTime);
         root.replaceChildren(editionLink());
         if (validEdition(date)) root.append(retry);
         return;

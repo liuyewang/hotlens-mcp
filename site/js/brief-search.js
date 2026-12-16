@@ -14,8 +14,9 @@ export function createSearch(view, load) {
   const days = datesThrough(view.date);
   const cache = new Map([[view.date, view.missing ? null : view]]);
   return async query => {
-    const term = fold(query);
-    if (!term) return { results: [], missing: [], failed: [] };
+    const text = fold(query).replace(/[“”]/g, '"');
+    const terms = Array.from(text.matchAll(/"([^"]*)"|[^"\s]+/g), m => (m[1] ?? m[0]).trim()).filter(Boolean);
+    if (!terms.length) return { results: [], missing: [], failed: [] };
     await Promise.all(days.map(async date => {
       if (cache.has(date)) return;
       try {
@@ -34,9 +35,11 @@ export function createSearch(view, load) {
       }
       for (const board of edition.boards) {
         for (const item of board.items) {
-          if (![item.title, item.original, item.gloss].some(value => value && fold(value).includes(term))) continue;
+          const title = fold(item.title), original = fold(item.original || ""), gloss = fold(item.gloss);
+          const needsContext = terms.filter(term => !title.includes(term) && !original.includes(term));
+          if (!needsContext.every(term => gloss.includes(term))) continue;
           const href = `/?brief=${date}&board=${encodeURIComponent(board.platform)}&story=${storyKey(item)}#story`;
-          results.push({ date, label: board.label, item, href });
+          results.push({ date, label: board.label, item, href, showGloss: needsContext.length > 0 });
         }
       }
     }
@@ -44,7 +47,7 @@ export function createSearch(view, load) {
   };
 }
 
-export function mountSearch(view, load) {
+export function mountSearch(view, load, beijingTime) {
   const toggle = document.querySelector("#search-toggle");
   if (!toggle || view.date < "2026-12-02" || (!view.missing && !view.boards.length)) return;
   const panel = document.querySelector("#brief-search");
@@ -96,7 +99,7 @@ export function mountSearch(view, load) {
       missing.length ? "No edition on " + missing.join(", ") + "." : "",
       failed.length ? "Could not load " + failed.join(", ") + ". Search again to retry." : "",
     ].filter(Boolean).join(" ");
-    for (const { date, label, item, href } of results) {
+    for (const { date, label, item, href, showGloss } of results) {
       const row = document.createElement("li");
       const link = document.createElement("a");
       link.href = href;
@@ -111,11 +114,21 @@ export function mountSearch(view, load) {
         original.textContent = item.original;
         link.append(original);
       }
-      if (item.gloss && fold(item.gloss).includes(fold(query))) {
+      if (showGloss) {
         const context = document.createElement("span");
         context.textContent = item.gloss;
         link.append(context);
       }
+      if (item.revision) {
+        const note = document.createElement("span");
+        note.textContent = item.revision;
+        link.append(note);
+      }
+      const capture = document.createElement("small");
+      capture.textContent = item.captured
+        ? "Captured " + beijingTime.format(new Date(item.captured)) + " Beijing"
+        : "Capture time unknown";
+      link.append(capture);
       row.append(link);
       list.append(row);
     }
