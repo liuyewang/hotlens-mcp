@@ -584,11 +584,21 @@ test("a citation opens the exact bilingual story beyond the preview even with du
   assert.deepEqual([...draft.searchParams], [
     ["template", "correction.md"], ["title", "[Correction] " + copied.split("\n\n")[2]],
   ]);
+  const usage = row.find(el => el.className === "story-usage");
+  assert.equal(usage.rel, "noreferrer");
+  const usageDraft = new URL(usage.href);
+  assert.equal(usageDraft.origin + usageDraft.pathname, draft.origin + draft.pathname);
+  assert.deepEqual([...usageDraft.searchParams], [
+    ["template", "usage.md"], ["title", "[Use case] " + copied.split("\n\n")[2]],
+  ]);
+  assert.match(row.find(el => el.className === "story-disclosure").textContent, /public.*GitHub/i);
   opened.find(el => el.textContent === "Douyin").fire("click");
   assert.equal(opened.find(el => el.className === "story-correction"), null);
+  assert.equal(opened.find(el => el.className === "story-usage"), null);
   data.boards[0].items.pop();
   const changed = (await mount()).root;
   assert.equal(changed.find(el => el.className === "story-correction"), null);
+  assert.equal(changed.find(el => el.className === "story-usage"), null);
   assert.equal(changed.find(el => el.attributes["aria-current"] === "true"), null);
   assert.ok(changed.find(el => el.textContent.includes("Story unavailable")));
   assert.equal(changed.find(el => el.className === "cite-story"), null);

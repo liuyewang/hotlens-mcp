@@ -1,4 +1,4 @@
-import { mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-24";
+import { mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-25";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -446,15 +446,29 @@ export async function initLiveBrief(root, options = {}) {
           }
           row.append(details, tools);
           if (entry === target) {
-            const report = document.createElement("a");
-            report.className = "story-correction";
-            report.textContent = "Suggest a correction on GitHub (public)";
-            report.rel = "noreferrer";
-            const draft = new URL("https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md");
-            const record = `${jsonUrl}/${encodeURIComponent(entry.platform)}/${storyKey(entry)}`;
-            draft.searchParams.set("title", "[Correction] " + record);
-            report.href = draft.href;
-            row.append(report);
+            const feedback = document.createElement("div");
+            feedback.className = "story-feedback";
+            const disclosure = document.createElement("p");
+            disclosure.className = "story-disclosure";
+            disclosure.textContent = "Public on GitHub. Leave out private details.";
+            feedback.append(disclosure);
+            // Use the same validated citation as Cite, never the visitor's URL.
+            const record = linksFor(entry).json;
+            for (const [type, prefix, caption] of [
+              ["usage", "Use case", "Share how you used it"],
+              ["correction", "Correction", "Suggest a correction"],
+            ]) {
+              const link = document.createElement("a");
+              link.className = "story-" + type;
+              link.textContent = caption;
+              link.rel = "noreferrer";
+              const draft = new URL("https://github.com/liuyewang/hotlens-mcp/issues/new");
+              draft.searchParams.set("template", type + ".md");
+              draft.searchParams.set("title", "[" + prefix + "] " + record);
+              link.href = draft.href;
+              feedback.append(link);
+            }
+            row.append(feedback);
           }
           list.append(row);
         }

@@ -135,8 +135,10 @@
 }
 .brief-list a::after { display: inline-block; content: "↗"; font-size: .75em; margin-left: .32em; color: var(--muted); font-weight: 400; }
 .brief-list a:hover { color: var(--blue); }
-.brief-list .story-correction { display: block; width: fit-content; margin-top: 8px; padding: 12px 0; color: var(--blue); font-size: 14px; line-height: 1.5; font-weight: 500; letter-spacing: normal; }
-.brief-list .story-correction:hover { text-decoration: underline; }
+.story-feedback { display: flex; flex-wrap: wrap; column-gap: 18px; width: 100%; margin-top: 8px; }
+.story-disclosure { width: 100%; color: var(--muted); font-size: 14px; margin: 0; }
+.brief-list .story-feedback a { display: flex; align-items: center; min-height: 44px; color: var(--blue); font-size: 14px; line-height: 1.5; font-weight: 550; letter-spacing: normal; }
+.brief-list .story-feedback a:hover { text-decoration: underline; }
 .brief-original { margin: 7px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
 .brief-list[data-quick=false] li[aria-current=true] {
   scroll-margin-top: 80px;
