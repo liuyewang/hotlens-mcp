@@ -325,14 +325,14 @@ When joining a brief to a board, match platform, capture time, rank, original ti
 To save up to 20 ranked headlines, run the [Python example](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/weibo_snapshot.py) from a checkout with Python 3.10 or later. It uses only the standard library and needs no key.
 
 ```bash
-python3 examples/weibo_snapshot.py > weibo.jsonl
+python3 examples/weibo_snapshot.py --output weibo.jsonl
 ```
 
 Each JSON line includes the original title, search URL, rank, platform text (`extra`) and capture time. The script reads a scheduled snapshot from HotLens and checks the latest English brief. It adds English and citation fields only for a unique match on platform, capture time, rank, title and URL. A new capture may have no translations yet.
 
 For a citation, use `source_fetched_at` for the ranking and `generated_at` for the English brief. The export omits English if the generation time is missing, earlier than the capture or in the future. Treat `gloss` as AI-generated context. Keep any `correction` with the headline. When available, `story_url` opens the story for a reader and `story_json_url` returns the same entry for a script. Fall back to `brief_url` for the dated edition.
 
-Check the exit code before consuming the file. A stale, degraded or unavailable board, a future timestamp or a capture over 26 hours old stops the export.
+With `--output`, a successful export replaces the file. If the command fails, any previous snapshot remains on disk. Check the exit code before reading it. Omit `--output` to print JSON Lines to stdout. A stale, degraded or unavailable board, a future timestamp or a capture over 26 hours old stops the export.
 
 Already using [trend-pulse](https://github.com/claude-world/trend-pulse)? In an environment with version 2.1.0 installed, run the [standalone adapter](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/trend_pulse_weibo.py) from the HotLens repository root.
 
@@ -420,7 +420,7 @@ for board in brief["boards"]:
 
 To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotlens.ai/brief.xml). Each entry previews one headline per covered board. Its title highlights the first available story. The dated link identifies the full edition. For readers that filter by title, choose [headlines by board](https://api.hotlens.ai/headlines.xml) instead. This sends the same selections as separate entries, each linking to its board in that edition.
 
-RSS publication dates refer to the edition. Look below the previews for the board capture times in UTC and any dated corrections, including changes to entries outside the preview. A reader may truncate the description or keep an older copy. Open the dated JSON to check the current wording before quoting it.
+RSS publication dates refer to the edition. The board feed shows the capture time in UTC and a dated JSON link above the preview. The daily feed lists capture times below the previews. Check both feeds for dated corrections, including changes to entries outside the preview. A reader may truncate the description or keep an older copy. Open the dated JSON to check the current wording before quoting it.
 
 ### Follow the brief in TrendRadar
 

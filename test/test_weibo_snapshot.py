@@ -1,4 +1,9 @@
+import io
+import json
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from datetime import datetime, timezone
 from http.client import IncompleteRead
 from unittest.mock import patch
@@ -69,3 +74,31 @@ class WeiboTest(unittest.TestCase):
                          "2026-12-12T14:00:00Z", "2026-12-14T02:00:00Z"])]:
             with self.assertRaises(ValueError):
                 self.read(edition(EN), **change)
+
+    def test_export_keeps_last_file_on_failure(self):
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "weibo.jsonl"
+            out.write_bytes(b"previous\n")
+            for error in (TimeoutError(), ValueError("stale")):
+                with patch.object(weibo, "snapshot", side_effect=error), self.assertRaises(SystemExit):
+                    weibo.main(["--output", str(out)])
+                self.assertEqual(out.read_bytes(), b"previous\n")
+            with patch.object(weibo, "snapshot", return_value=[ROW]), \
+                    patch.object(Path, "replace", side_effect=PermissionError()), self.assertRaises(SystemExit):
+                weibo.main(["--output", str(out)])
+            self.assertEqual(out.read_bytes(), b"previous\n")
+            self.assertEqual(list(Path(folder).iterdir()), [out])
+
+    def test_export_utf8_matches_stdout(self):
+        with TemporaryDirectory() as folder, patch.object(weibo, "snapshot", return_value=[ROW, EN]):
+            out = Path(folder) / "weibo.jsonl"
+            out.write_bytes(b"previous\n")
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                weibo.main(["--output", str(out)])
+                self.assertEqual(stdout.getvalue(), "")
+                weibo.main([])
+            text = out.read_text(encoding="utf-8")
+            self.assertEqual(text, stdout.getvalue())
+            self.assertIn(ROW["title"], text)
+            self.assertEqual([json.loads(line) for line in text.splitlines()], [ROW, EN])

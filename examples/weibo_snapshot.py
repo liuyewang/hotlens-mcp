@@ -1,9 +1,12 @@
 """Print up to 20 scheduled Weibo rankings as JSON Lines. Python 3.10+, no key."""
+import argparse
 import json
 import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from http.client import HTTPException
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.request import Request, urlopen
 
 BASE = "https://api.hotlens.ai"
@@ -84,10 +87,31 @@ def snapshot(now=None):
     return rows
 
 
-if __name__ == "__main__":
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, help="Replace this JSONL file on success (default: stdout)")
+    target = parser.parse_args(argv).output
     try:
-        results = snapshot()
+        text = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in snapshot())
     except (HTTPException, OSError, ValueError, KeyError, TypeError) as exc:
         sys.exit(f"No usable Weibo snapshot ({exc}). Try again later.")
-    for result in results:
-        print(json.dumps(result, ensure_ascii=False))
+    if target is None:
+        sys.stdout.write(text)
+        return
+
+    # Same filesystem, so readers never see a partially written snapshot.
+    try:
+        f = NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False)
+        temp = Path(f.name)
+        try:
+            with f:
+                f.write(text)
+            temp.replace(target)
+        finally:
+            temp.unlink(missing_ok=True)
+    except OSError as exc:
+        sys.exit(f"Could not save Weibo snapshot ({exc}).")
+
+
+if __name__ == "__main__":
+    main()
