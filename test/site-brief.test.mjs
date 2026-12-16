@@ -1089,3 +1089,19 @@ test("editing during a week change drops stale results and retries only failed d
   assert.deepEqual(calls.slice(8), ["2026-12-03"]);
   assert.match(status.textContent, /0 matches.*No edition on 2026-12-02/);
 });
+
+test("unquoted searches recognize attested compound spellings without erasing meaningful hyphens", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const titles = ["Microdramas", "micro-dramas", "micro dramas", "Live-stream", "livestream",
+    "onstage", "hand-made", "signups", "resign", "re-sign", "live stream", "decision stage", "design updates", "sign updates", "on stagecoach routes"];
+  const items = titles.map((title, i) => ({title, rank: i+1, gloss: "", url: "https://example.org/" + i}));
+  const search = createSearch({date: "2026-12-02", boards: [{platform: "zhihu", items}]});
+  const ranks = async q => (await search(q)).results.map(r => r.item.rank);
+  for (const q of ["micro-dramas", "microdramas", "micro‑dramas"]) assert.deepEqual(await ranks(q), [1,2,3]);
+  assert.deepEqual(await ranks('"micro-dramas"'), [2]);
+  assert.deepEqual(await ranks("live-stream"), [4,5,11]);
+  assert.deepEqual(await ranks('on-stage OR handmade OR sign-ups'), [6,7,8]);
+  assert.deepEqual(await ranks("sign-up"), [8]);
+  assert.deepEqual(await ranks("resign"), [9]);
+  assert.deepEqual(await ranks("re-sign"), [10]);
+});

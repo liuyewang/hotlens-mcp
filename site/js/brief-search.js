@@ -61,10 +61,21 @@ function datesThrough(end) {
 
 const fold = text => text.normalize("NFKC").toLowerCase().replace(/[‘’]/g, "'").trim().replace(/\s+/g, " ");
 
+// These spellings occur in English editions or reader questions. A general
+// hyphen removal would also merge unrelated words such as re-sign and resign.
+const compounds = ["micro-drama", "micro-dramas", "live-stream", "on-stage", "hand-made", "sign-up", "sign-ups"];
+
 // Keep Chinese substring search even next to Latin abbreviations (国产AI工具).
 // Test each occurrence so a partial hit in "retail" cannot hide a later "AI".
 function termMatcher(term, quoted) {
-  if (!quoted && !/^[a-z]{2}$/.test(term)) return text => text.includes(term);
+  if (!quoted && !/^[a-z]{2}$/.test(term)) {
+    const spelling = term.replace(/‐/g, "-");
+    const compound = compounds.find(word => word === spelling || word.replace("-", "") === spelling);
+    if (!compound) return text => text.includes(term);
+    const suffix = compound === "live-stream" ? "(?:s|ers?|ing|ed)?" : "s?";
+    const pattern = new RegExp("\\b" + compound.replace("-", "[-‐ ]?") + suffix + "\\b");
+    return text => text.includes(term) || pattern.test(text);
+  }
   const word = /[\p{Script=Latin}\p{Number}\p{Mark}_]/u;
   const left = word.test(term[0]), right = word.test(term.at(-1));
   return text => {
