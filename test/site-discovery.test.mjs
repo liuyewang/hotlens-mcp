@@ -393,3 +393,25 @@ test("December evening captures explain the Douyin gap without creating a new ed
   assert.ok(page.includes('id="evening-captures"'));
   assert.ok(read("llms.txt").includes("https://hotlens.ai/" + file));
 });
+
+test("IShowSpeed case separates the event, capture and edition dates and links the exact clip", () => {
+  const read = file => readFileSync(new URL("../site/" + file, import.meta.url), "utf8");
+  const page = read("douyin-rankings-dec-2026.html");
+  const section = page.match(/<section id="ishowspeed">([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(section && page.includes('href="#ishowspeed"'));
+  assert.ok(read("llms.txt").includes("https://hotlens.ai/douyin-rankings-dec-2026#ishowspeed"));
+  assert.match(section, /Dec 7/);
+  assert.match(section, /Dec 16.*甲亢哥.*IShowSpeed/);
+  const video = "https://www.douyin.com/video/7716775976273107698";
+  const original = "既然让甲亢哥给我出难题，那这个球抛得再高我也得接住了！让他感受一下乒乓球的魅力！ #甲亢哥 #许昕 #乒乓球";
+  const rows = read("douyin-ranks-2026-12-06-to-16.csv").trim().split(/\r?\n/)
+    .map(line => line.split(",")).filter(row => row[2] === video);
+  assert.equal(rows.length, 3);
+  assert.ok(section.includes('href="' + video + '"'));
+  for (const [date, rank, url, stamp,, edition] of rows) {
+    const key = storyKey({ rank: Number(rank), original, url });
+    const day = Number(stamp.slice(8, 10));
+    assert.ok(section.includes(`<time datetime="${stamp}">Dec ${day}</time>`));
+    assert.ok(section.includes(`href="${edition}/douyin/${key}">#${rank} · Dec ${Number(date.slice(8))} edition</a>`));
+  }
+});

@@ -53,7 +53,12 @@ figure p {margin:0; color:var(--muted); font-size:15px}
 code {font-size:.87em}
 blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px; overflow-wrap:anywhere}
 
-#next-day {scroll-margin-top:12px}
+#next-day, #ishowspeed {scroll-margin-top:12px}
+#ishowspeed dl {max-width:32em; font-variant-numeric:tabular-nums}
+#ishowspeed dl div {display:grid; grid-template-columns:32% 1fr; align-items:center; min-height:48px; border-bottom:1px solid var(--line)}
+#ishowspeed dd {margin:0}
+#ishowspeed dd a {display:block; padding:13px 0}
+#ishowspeed aside {font-size:15px; line-height:1.55; color:var(--muted)}
 .pairs {margin:20px 0}
 .pairs details {border-bottom:1px solid var(--line)}
 .pairs summary {display:grid; grid-template-columns:1.1em 7em 1fr 4em; align-items:center; gap:8px; min-height:48px; font-weight:600; font-size:clamp(13px,2vw,16px); font-variant-numeric:tabular-nums}
@@ -78,7 +83,7 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 <main>
 <small>Douyin rankings &nbsp; / &nbsp; December 6–16, 2026</small>
 <h1>Which videos kept coming back?</h1>
-<p class="lead">Of 152 Douyin videos in ten English briefs, 36 appeared more than once. One turned up in five editions. <a href="#next-day">See which videos returned the next day</a>.</p>
+<p class="lead">Of 152 Douyin videos in ten English briefs, 36 appeared more than once. One turned up in five editions. Another featured <a href="#ishowspeed">IShowSpeed and Xu Xin</a>. <a href="#next-day">See which videos returned the next day</a>.</p>
 <a href="/douyin-ranks-2026-12-06-to-16.csv" download>Download 199 rankings (CSV)</a>
  &nbsp; <a href="#cite">Cite this dataset</a>
 <details id="python">
@@ -152,6 +157,18 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 <p><a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/douyin-next-day.sql">Reproduce the eight comparisons in DuckDB</a> using the CSV above. Match the full video URL across edition dates exactly one day apart.</p>
 </section>
 <p>On Weibo, the same topic can return under a new name. See <a href="/weibo-hot-search-api#repeat">which Weibo search term repeated the next day</a> across the same eight pairs of editions.</p>
+<section id="ishowspeed">
+<h2>When did the IShowSpeed and Xu Xin clip rank first?</h2>
+<p><a href="https://pongscores.com/news/ishowspeed-xu-xin-shanghai-2026.html">PongScores dates the table tennis encounter</a> in Shanghai to Dec 7. HotLens recorded <a href="https://www.douyin.com/video/7716775976273107698">a Douyin video tagged 许昕 and 甲亢哥</a> at #1 on Dec 9. The English brief carried that ranking the next morning.</p>
+<p>All three captures were around 10 pm in Shanghai. Select a rank for the original Chinese caption and the exact capture time in UTC.</p>
+<dl aria-label="Shanghai capture date and following edition">
+<div><dt><time datetime="2026-12-09T14:00:13.137Z">Dec 9</time></dt><dd><a href="https://api.hotlens.ai/brief/2026-12-10/douyin/1wqpsxgpidihb">#1 · Dec 10 edition</a></dd></div>
+<div><dt><time datetime="2026-12-10T14:00:15.018Z">Dec 10</time></dt><dd><a href="https://api.hotlens.ai/brief/2026-12-11/douyin/1ohwu2np1v087">#12 · Dec 11 edition</a></dd></div>
+<div><dt><time datetime="2026-12-11T14:00:24.186Z">Dec 11</time></dt><dd><a href="https://api.hotlens.ai/brief/2026-12-12/douyin/1m1wdb6u9wr05">#14 · Dec 12 edition</a></dd></div>
+</dl>
+<p>The same video URL appears in all three records. We don’t know when the clip was uploaded or how long it held first place.</p>
+<aside>Dec 16 translation correction · The caption calls the streamer <span lang="zh">甲亢哥</span>. We updated the English titles to use his full channel name, IShowSpeed.</aside>
+</section>
 <h2 id="plays">Does the play count mean lifetime views?</h2>
 <p>Don’t use it that way. For the video in the seven-date example above, the board showed <strong>11,667,749</strong> plays in the Dec 10 edition and <strong>8,158,153</strong> in the Dec 11 edition. Open ranks #9 and #20 above to see the original labels.</p>
 <p>Across the 40 next-day matches, the number beside <span lang="zh-Hans">次播放</span> (plays) fell 29 times and rose 11 times. The counting window is unknown. Subtracting the two numbers cannot tell you how many new views a video received.</p>
