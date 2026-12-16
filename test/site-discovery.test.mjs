@@ -346,6 +346,14 @@ test("the Douyin citation downloads describe the dataset and point to the reprod
   const slug = "douyin-rankings-dec-2026";
   const page = read("site/" + slug + ".html");
   const metadata = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+  const fields = [...page.matchAll(/<meta name="((?:DC|DCTERMS)\.\w+)" content="([^"]+)">/g)];
+  for (const [name, expected] of Object.entries({
+    "DC.type": "Dataset", "DC.title": metadata.name, "DC.creator": metadata.creator.name,
+    "DC.date": metadata.datePublished, "DC.identifier": metadata.url, "DCTERMS.abstract": metadata.description,
+  })) {
+    assert.deepEqual(fields.filter(m => m[1] === name).map(m => m[2]), [expected], name);
+  }
+  assert.ok(page.includes('rel="alternate" type="application/x-research-info-systems" href="/' + slug + '.ris"'));
   assert.ok(page.includes('<h2 id="cite">'));
   assert.ok(page.includes('href="/' + slug + '.ris" download'));
   const bib = "https://raw.githubusercontent.com/liuyewang/hotlens-mcp/main/examples/" + slug + ".bib";
