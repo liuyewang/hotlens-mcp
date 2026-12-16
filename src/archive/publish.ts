@@ -54,5 +54,10 @@ export async function publishBrief(day: { date: string; generated_at: string; mo
   if (!res.ok) {
     throw new Error(`Brief publication failed (HTTP ${res.status})`);
   }
-  console.log(`[hotlens brief] published brief:${day.date} to KV`);
+  // A missing acknowledgement leaves the write outcome unknown. Never echo the response.
+  const receipt: unknown = await res.json().catch(() => null);
+  if (!receipt || typeof receipt !== "object" || !("success" in receipt) || receipt.success !== true) {
+    throw new Error(`Brief publication unconfirmed (HTTP ${res.status}). Check KV before retrying.`);
+  }
+  console.log(`[hotlens brief] published brief:${day.date} to KV acknowledged_at=${new Date().toISOString()}`);
 }

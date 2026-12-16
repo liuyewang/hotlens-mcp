@@ -76,3 +76,31 @@ test("an incomplete local KV configuration cannot look like a successful job", a
   await assert.rejects(publishBrief(day), /incomplete/i);
   assert.equal(writes.length, 0);
 });
+
+test("KV acknowledgement records receipt time separately from generation", async t => {
+  setup(t);
+  const logs = t.mock.method(console, "log", () => {});
+  const before = Date.now();
+  await publishBrief(day);
+  const after = Date.now();
+  assert.equal(logs.mock.callCount(), 1);
+  const line = String(logs.mock.calls[0].arguments[0]);
+  assert.ok(line.startsWith("[hotlens brief] published brief:" + day.date + " to KV acknowledged_at="));
+  const stamp = line.split("acknowledged_at=")[1];
+  assert.equal(new Date(stamp).toISOString(), stamp);
+  assert.ok(before <= Date.parse(stamp) && Date.parse(stamp) <= after);
+});
+
+test("a 200 without an explicit KV success is unconfirmed and never retried or logged as published", async t => {
+  setup(t);
+  const bodies = ['{"success":false,"errors":["private"]}', '{"success":"true"}', '{}', 'null', 'private HTML', ''];
+  let responseBody: string;
+  const fetches = t.mock.method(globalThis, "fetch", async () => new Response(responseBody));
+  const logs = t.mock.method(console, "log", () => {});
+  for (const body of bodies) {
+    responseBody = body;
+    await assert.rejects(publishBrief(day), { message: "Brief publication unconfirmed (HTTP 200). Check KV before retrying." });
+  }
+  assert.equal(fetches.mock.callCount(), bodies.length);
+  assert.equal(logs.mock.callCount(), 0);
+});

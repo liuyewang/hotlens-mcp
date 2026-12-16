@@ -426,10 +426,13 @@ duckdb :memory: < examples/douyin-next-day.sql
 
 This prints the first entry on each covered board. Keep any correction with the English text. The original URL may lead to changing search results, so cite the dated HotLens record alongside it.
 
+For a deadline, save the response and its retrieval time. `source_fetched_at` dates the ranking. `generated_at` and RSS `pubDate` date the English edition. Neither establishes when the response first became available. Check the edition date before using the latest endpoint in a morning report.
+
 Use a descriptive application name in the request headers. The default Python client received HTTP 403 in our test. Treat a failed request as unavailable data.
 
 ```python
 import json
+from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 
 request = Request("https://api.hotlens.ai/brief", headers={
@@ -439,6 +442,7 @@ request = Request("https://api.hotlens.ai/brief", headers={
 with urlopen(request, timeout=10) as response:
     brief = json.load(response)
 
+print("Retrieved", datetime.now(timezone.utc).isoformat())
 print("Edition", brief["date"], "generated", brief["generated_at"])
 edition_url = "https://api.hotlens.ai/brief/" + brief["date"]
 for board in brief["boards"]:
