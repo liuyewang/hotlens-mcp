@@ -360,3 +360,36 @@ test("the Douyin citation downloads describe the dataset and point to the reprod
   }
   assert.ok(read("site/llms.txt").includes(metadata.url + "#cite"));
 });
+
+test("December evening captures explain the Douyin gap without creating a new edition", () => {
+  const file = "douyin-evening-captures-2026-12-14-to-15.csv";
+  const read = name => readFileSync(new URL("../site/" + name, import.meta.url), "utf8");
+  const [header, ...lines] = read(file).trim().split(/\r?\n/);
+  assert.equal(header, "captured_utc,rank,video_url");
+  assert.equal(lines.length, 58);
+  const captures = new Map();
+  for (const line of lines) {
+    const [time, rank, url] = line.split(",");
+    assert.match(url, /^https:\/\/www\.douyin\.com\/video\/\d{19}$/);
+    if (!captures.has(time)) captures.set(time, []);
+    const list = captures.get(time);
+    assert.equal(Number(rank), list.length + 1);
+    assert.ok(!list.includes(url));
+    list.push(url);
+  }
+  assert.deepEqual([...captures.keys()], ["2026-12-14T14:00:10.317Z", "2026-12-15T12:00:17.438Z", "2026-12-15T14:00:17.139Z"]);
+  const [first, second, third] = [...captures.values()];
+  const main = read("douyin-ranks-2026-12-06-to-16.csv").trim().split(/\r?\n/).slice(1).map(line => line.split(","));
+  assert.ok(!main.some(row => captures.has(row[3]) || row[0] === "2026-12-15"));
+  const morning = main.filter(row => row[3] === "2026-12-16T00:00:21.636Z");
+  assert.equal(morning.length, 19);
+  assert.deepEqual(second, third);
+  assert.deepEqual(third, morning.map(row => row[2]));
+  assert.equal(first.filter(url => second.includes(url)).length, 6);
+  assert.equal(first[15], "https://www.douyin.com/video/7683484394523619200");
+  assert.equal(second[14], first[15]);
+  const page = read("douyin-rankings-dec-2026.html");
+  assert.ok(page.includes('href="/' + file + '" download'));
+  assert.ok(page.includes('id="evening-captures"'));
+  assert.ok(read("llms.txt").includes("https://hotlens.ai/" + file));
+});

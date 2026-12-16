@@ -14,7 +14,9 @@ test("agents get a text guide to the public brief and source timestamps", () => 
   for (const [, url] of guide.matchAll(/\]\((https:\/\/hotlens\.ai\/[^)]*)\)/g)) {
     const page = new URL(url);
     if (page.pathname.endsWith(".csv")) {
-      assert.match(read(page.pathname.slice(1)), /^edition,rank,video_url,captured_utc,generated_utc,edition_url\r?\n/);
+      const header = page.pathname === "/douyin-evening-captures-2026-12-14-to-15.csv"
+        ? "captured_utc,rank,video_url" : "edition,rank,video_url,captured_utc,generated_utc,edition_url";
+      assert.equal(read(page.pathname.slice(1)).split(/\r?\n/, 1)[0], header);
       continue;
     }
     const html = read((page.pathname.slice(1) || "index") + ".html");
