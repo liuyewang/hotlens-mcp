@@ -7,10 +7,10 @@
  * selected board are written to the URL — the search term stays session-local.
  */
 
-import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js";
-import { renderBoard, captureLabel } from "./boards-view.js?v=20261216-3";
-import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js";
-import { shareOrCopy } from "./boards-share.js";
+import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js?v=20261216-4";
+import { renderBoard, captureLabel } from "./boards-view.js?v=20261216-4";
+import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js?v=20261216-4";
+import { shareOrCopy } from "./boards-share.js?v=20261216-4";
 
 const DEFAULT_CATEGORY = "ent";
 
@@ -172,7 +172,7 @@ export function createBoardsController(documentImpl, options = {}) {
 
   function cardActions(item) {
     return {
-      isFavorite: (url) => favoritesStore.has(url),
+      isFavorite: (url) => favoritesStore.has(url, item.title),
       onToggle: (snapshot) => {
         favoritesStore.toggle(snapshot);
         renderAll();

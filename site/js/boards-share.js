@@ -10,7 +10,7 @@
  * supplied status element. No third-party share SDK, no toast animation.
  */
 
-import { safeHttpsUrl } from "./boards-api.js";
+import { isSourceHomepage, safeHttpsUrl } from "./boards-api.js?v=20261216-4";
 
 export async function shareOrCopy(item, deps = {}) {
   const {
@@ -33,9 +33,12 @@ export async function shareOrCopy(item, deps = {}) {
     return "invalid";
   }
 
+  const homepage = isSourceHomepage(url);
+  const context = homepage ? title + "\nSource homepage" : "";
+  const copyText = homepage ? context + ": " + url : url;
   if (navigatorImpl?.share) {
     try {
-      await navigatorImpl.share({ title, url });
+      await navigatorImpl.share(homepage ? { title, text: context, url } : { title, url });
       announce("Shared.");
       return "shared";
     } catch (error) {
@@ -49,15 +52,15 @@ export async function shareOrCopy(item, deps = {}) {
 
   try {
     if (!navigatorImpl?.clipboard?.writeText) throw new Error("Clipboard unavailable");
-    await navigatorImpl.clipboard.writeText(url);
-    announce("Link copied to clipboard.");
+    await navigatorImpl.clipboard.writeText(copyText);
+    announce(homepage ? "Headline and source homepage copied." : "Link copied to clipboard.");
     return "copied";
   } catch {
     let code = null;
     if (fallbackRoot) {
       fallbackRoot.replaceChildren();
       code = documentImpl.createElement("code");
-      code.textContent = url;
+      code.textContent = copyText;
       const link = documentImpl.createElement("a");
       link.setAttribute("href", url);
       link.setAttribute("target", "_blank");
@@ -75,7 +78,7 @@ export async function shareOrCopy(item, deps = {}) {
       announce("Automatic copy failed. The link is selected; press Ctrl+C or Command+C.");
       return "selected";
     }
-    announce("Copy this manually: the original link is shown below.");
+    announce(homepage ? "Copy the headline and source homepage below." : "Copy this manually: the original link is shown below.");
     return "manual";
   }
 }

@@ -8,7 +8,7 @@
  * placeholders.
  */
 
-import { PAGE_SIZE, filterItems } from "./boards-api.js";
+import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=20261216-4";
 
 const localTime = new Intl.DateTimeFormat("en-US", {
   year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
@@ -112,6 +112,7 @@ export function renderBoard(documentImpl, board, item, index = 0, actions) {
   meta.className = "board-meta";
 
   const metaParts = [];
+  if (isSourceHomepage(item.url)) metaParts.push("Source homepage");
   if (item.platform) metaParts.push(item.platform);
   if (item.publishedAt) metaParts.push(`Published ${item.publishedAt}`);
   const capturedAt = item.capturedAt ?? board.capturedAt;

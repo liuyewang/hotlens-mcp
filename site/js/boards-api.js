@@ -32,6 +32,12 @@ export function safeHttpsUrl(value) {
   }
 }
 
+// A bare publisher URL can represent many unrelated ranked headlines.
+export function isSourceHomepage(value) {
+  const url = safeHttpsUrl(value);
+  return !!url && new URL(url).origin + "/" === url;
+}
+
 export function filterItems(items, query) {
   const needle = text(query).toLocaleLowerCase();
   if (!needle) return items;

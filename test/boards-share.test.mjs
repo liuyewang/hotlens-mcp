@@ -202,3 +202,12 @@ test("missing URL is rejected without touching the share chain", async () => {
   assert.equal(clipboardCalled, false);
   assert.equal(root.textContent, "");
 });
+
+test("sharing a publisher homepage keeps the title and identifies the link", async () => {
+  const story = { title: "案例", url: "https://www.cyzone.cn" };
+  let sent, copied;
+  await shareOrCopy(story, { navigatorImpl: { share: data => { sent = data; } } });
+  assert.match(sent.text, /案例.*Source homepage/s);
+  await shareOrCopy(story, { navigatorImpl: { clipboard: { writeText: text => { copied = text; } } } });
+  assert.equal(copied, "案例\nSource homepage: https://www.cyzone.cn/");
+});

@@ -2,14 +2,14 @@
  * Versioned, memory-first favorites with localStorage backing.
  *
  * The runtime source of truth is a `Map` keyed by the validated original HTTPS
- * URL. localStorage is best-effort: any read, parse, or write exception marks
+ * URL plus the title for homepage-only links. localStorage is best-effort: any read, parse, or write exception marks
  * the store session-only and announces the warning without throwing. Only
  * public display fields are persisted; image URLs, snapshot binaries and any
  * account identifiers are stripped. There is no account backend and no
  * cross-device sync.
  */
 
-import { safeHttpsUrl } from "./boards-api.js";
+import { isSourceHomepage, safeHttpsUrl } from "./boards-api.js?v=20261216-4";
 
 export const FAVORITES_STORAGE_KEY = "hotlens.boards.favorites.v1";
 
@@ -26,6 +26,10 @@ const SNAPSHOT_FIELDS = [
 ];
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
+
+function favoriteKey(url, title) {
+  return isSourceHomepage(url) ? JSON.stringify([url, text(title)]) : url;
+}
 
 function snapshotFrom(source) {
   if (!source || typeof source !== "object" || Array.isArray(source)) return {};
@@ -99,7 +103,7 @@ export function createFavoritesStore(deps = {}) {
 
     for (const record of records) {
       const sanitized = sanitizeRecord(record, { requireSavedAt: true });
-      if (sanitized) map.set(sanitized.url, sanitized);
+      if (sanitized) map.set(favoriteKey(sanitized.url, sanitized.title), sanitized);
     }
   }
 
@@ -127,15 +131,16 @@ export function createFavoritesStore(deps = {}) {
     const url = safeHttpsUrl(snapshot?.url);
     if (!url || !text(snapshot?.title)) return "invalid";
 
-    if (map.has(url)) {
-      map.delete(url);
+    const key = favoriteKey(url, snapshot.title);
+    if (map.has(key)) {
+      map.delete(key);
       persist();
       return "removed";
     }
 
     const record = buildRecord(snapshot);
     if (!record) return "invalid";
-    map.set(url, record);
+    map.set(key, record);
     persist();
     return "saved";
   }
@@ -144,9 +149,9 @@ export function createFavoritesStore(deps = {}) {
     return [...map.values()].sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
   }
 
-  function has(url) {
+  function has(url, title) {
     const normalized = safeHttpsUrl(url);
-    return map.has(normalized ?? url);
+    return !!normalized && map.has(favoriteKey(normalized, title));
   }
 
   function clear(confirmed) {

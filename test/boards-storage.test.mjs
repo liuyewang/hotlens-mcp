@@ -197,3 +197,15 @@ test("hydrated non-HTTPS record is discarded", () => {
   const store = createFavoritesStore({ storage });
   assert.equal(store.list().length, 0);
 });
+
+test("existing homepage saves survive hydration and can be removed separately", () => {
+  const a = savedItem({ url: "https://www.cyzone.cn", savedAt: "2026-12-16T01:00:00Z" });
+  const b = { ...a, title: "Other headline" };
+  const storage = fakeStorage([a]);
+  const first = createFavoritesStore({ storage });
+  assert.equal(first.toggle(b), "saved");
+  const next = createFavoritesStore({ storage });
+  assert.equal(next.list().length, 2);
+  assert.equal(next.toggle(a), "removed");
+  assert.equal(next.list()[0].title, b.title);
+});

@@ -33,7 +33,9 @@ test("returning readers cannot reuse the previous edition of the reader or board
   const revision = home.match(/src="\/brief\.js\?v=([\w.-]+)"/)?.[1];
   assert.ok(revision);
   assert.ok(boards.includes(`/js/boards.js?v=${revision}`));
-  assert.ok(controller.includes(`./boards-view.js?v=${revision}`));
+  for (const module of ["api", "view", "storage", "share"]) {
+    assert.ok(controller.includes(`./boards-${module}.js?v=${revision}`));
+  }
   assert.ok(boards.includes(`/boards.css?v=${revision}`));
 });
 

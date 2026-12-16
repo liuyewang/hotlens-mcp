@@ -178,3 +178,14 @@ test("local favorites keep their board and source links offline, and switching c
   assert.equal(search.disabled, false);
   assert.equal(list.querySelectorAll(".board-save")[1].getAttribute("aria-pressed"), "true");
 });
+
+test("publisher homepages are labelled and saving one headline does not save its neighbours", async () => {
+  const source = board("3QeLX0Ge7k", 3);
+  source.items[0].url = source.items[1].url = "https://www.cyzone.cn";
+  source.items[2].url = "https://www.cyzone.cn/?id=3";
+  const { controller, list } = mount("?board=" + source.hashid, { fetchImpl: async () => response(source) });
+  await controller.loadCategory();
+  list.querySelector(".board-save").dispatch("click");
+  assert.deepEqual(list.querySelectorAll(".board-save").map(b => b.getAttribute("aria-pressed")), ["true", "false", "false"]);
+  assert.deepEqual(list.querySelectorAll(".board-meta").map(m => m.textContent.includes("Source homepage")), [true, true, false]);
+});
