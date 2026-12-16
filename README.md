@@ -95,6 +95,45 @@ Check `warnings` and any stale flag before using the result. Keep the question U
 
 </details>
 
+<details>
+<summary>Read Bilibili rankings and verify a citation with Hugging Face smolagents</summary>
+
+This example uses [ToolCollection.from_mcp](https://huggingface.co/docs/smolagents/en/tutorials/tools) directly. No model or API key is required. Start in an empty directory without a `.env` file, with Node.js 24 LTS or newer and a separate Python 3.12 virtual environment. Keep the Python SDK v2 example above in its own environment. In testing, `mcpadapt` 0.1.20 tried to import `streamablehttp_client` from MCP 2.3.0 and reported a missing extra even when installed.
+
+```bash
+python -m pip install 'smolagents[mcp]==1.26.0' mcpadapt==0.1.20 mcp==1.30.0
+npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.0
+```
+
+Save the following as `check_bilibili.py` and run `python check_bilibili.py`. The trust flag starts the local HotLens package. Review the command before using a different server.
+
+```python
+from mcp import StdioServerParameters
+from smolagents import ToolCollection
+
+server = StdioServerParameters(command="node", args=["node_modules/hotlens-mcp/dist/index.js"])
+with ToolCollection.from_mcp(server, trust_remote_code=True, structured_output=True) as tools:
+    history = next(t for t in tools.tools if t.name == "get_history")
+    brief = history(source="public_brief", platform="bilibili", limit=3)
+    if not isinstance(brief, dict) or not brief.get("items"):
+        raise RuntimeError("No Bilibili selection available")
+    print("Bilibili · AI-translated selection", brief["date"])
+    for row in brief["items"]:
+        print(row["rank"], row["title_en"], row["source_fetched_at"] or "capture unknown")
+        print(row["title"], row["url"], row.get("correction", ""))
+
+    first = brief["items"][0]
+    if first.get("story_url"):
+        record = history(source="public_brief", story_url=first["story_url"])
+        if not isinstance(record, dict) or record.get("items") != [first]:
+            raise RuntimeError("Check the citation before sharing")
+        print(first["story_url"])
+```
+
+The example checks the first item’s story link, when present, against the English edition. To read the latest Chinese board separately, call `list_hot_topics` with `board="74KvxwokxM"`. The same video can have different ranks at different capture times. Keep each rank with its own `source_fetched_at` and treat missing times as unknown. This board provides rankings without verified view, like or comment counts.
+
+</details>
+
 ---
 
 ## Feedback
