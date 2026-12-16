@@ -1,4 +1,4 @@
-import { mountSearch } from "./js/brief-search.js?v=20261216-20";
+import { mountSearch, citationLinks } from "./js/brief-search.js?v=20261216-21";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -306,14 +306,12 @@ export async function initLiveBrief(root, options = {}) {
       manual.rows = 8;
       async function cite(items, trigger) {
         const current = visibleItems;
-        const board = trigger && encodeURIComponent(items[0].platform);
-        const key = trigger && storyKey(items[0]);
+        const board = trigger && view.boards.find(b => b.platform === items[0].platform);
+        const links = board && citationLinks(view, board)(items[0]);
         const text = [
           `HotLens · ${view.date} · Generated ${generated.toISOString()}`,
-          trigger
-            ? `https://hotlens.ai/?brief=${view.date}&board=${board}&story=${key}#story`
-            : webUrl,
-          trigger ? `${jsonUrl}/${board}/${key}` : jsonUrl,
+          links ? "https://hotlens.ai" + links.href : webUrl,
+          links ? links.json : jsonUrl,
           `AI-generated English context. Verify the sources.${stale ? " This brief may be stale." : ""}`,
           ...items.map(item => [
             item.title, item.gloss.trim(), item.revision,

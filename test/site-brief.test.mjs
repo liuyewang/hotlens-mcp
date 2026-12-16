@@ -735,6 +735,9 @@ test("search citations keep the board capture distinct from the edition and surv
   assert.ok(text.includes("Weibo Hot Search · #6"));
   assert.ok(text.includes("Captured 2026-12-01T14:00:00.000Z"));
   assert.ok(text.includes("演唱会取消") && text.includes("AI") && text.includes(entry.title));
+  const key = new URL(first.children[0].href, "https://hotlens.ai").searchParams.get("story");
+  assert.ok(text.includes("Source: " + entry.url));
+  assert.ok(text.includes("https://api.hotlens.ai/brief/2026-12-02/weibo/" + key));
   assert.ok(text.includes(entry.revision) && text.endsWith("https://hotlens.ai" + first.children[0].href));
   mountSearch(view, null, null, {writeText: async () => { throw Error("denied"); }});
   await elements.button.onclick();
@@ -742,6 +745,8 @@ test("search citations keep the board capture distinct from the edition and surv
   await row.find(el => el.tag === "button").onclick();
   const manual = row.find(el => el.tag === "textarea");
   assert.ok(manual.selected && manual.value.includes("Capture time unknown"));
+  assert.ok(manual.value.includes("Source: " + entry.url));
+  assert.ok(manual.value.includes("https://api.hotlens.ai/brief/2026-12-02/weibo/"));
   assert.ok(manual.value.endsWith("https://hotlens.ai" + second.children[0].href));
   assert.doesNotMatch(manual.value, /Correction/);
 });
@@ -765,4 +770,33 @@ test("uppercase OR searches alternate spellings once per ranking and respects qu
   assert.deepEqual(await ranks("OR OR"), []);
   assert.deepEqual((await search("Vengeance OR 云初令")).results.map(r => r.showGloss), [false, false]);
   assert.deepEqual((await search("Vengeance OR drama")).results.map(r => r.showGloss), [true, true]);
+});
+
+
+test("search avoids single-story citations when two entries have the same identity", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const row = { title: "Concert", original: "演唱会", gloss: "", rank: 1, url: "https://example.org" };
+  const board = { platform: "weibo", label: "Weibo", items: [row] };
+  for (const boards of [[{ ...board, items: [row, { ...row, title: "Other" }] }], [board, board]]) {
+    const { results } = await createSearch({ date: "2026-12-02", boards })("concert");
+    assert.ok(results.length);
+    for (const result of results) {
+      assert.equal(result.href, "/?brief=2026-12-02#brief");
+      assert.equal(result.json, "https://api.hotlens.ai/brief/2026-12-02");
+    }
+  }
+});
+
+test("Cite falls back to the dated edition when the API cannot distinguish identical items", async t => {
+  const data = structuredClone(mixedBrief);
+  data.boards[0].items.push({ ...data.boards[0].items[0] });
+  let copied;
+  const { root } = await mountBrief(t, { fetchImpl: async () => Response.json(data),
+    clipboard: { writeText: async text => copied = text } });
+  root.find(el => el.textContent === "Weibo").fire("click");
+  root.find(el => el.className === "cite-story").fire("click");
+  assert.deepEqual(copied.split("\n\n").slice(1, 3), [
+    "https://hotlens.ai/?brief=2026-12-03#brief", "https://api.hotlens.ai/brief/2026-12-03",
+  ]);
+  assert.ok(copied.includes(data.boards[0].items[0].url));
 });

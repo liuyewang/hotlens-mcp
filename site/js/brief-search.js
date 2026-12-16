@@ -1,5 +1,28 @@
 import { storyKey } from "./story-key.js";
 
+// Match the public API's uniqueness rule before handing a reader a permalink.
+// Index the entire board, including entries hidden by the current query.
+export function citationLinks(edition, board) {
+  const { date } = edition;
+  const platform = board.platform;
+  const unique = /^[a-z0-9_-]{1,64}$/.test(platform) &&
+    edition.boards.filter(b => b.platform === platform).length === 1;
+  const counts = new Map();
+  for (const row of board.items) {
+    const key = storyKey(row);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const json = "https://api.hotlens.ai/brief/" + date;
+  return item => {
+    const key = storyKey(item);
+    if (!unique || counts.get(key) !== 1) return { href: `/?brief=${date}#brief`, json };
+    return {
+      href: `/?brief=${date}&board=${platform}&story=${key}#story`,
+      json: `${json}/${platform}/${key}`,
+    };
+  };
+}
+
 function datesThrough(end) {
   return Array.from({ length: 7 }, (_, i) =>
     new Date(Date.parse(end) - i * 86400000).toISOString().slice(0, 10)
@@ -42,13 +65,14 @@ export function createSearch(view, load) {
         continue;
       }
       for (const board of edition.boards) {
+        let links;
         for (const item of board.items) {
           const title = fold(item.title), original = fold(item.original || ""), gloss = fold(item.gloss);
           const inTitle = term => title.includes(term) || original.includes(term);
           const showGloss = !groups.some(terms => terms.every(inTitle));
           if (showGloss && !groups.some(terms => terms.every(term => inTitle(term) || gloss.includes(term)))) continue;
-          const href = `/?brief=${date}&board=${encodeURIComponent(board.platform)}&story=${storyKey(item)}#story`;
-          results.push({ date, label: board.label, item, href, showGloss });
+          links ??= citationLinks(edition, board);
+          results.push({ date, label: board.label, item, ...links(item), showGloss });
         }
       }
     }
@@ -116,7 +140,7 @@ export function mountSearch(view, load, beijingTime, clipboard) {
       missing.length ? "No edition on " + missing.join(", ") + "." : "",
       failed.length ? "Could not load " + failed.join(", ") + ". Search again to retry." : "",
     ].filter(Boolean).join(" ");
-    for (const { date, label, item, href, showGloss } of results) {
+    for (const { date, label, item, href, json, showGloss } of results) {
       const row = document.createElement("li");
       const link = document.createElement("a");
       link.href = href;
@@ -162,6 +186,8 @@ export function mountSearch(view, load, beijingTime, clipboard) {
           ["HotLens", "Edition " + source.textContent, capture.textContent].join(" · "),
           [item.original, "“" + item.title + "” (AI translation)"].filter(Boolean).join(" · "),
           item.revision,
+          "Source: " + item.url,
+          json,
           "https://hotlens.ai" + href,
         ].filter(Boolean).join("\n");
         try {
