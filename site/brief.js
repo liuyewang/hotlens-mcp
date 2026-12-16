@@ -1,4 +1,4 @@
-import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-31";
+import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-32";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -304,10 +304,11 @@ export async function initLiveBrief(root, options = {}) {
       copy.className = "brief-copy";
       const feedback = document.createElement("span");
       feedback.setAttribute("role", "status");
+      let copyAttempt = 0;
+      const hint = document.createElement("p");
+      hint.className = "story-disclosure";
       const manual = document.createElement("textarea");
-      manual.setAttribute("aria-label", "Stories and source links to copy");
       manual.readOnly = true;
-      manual.rows = 8;
       const linkers = new Map();
       function linksFor(item) {
         if (!linkers.has(item.platform)) {
@@ -320,7 +321,7 @@ export async function initLiveBrief(root, options = {}) {
         const { href, json } = linksFor(item);
         return json === jsonUrl ? null : "https://hotlens.ai" + href;
       }
-      function cite(items, trigger) {
+      function cite(items, trigger, row) {
         const links = items.length === 1 && linksFor(items[0]);
         const text = [
           `HotLens · ${view.date} · Generated ${generated.toISOString()}`,
@@ -335,14 +336,16 @@ export async function initLiveBrief(root, options = {}) {
             !links && storyUrl(item),
           ].filter(Boolean).join("\n")),
         ].join("\n\n");
-        return copyText(text, trigger, "Cite");
+        return copyText(text, trigger, "Cite", row);
       }
 
-      async function copyText(text, trigger, label) {
-        const current = visibleItems;
+      async function copyText(text, trigger, label, row) {
+        const attempt = ++copyAttempt;
+        manual.hidden = hint.hidden = true;
+        feedback.textContent = "";
         try {
           await (options.clipboard ?? navigator.clipboard).writeText(text);
-          if (current !== visibleItems) return;
+          if (attempt !== copyAttempt) return;
           feedback.textContent = label === "Copy link" ? "Link copied." : "Copied with sources.";
           if (trigger) {
             trigger.textContent = "Copied";
@@ -350,8 +353,14 @@ export async function initLiveBrief(root, options = {}) {
           }
           manual.hidden = true;
         } catch {
-          if (current !== visibleItems) return;
-          feedback.textContent = "Clipboard unavailable. Copy the text below.";
+          if (attempt !== copyAttempt) return;
+          // Keep the fallback beside the action, even on an expanded board.
+          const link = label === "Copy link";
+          manual.setAttribute("aria-label", row ? (link ? "Link to copy" : "Citation to copy") : "Stories and source links to copy");
+          manual.rows = link ? 3 : 8;
+          hint.textContent = "Clipboard unavailable. Select the text below and choose Copy.";
+          (row ?? root).append(hint, manual);
+          hint.hidden = false;
           manual.value = text;
           manual.hidden = false;
           manual.focus?.();
@@ -370,7 +379,8 @@ export async function initLiveBrief(root, options = {}) {
         more.setAttribute("aria-expanded", String(expanded));
         more.textContent = expanded ? `Show first ${PREVIEW_SIZE}` : `Show all ${items.length} stories`;
         feedback.textContent = "";
-        manual.hidden = true;
+        copyAttempt++;
+        manual.hidden = hint.hidden = true;
         copy.textContent = visibleItems.length === 1 ? "Copy story with link" : `Copy ${visibleItems.length} stories with links`;
         list.setAttribute("data-quick", String(!!quick));
         list.replaceChildren();
@@ -428,7 +438,7 @@ export async function initLiveBrief(root, options = {}) {
           citeStory.className = "cite-story";
           citeStory.textContent = "Cite";
           citeStory.setAttribute("aria-label", "Copy citation for " + entry.title);
-          citeStory.addEventListener("click", () => cite([entry], citeStory));
+          citeStory.addEventListener("click", () => cite([entry], citeStory, row));
           details.append(source);
           appendStoryRecord(details, linksFor(entry), entry.title);
           const tools = document.createElement("div");
@@ -441,7 +451,7 @@ export async function initLiveBrief(root, options = {}) {
             share.className = "story-link";
             share.textContent = "Copy link";
             share.setAttribute("aria-label", "Copy link to " + entry.title);
-            share.addEventListener("click", () => copyText(permalink, share, "Copy link"));
+            share.addEventListener("click", () => copyText(permalink, share, "Copy link", row));
             tools.append(share);
           }
           row.append(details, tools);
@@ -450,7 +460,7 @@ export async function initLiveBrief(root, options = {}) {
             feedback.className = "story-feedback";
             const disclosure = document.createElement("p");
             disclosure.className = "story-disclosure";
-            disclosure.textContent = "Public on GitHub. Leave out private details.";
+            disclosure.textContent = "Public on GitHub. Sign in to post. Leave out private details.";
             feedback.append(disclosure);
             // Use the same validated citation as Cite, never the visitor's URL.
             const record = linksFor(entry).json;
@@ -515,7 +525,7 @@ export async function initLiveBrief(root, options = {}) {
       const actions = document.createElement("div");
       actions.className = "brief-actions";
       actions.append(more, copy, feedback, edition, raw);
-      root.append(tabs, list, actions, manual);
+      root.append(tabs, list, actions);
       renderBoard();
       if (target) list.children[selected.items.indexOf(target)]?.scrollIntoView?.({ block: "center" });
     } catch (error) {

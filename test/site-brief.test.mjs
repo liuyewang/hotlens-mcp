@@ -1105,3 +1105,38 @@ test("unquoted searches recognize attested compound spellings without erasing me
   assert.deepEqual(await ranks("resign"), [9]);
   assert.deepEqual(await ranks("re-sign"), [10]);
 });
+
+test("blocked copy stays beside the chosen story and late failures cannot replace a newer link", async t => {
+  const pending = [];
+  const { root } = await mountBrief(t, {
+    clipboard: { writeText: text => new Promise((resolve, reject) => pending.push({ text, resolve, reject })) },
+  });
+  const rows = root.find(el => el.className === "brief-list").children;
+  rows[0].find(el => el.className === "cite-story").fire("click");
+  rows[1].find(el => el.className === "story-link").fire("click");
+  pending[1].reject(new Error("denied"));
+  await new Promise(resolve => setImmediate(resolve));
+  const manual = rows[1].find(el => el.tag === "textarea");
+  assert.ok(manual?.selected && manual.readOnly);
+  assert.match(manual.attributes["aria-label"], /link/i);
+  assert.equal(manual.value, pending[1].text);
+  pending[0].reject(new Error("late"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(manual.value, pending[1].text);
+  assert.equal(rows[0].find(el => el.tag === "textarea"), null);
+  rows[1].find(el => el.className === "cite-story").fire("click");
+  pending[2].reject(new Error("denied"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(manual.value, pending[2].text);
+  assert.match(manual.value, /Story 4/);
+  assert.match(manual.attributes["aria-label"], /citation/i);
+  root.find(el => el.textContent === "Weibo").fire("click");
+  assert.equal(manual.hidden, true);
+});
+
+test("all public feedback routes disclose the GitHub sign-in before navigation", () => {
+  for (const name of ["index","boards","weibo-phrases","weibo-hot-search-api","weibo-zhihu-power-banks","douyin-rankings-dec-2026"]) {
+    assert.match(readFileSync(new URL("../site/" + name + ".html", import.meta.url), "utf8"),
+      /GitHub issues are public.*sign in/i, name);
+  }
+});

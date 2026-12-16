@@ -7,10 +7,10 @@
  * selected board are written to the URL — the search term stays session-local.
  */
 
-import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js?v=20261216-31";
-import { renderBoard, captureLabel, renderStatus } from "./boards-view.js?v=20261216-31";
-import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js?v=20261216-31";
-import { shareOrCopy } from "./boards-share.js?v=20261216-31";
+import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js?v=20261216-32";
+import { renderBoard, captureLabel, renderStatus } from "./boards-view.js?v=20261216-32";
+import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js?v=20261216-32";
+import { shareOrCopy } from "./boards-share.js?v=20261216-32";
 
 const DEFAULT_CATEGORY = "ent";
 
