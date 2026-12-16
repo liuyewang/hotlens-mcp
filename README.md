@@ -235,6 +235,29 @@ A morning edition can use the previous evening’s rankings. For example, the [D
 
 When joining a brief to a board, match platform, capture time, rank, original title and URL. A matching search link alone can refer to a different ranking.
 
+### Did a ranking appear twice, or was it measured twice?
+
+The [December 11](https://api.hotlens.ai/brief/2026-12-11) and [December 12](https://api.hotlens.ai/brief/2026-12-12) editions both used the Bilibili capture from `2026-12-10T14:00:27.021Z`. Their 40 entries represent **20 distinct ranking observations**. Two publication dates alone cannot establish that a video held its position overnight.
+
+For Python analyses, pass the decoded brief objects to this function. It keeps the edition dates for each observation. Save the original briefs too, since the English wording can vary between editions.
+
+```python
+def group_observations(briefs):
+    observations, unknown = {}, []
+    for brief in briefs:
+        for board in brief["boards"]:
+            for item in board["items"]:
+                stamp = item.get("source_fetched_at")
+                if not stamp:
+                    unknown.append((brief["date"], board["platform"], item))
+                    continue
+                key = (board["platform"], stamp, item["rank"], item["title"], item["url"])
+                observations.setdefault(key, set()).add(brief["date"])
+    return observations, unknown
+```
+
+Count distinct `(platform, stamp)` pairs for board captures. Keep unknown times separate. The brief selects stories from each board, so missing entries cannot establish when a topic dropped out of the full ranking.
+
 ### How often did the same Douyin video appear at a different rank?
 
 One [video tagged 养狗欢乐多 (the joys of owning a dog)](https://www.douyin.com/video/7714363336838638763) appeared at **#1**, **#11** and **#16** in the [December 6](https://api.hotlens.ai/brief/2026-12-06), [7](https://api.hotlens.ai/brief/2026-12-07) and [8](https://api.hotlens.ai/brief/2026-12-08) editions. Each ranking came from the previous evening in Shanghai. Counting only unique links would lose that history.
