@@ -194,3 +194,32 @@ test("a brief read failure cannot become a missing edition, stale fallback or pa
   }
   assert.equal(writes, 2);
 });
+
+test("RSS carries dated corrections beyond the preview, confined to the right board", async () => {
+  const sample = edition(day(1));
+  const captured = day(2) + "T14:00:06.100Z";
+  Object.assign(sample.boards[0].items[0], { source_fetched_at: captured });
+  Object.assign(sample.boards[0].items[1], { correction: {
+    date: day(0), note: 'Changed <one> & two.', reviewer: "PRIVATE",
+  } });
+  sample.boards.push({ platform: "zhihu", platform_en: "Zhihu", items: [
+    { rank: 1, title_en: "Another preview", url: "https://example.org/q" },
+  ] });
+  Object.assign(sample.boards[1].items[0], { source_fetched_at: day(0) + "T00:00:00Z",
+    correction: { date: day(2), note: "INVALID" } });
+  const daily = await (await read({ [day(1)]: sample })).text();
+  const split = await (await worker.fetch(new Request("https://api.hotlens.ai/headlines.xml"), {
+    BRIEFS: { get: async (key: string) => key === "brief:" + day(1) ? sample : null },
+  } as any, { waitUntil() {} })).text();
+  const [, weibo, zhihu] = split.split("<item>");
+  for (const xml of [daily, weibo]) {
+    assert.ok(xml.includes("Captured " + captured));
+    assert.ok(xml.includes("Correction " + day(0) + " · Weibo #3"));
+    assert.ok(xml.includes("Changed &amp;lt;one&amp;gt; &amp;amp; two."));
+    assert.ok(xml.includes("https://api.hotlens.ai/brief/" + day(1)));
+    assert.doesNotMatch(xml, /PRIVATE|INVALID|Next story/);
+  }
+  assert.doesNotMatch(zhihu, /Correction|Weibo|Changed|INVALID/);
+  assert.ok(zhihu.includes("Capture time unknown"));
+  assert.doesNotMatch(weibo, /Capture time unknown/);
+});

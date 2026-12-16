@@ -375,6 +375,8 @@ for board in brief["boards"]:
 
 To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotlens.ai/brief.xml). Each entry previews one headline per covered board. Its title highlights the first available story. The dated link identifies the full edition. For readers that filter by title, choose [headlines by board](https://api.hotlens.ai/headlines.xml) instead. This sends the same selections as separate entries, each linking to its board in that edition.
 
+RSS publication dates refer to the edition. Look below the previews for the board capture times in UTC and any dated corrections, including changes to entries outside the preview. A reader may truncate the description or keep an older copy. Open the dated JSON to check the current wording before quoting it.
+
 ### Follow the brief in TrendRadar
 
 If you already use [TrendRadar](https://github.com/sansan0/TrendRadar), enable RSS and append this item under `rss.feeds` in [config/config.yaml](https://github.com/sansan0/TrendRadar/blob/c4dd6063814018585399bcbc3d1a3d06c02bc7aa/config/config.yaml). Keep your existing feeds and match their indentation.

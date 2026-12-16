@@ -11,6 +11,7 @@
  */
 
 import { storyKey } from "../../site/js/story-key.js";
+import { publicCorrection } from "./brief-metadata";
 import { renderFeed } from "./brief-rss";
 import { BOARD_REGISTRY, REGISTRY_BY_ID } from "./registry";
 import { reserveSlot, routeTaskRequest, schedulerTasks, type TaskNamespace } from "./task-binding";
@@ -182,7 +183,7 @@ const FEED_CACHE_CONTROL = "public, max-age=900";
 async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   // The feed has no per-user state. Ignore query strings and credentials in its cache key.
   const splitBoards = new URL(request.url).pathname === "/headlines.xml";
-  const key = new Request("https://api.hotlens.ai/" + (splitBoards ? "headlines" : "brief") + ".xml?format=bilingual-v2");
+  const key = new Request("https://api.hotlens.ai/" + (splitBoards ? "headlines" : "brief") + ".xml?format=bilingual-v3");
   const cache = globalThis.caches?.default;
   let response = await cache?.match(key).catch(() => undefined);
   if (!response) {
@@ -221,15 +222,6 @@ function briefStoryKey(item: BriefBoard["items"][number]): string {
     original: item.title?.trim().replace(/\s+/g, " ") || undefined,
     url: item.url.trim(),
   });
-}
-
-// Publish only the editorial note, never internal review fields or a replacement timestamp.
-function publicCorrection(edition: string, value: BriefBoard["items"][number]["correction"]) {
-  if (!value || typeof value.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)
-      || value.date < edition || typeof value.note !== "string" || !value.note.trim()) return {};
-  const ms = Date.parse(value.date);
-  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== value.date) return {};
-  return { correction: { date: value.date, note: value.note.trim() } };
 }
 
 function publicItems(date: string, board: BriefBoard) {
