@@ -1,0 +1,8 @@
+urlset, url, loc, lastmod { display: block; }
+urlset { max-width: 48rem; margin: 2rem auto; padding-inline: 1rem; color: #101d34; font: 16px/1.6 system-ui, sans-serif; }
+urlset::before { content: "HotLens sitemap"; font-size: 1.5rem; font-weight: 700; }
+url { padding-block: 1rem; border-bottom: 1px solid #dce5ee; }
+loc { overflow-wrap: anywhere; }
+lastmod { color: #53647b; font-size: .875rem; }
+lastmod::before { content: "Updated "; }
+changefreq, priority { display: none; }

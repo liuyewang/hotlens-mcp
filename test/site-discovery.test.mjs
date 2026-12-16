@@ -59,3 +59,20 @@ test("readers can report a correction or share a real use through a public GitHu
   }
   assert.match(home, /GitHub issues are public/i);
 });
+
+test("the bilingual comparison is discoverable and readable without JavaScript", () => {
+  const slug = "/weibo-zhihu-power-banks";
+  assert.ok(home.includes('href="' + slug + '"'));
+  const read = path => readFileSync(new URL("../site/" + path, import.meta.url), "utf8");
+  const article = read(slug.slice(1) + ".html");
+  assert.ok(article.includes('<link rel="canonical" href="https://hotlens.ai' + slug + '">'));
+  assert.ok(read("sitemap.xml").includes("<loc>https://hotlens.ai" + slug + "</loc>"));
+  assert.ok(read("llms.txt").includes("https://hotlens.ai" + slug));
+  for (const date of ["2026-12-13", "2026-12-14", "2026-12-16"]) {
+    assert.ok(article.includes("https://api.hotlens.ai/brief/" + date));
+  }
+  assert.ok(article.replaceAll("<mark>", "").replaceAll("</mark>", "").includes("拟禁止在飞机上使用充电宝"));
+  assert.ok(article.replaceAll("<mark>", "").replaceAll("</mark>", "").includes("仅3C认证的充电宝或不能登机"));
+  assert.equal(article.match(/lang="zh-Hans"/g)?.length, 4);
+  assert.doesNotMatch(article, /<script\b(?![^>]*application\/ld\+json)/i);
+});
