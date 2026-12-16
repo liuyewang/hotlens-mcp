@@ -227,3 +227,24 @@ test("the visible MCP client configuration copies the displayed JSON and can be 
   await button.listeners.click();
   assert.equal(selection.ranges[0].node, code);
 });
+
+test("the no-install Weibo prompt matches the README and selects the full text if copying fails", async () => {
+  const html = read("site/index.html").split('<details id="assistant-prompt">')[1]?.split("</details>")[0];
+  assert.ok(html);
+  const prompt = html.match(/<code>([^<]+)<\/code>/)[1];
+  assert.equal(prompt, read("README.md").split("```text\n")[1].split("```")[0].trim());
+  assert.match(prompt, /https:\/\/api\.hotlens\.ai\/brief/);
+  assert.match(prompt, /source_fetched_at/);
+  assert.match(prompt, /correction date and note/);
+  assert.match(prompt, /story_json_url/);
+  assert.match(html, /Cite/);
+  const code = { textContent: prompt };
+  const button = makeButton({ copy: "", code });
+  let copied;
+  runCopyScript({ buttons: [button], writeText: async text => { copied = text; } });
+  await button.listeners.click();
+  assert.equal(copied, prompt);
+  const { selection } = runCopyScript({ buttons: [button] });
+  await button.listeners.click();
+  assert.equal(selection.ranges[0].node, code);
+});

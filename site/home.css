@@ -138,6 +138,9 @@
 .brief-api { color: var(--muted); margin: 6px 0 36px; font-size: 14px; }
 summary { width: fit-content; padding: 12px 0; font-weight: 550; color: var(--blue); }
 summary:hover { text-decoration: underline; }
+#assistant-prompt { max-width: 68ch; line-height: 1.55; }
+#assistant-prompt code { display: block; margin-bottom: 12px; padding: 16px; background: var(--pale); border-radius: 12px; font: inherit; overflow-wrap: anywhere; }
+#assistant-prompt [role=status] { color: var(--muted); font-size: 14px; }
 #install { background: var(--pale); padding: clamp(32px, 5vw, 70px) 0; }
 .install-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9%; }
 h2 { font-size: clamp(32px, 3.4vw, 48px); letter-spacing: -.05em; font-weight: 670; }
