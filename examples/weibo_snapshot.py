@@ -77,6 +77,8 @@ def snapshot(now=None):
         if (type(rank) is not int or rank < 1 or not isinstance(title, str) or not title.strip()
                 or not isinstance(url, str) or not url.startswith("https://s.weibo.com/")):
             raise ValueError("invalid ranking")
+        if rows and rank <= rows[-1]["rank"]:
+            raise ValueError("duplicate or out-of-order rank")
         rows.append(dict(platform="weibo", rank=rank, title=title, url=url, extra=item.get("extra"),
                          source_fetched_at=stamp, board_url=BASE + PATH))
     if not rows:

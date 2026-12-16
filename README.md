@@ -337,7 +337,7 @@ Each JSON line includes the original title, search URL, rank, platform text (`ex
 
 For a citation, use `source_fetched_at` for the ranking and `generated_at` for the English brief. The export omits English if the generation time is missing, earlier than the capture or in the future. Treat `gloss` as AI-generated context. Keep any `correction` with the headline. When available, `story_url` opens the story for a reader and `story_json_url` returns the same entry for a script. Fall back to `brief_url` for the dated edition.
 
-With `--output`, a successful export replaces the file. If the command fails, any previous snapshot remains on disk. Check the exit code before reading it. Omit `--output` to print JSON Lines to stdout. A stale, degraded or unavailable board, a future timestamp or a capture over 26 hours old stops the export.
+With `--output`, a successful export replaces the file. If the command fails, any previous snapshot remains on disk. Check the exit code before reading it. Omit `--output` to print JSON Lines to stdout. The export stops if ranks repeat or go backwards, if the board is stale, degraded or unavailable, or if the capture is in the future or over 26 hours old.
 
 Already using [trend-pulse](https://github.com/claude-world/trend-pulse)? In an environment with version 2.1.0 installed, run the [standalone adapter](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/trend_pulse_weibo.py) from the HotLens repository root.
 

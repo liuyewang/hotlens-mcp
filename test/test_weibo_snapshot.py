@@ -75,6 +75,21 @@ class WeiboTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.read(edition(EN), **change)
 
+    def test_ambiguous_ranks_preserve_previous_export(self):
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "weibo.jsonl"
+            for ranks in ([1, 1], [2, 1]):
+                with self.subTest(ranks=ranks):
+                    out.write_bytes(b"previous\n")
+                    items = [{**ROW, "rank": rank, "title": str(i)} for i, rank in enumerate(ranks)]
+                    with patch.object(weibo, "read", side_effect=[
+                        {"data": {**BOARD, "items": items}}, edition(EN)
+                    ]), patch.object(weibo, "datetime", wraps=datetime) as clock:
+                        clock.now.return_value = NOW
+                        with self.assertRaises(SystemExit):
+                            weibo.main(["--output", str(out)])
+                    self.assertEqual(out.read_bytes(), b"previous\n")
+
     def test_export_keeps_last_file_on_failure(self):
         with TemporaryDirectory() as folder:
             out = Path(folder) / "weibo.jsonl"
