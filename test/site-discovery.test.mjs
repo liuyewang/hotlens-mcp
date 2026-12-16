@@ -264,3 +264,17 @@ test("Weibo API guide links two distinct observations of the same search and bot
     assert.ok(read("../examples/" + file).includes("weibo"));
   }
 });
+
+test("Weibo sampling distinguishes an exact repeat from related searches", () => {
+  const guide = readFileSync(new URL("../site/weibo-hot-search-api.html", import.meta.url), "utf8");
+  assert.match(guide, /160 starting positions/);
+  for (const [day, key, term] of [
+    [12, "1lei1clef726v", "一文速览中央经济工作会议要点"],
+    [13, "3m78rrx5wpnnn", "中央经济工作会议民生看点"],
+    [14, "1r6gbauh7xhbp", "中央经济工作会议五个深意"]
+  ]) {
+    assert.ok(guide.includes(`https://api.hotlens.ai/brief/2026-12-${day}/weibo/${key}`));
+    assert.ok(guide.includes(term));
+  }
+  assert.ok(guide.includes("examples/weibo_repeats.py"));
+});
