@@ -82,3 +82,25 @@ test("unqualified reports stay attributed in independently quoted headlines and 
     ...cases.slice(2).map(row => row.slice(1)),
   ]);
 });
+
+test("Douyin video ranks and hot searches have distinct prompt and citation labels", async t => {
+  let prompt = "";
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    prompt = JSON.parse(String(init.body)).messages[1].content;
+    const items = [{ i: 1, en: "Example", gloss: "Example." }];
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ items }) } }] });
+  });
+  for (const [paths, expected] of [
+    [["video/7714363336838638763"], "Douyin Video Rankings"],
+    [["hot/2775989"], "Douyin Hot Search"],
+    [["hot/1", "video/2"], "Douyin"],
+    [["other/1"], "Douyin"],
+  ] as const) {
+    const board = await briefBoard("douyin", "Douyin Hot Search", paths.map((path, i) => ({
+      rank: i + 1, title: "示例", platform: "douyin", url: "https://www.douyin.com/" + path,
+      fetched_at: "2026-12-16T00:00:00Z",
+    })), "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+    assert.equal(board.platform_en, expected);
+    assert.equal(prompt.split("\n")[0], "Board: " + expected);
+  }
+});

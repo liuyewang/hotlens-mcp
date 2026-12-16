@@ -33,7 +33,7 @@ export interface BoardBrief {
 /** The five boards worth translating every day. Hacker News is already English. */
 export const BRIEF_PLATFORMS: Array<{ id: string; label: string }> = [
   { id: "weibo", label: "Weibo Hot Search" },
-  { id: "douyin", label: "Douyin Hot Search" },
+  { id: "douyin", label: "Douyin" },
   { id: "baidu", label: "Baidu Hot Search" },
   { id: "zhihu", label: "Zhihu Hot List" },
   { id: "bilibili", label: "Bilibili Ranking" },
@@ -104,6 +104,17 @@ function groundedReading(item: HotItem, en: string, gloss: string) {
   return { en, gloss };
 }
 
+// The archive and the direct search adapter share a platform ID but rank different things.
+export function douyinBriefLabel(items: readonly { url: string }[]): string {
+  if (items.length && items.every(item => /^https:\/\/www\.douyin\.com\/video\/\d+$/.test(item.url))) {
+    return "Douyin Video Rankings";
+  }
+  if (items.length && items.every(item => /^https:\/\/www\.douyin\.com\/hot\/\d+$/.test(item.url))) {
+    return "Douyin Hot Search";
+  }
+  return "Douyin";
+}
+
 /**
  * Translate and gloss one board's items in a single request.
  *
@@ -112,11 +123,12 @@ function groundedReading(item: HotItem, en: string, gloss: string) {
  */
 export async function briefBoard(
   platform: string,
-  label: string,
+  defaultLabel: string,
   items: HotItem[],
   date: string,
   config: LlmConfig,
 ): Promise<BoardBrief> {
+  const label = platform === "douyin" ? douyinBriefLabel(items) : defaultLabel;
   if (items.length === 0) {
     return {
       platform,
