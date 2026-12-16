@@ -135,6 +135,10 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 <p>The Dec 6–14 editions each contained 20 videos captured around 10 pm in Shanghai the previous evening. Four videos appeared on both Dec 14 and Dec 16. We excluded that comparison because Dec 15 was missing.</p>
 <p><a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/douyin-next-day.sql">Reproduce the eight comparisons in DuckDB</a> using the CSV above. Match the full video URL across edition dates exactly one day apart.</p>
 </section>
+<h2 id="plays">Does the play count mean lifetime views?</h2>
+<p>Don’t use it that way. For the video in the seven-date example above, the board showed <strong>11,667,749</strong> plays in the Dec 10 edition and <strong>8,158,153</strong> in the Dec 11 edition. Open ranks #9 and #20 above to see the original labels.</p>
+<p>Across the 40 next-day matches, the number beside <span lang="zh-Hans">次播放</span> (plays) fell 29 times and rose 11 times. The counting window is unknown. Subtracting the two numbers cannot tell you how many new views a video received.</p>
+<p>To check the figures, run the <a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/douyin-history.mjs">history example</a> for Dec 6–16 and look for <code>nextDayPlayLabels</code> in the JSON. The rank CSV omits play counts.</p>
 <h2>How to count distinct videos</h2>
 <p>Group rows by <code>video_url</code> and count distinct <code>edition</code> dates. Keep the full URL so your spreadsheet preserves the 19-digit ID. We found 116 videos in one edition, 27 in two, eight in three and one in five. All 36 returning videos had more than one <code>rank</code>.</p>
 <p>The briefs cover selected videos. They cannot tell us how long a video stayed on Douyin’s chart. The last capture was at 08:00 in Shanghai, while the earlier nine were around 22:00 the evening before each edition.</p>

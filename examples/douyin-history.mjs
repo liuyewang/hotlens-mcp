@@ -7,6 +7,26 @@ const time = value => typeof value === "string" && validDate(value.slice(0, 10))
   && /^.{10}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)
   ? Date.parse(value) : NaN;
 
+// Compare the board labels only. Their counting window is unknown.
+function comparePlayLabels(videos) {
+  const counts = { lower: 0, higher: 0, equal: 0, unknown: 0 };
+  const plays = label => typeof label === "string" && /^\d+次播放$/.test(label)
+    ? BigInt(label.slice(0, -3)) : null;
+  for (const { appearances } of videos) {
+    for (let i = 1; i < appearances.length; i++) {
+      const prev = appearances[i - 1], next = appearances[i];
+      if (Date.parse(next.edition) - Date.parse(prev.edition) !== 86400000) continue;
+      const before = plays(prev.heat), after = plays(next.heat);
+      if (before === null || after === null || !(time(next.captured) > time(prev.captured))) {
+        counts.unknown++;
+      } else if (after < before) counts.lower++;
+      else if (after > before) counts.higher++;
+      else counts.equal++;
+    }
+  }
+  return Object.values(counts).some(Boolean) ? counts : null;
+}
+
 export async function history(first, last, get = fetch) {
   const days = 1 + (Date.parse(last) - Date.parse(first)) / 86400000;
   if (!validDate(first) || !validDate(last) || days < 1 || days > 14) {
@@ -56,7 +76,7 @@ export async function history(first, last, get = fetch) {
   const changed = videos.filter(v => new Set(v.appearances.map(a => a.rank)).size > 1);
   return { first, last, editionsWithDouyin: days - gaps.length, gaps,
     observations: observations || null, distinctVideos: videos.length || null,
-    videosWithDifferentRanks: observations ? changed.length : null, videos };
+    videosWithDifferentRanks: observations ? changed.length : null, nextDayPlayLabels: comparePlayLabels(videos), videos };
 }
 
 // Only validated fields from history(). Omit free text and keep long IDs inside URLs.

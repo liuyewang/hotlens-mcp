@@ -65,3 +65,20 @@ test("CSV preserves the full video URL, unknown capture and edition provenance w
     await assert.rejects(history(first, first, async () => edition(first, [{ ...row, source_fetched_at }])), /invalid observation/);
   }
 });
+
+test("compare only exact play labels on consecutive editions with advancing captures", async () => {
+  const labels = ["10次播放","9次播放","9次播放","20次播放","60万","2次播放",null,
+    "100次播放","3次播放","4次播放","5次播放","6次播放"];
+  const result = await history(first, "2026-12-17", async url => {
+    const date = url.slice(-10);
+    const i = Number(date.slice(-2)) - 6;
+    if (labels[i] === null) return new Response(null, {status:404});
+    const captured = i === 8 ? undefined : (i === 10 ? "2026-12-15" : date) + "T00:00:00Z";
+    return edition(date, [{ ...row, heat: labels[i], source_fetched_at: captured }]);
+  });
+  // 9 adjacent pairs. Skip two around an unlabelled unit, two around a missing
+  // capture and one repeated capture. Dec 11 to Dec 13 is not an adjacent pair.
+  assert.deepEqual(result.nextDayPlayLabels, {lower:1, higher:2, equal:1, unknown:5});
+  const empty = await history(first, first, async () => new Response(null, {status:404}));
+  assert.equal(empty.nextDayPlayLabels, null);
+});

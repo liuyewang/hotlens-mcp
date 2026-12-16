@@ -340,6 +340,10 @@ On December 16, 2026, the ten available editions in this window contained 199 Do
 
 The JSON groups appearances by video ID, kept as a string. Each appearance includes the dated source, original and English headlines, rank, raw metric label and capture time. Use `captured` for the board observation. Video publication times are unknown. Check `gaps` before comparing dates. If no edition supplies a Douyin board, the three sample counts are null.
 
+**Can I use Douyin’s play labels as lifetime views?** The [same video can show a smaller number the next day](https://hotlens.ai/douyin-rankings-dec-2026#plays). In the December sample, 29 of 40 consecutive-edition matches showed a lower count and 11 showed a higher one. The counting window is unknown. Avoid estimating new views or qualifying videos for a lifetime-view threshold from these labels.
+
+The JSON field `nextDayPlayLabels` compares adjacent calendar editions for the same video. Only integer labels ending in 次播放 with increasing capture timestamps qualify. Other pairs count as `unknown`. The field is null if there are no adjacent matches. Each pair counts once, even when the video also appears in another pair.
+
 ### Which Douyin videos appeared again the next day?
 
 [Expand any pair of dates](https://hotlens.ai/douyin-rankings-dec-2026#next-day) to see the starting ranks and the original videos. Across eight consecutive-day comparisons, 40 of 160 starting slots had a match in the next edition. Those matches involved 33 distinct videos. December 14 and 16 share four videos, but the missing December 15 edition rules out a next-day comparison.
