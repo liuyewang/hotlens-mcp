@@ -21,12 +21,17 @@ For scripts, open an item’s `story_json_url` in the [brief JSON](https://api.h
 
 Use **Browse** to compare the original headlines and capture times across boards. Favorites stay in this browser. The brief covers a selection of stories, so many board items have no English text.
 
-For a first research task, give a web-enabled assistant this prompt.
+**Looking for Weibo Hot Search?** [Open the latest five Chinese search terms](https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=5) or [export a snapshot with Python](https://hotlens.ai/weibo-hot-search-api#python). Check the capture time and skip stale or degraded snapshots for current rankings. The English brief may cover an earlier capture.
+
+For a citable English summary, give a web-enabled assistant this prompt.
 
 ```text
-Read https://api.hotlens.ai/brief and tell me the edition date.
-Pick three Weibo stories and give me each rank, English headline,
-one sentence of context and the source link. If Weibo is missing, say so.
+Read https://api.hotlens.ai/brief and report the edition date.
+Select up to three Weibo items. If the board is missing, say so.
+For each, include the rank, original Chinese, AI-translated headline,
+source_fetched_at (or “unknown”), original URL and story_json_url.
+Keep any correction date and note. If a story link is missing, cite
+the dated edition. A ranking alone cannot verify a headline’s claims.
 ```
 
 **No TopHub key is needed for public reads.** Leave that field blank if a directory shows it. Follow the [quick start](#quick-start) to run the five tools locally.
