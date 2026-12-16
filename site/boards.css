@@ -352,3 +352,28 @@
 @media (scripting: none) {
   .board-browser, .board-intro .board-favorites { display: none; }
 }
+
+#board-picker { display: none; }
+@media (max-width: 820px) {
+  .board-reader { padding-top: 16px; }
+  .board-intro { padding-bottom: 12px; gap: 6px; }
+  .board-intro p { font-size: 14px; }
+  .board-reader:has(#board-picker:not([hidden])) :is(.board-categories, #platform-chips) { display: none; }
+  #board-picker {
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    font-family: inherit;
+    font-size: 17px;
+    font-weight: 650;
+    color: var(--board-blue);
+    padding: 8px;
+    border: 1px solid var(--board-rule);
+    border-radius: 12px;
+    background: white;
+  }
+  #board-picker:not([hidden]) + h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .board-current { padding-block: 6px 10px; }
+  .board-search-wrap { margin: 0; }
+  #board-status { padding-bottom: 8px; }
+}

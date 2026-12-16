@@ -168,6 +168,7 @@ export class FakeDocument {
  */
 export function makeDocument(ids = [
   "board-search",
+  "board-picker",
   "board-status",
   "board-list",
   "load-more",

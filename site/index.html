@@ -55,17 +55,18 @@
 }
 </script>
 <link rel="stylesheet" href="/base.css">
-<link rel="stylesheet" href="/home.css?v=13258de5b1a1">
+<link rel="stylesheet" href="/home.css?v=4e540dc6496d">
 <link rel="preload" as="image" href="/river.svg">
 <link rel="preconnect" href="https://api.hotlens.ai" crossorigin>
 </head>
 <body>
+<a class="skip" href="#brief-app">Skip to stories</a>
 <header class="site-head">
   <div class="wrap nav">
     <a class="brand" href="/"><img src="/favicon.svg?v=2" width="34" height="34" alt="">HotLens</a>
     <nav class="primary-nav" aria-label="Primary">
       <a class="nav-primary" href="#brief" aria-current="page">Brief</a>
-      <a class="nav-primary" href="/boards">Browse boards</a>
+      <a class="nav-primary" href="/boards">Boards</a>
       <a class="nav-minor" href="#sources">Sources</a>
       <a class="nav-primary" href="#install">Get MCP</a>
     </nav>
@@ -78,7 +79,10 @@
       <div class="cover">
         <div>
           <h1>The China Brief</h1>
-          <p>What’s trending in China, explained in English.</p>
+          <p>Chinese trends in English, translated by AI.</p>
+        </div>
+      </div>
+      <div class="reader-bar">
           <div class="edition" hidden>
             <label class="calendar">
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="2" y="4" width="16" height="14" rx="3"/><path d="M6 2v4m8-4v4M2 9h16M6 13h2m4 0h2"/></svg>
@@ -91,12 +95,12 @@
               <span>Search</span>
             </button>
           </div>
-        </div>
+          <a class="follow" href="#follow">Follow via RSS</a>
       </div>
       <div id="brief-search" role="search" hidden>
         <label for="brief-query">Search past editions</label>
         <div>
-          <input type="search" id="brief-query" maxlength="120" autocomplete="off" placeholder="English or Chinese" enterkeyhint="search">
+          <input type="search" id="brief-query" maxlength="120" autocomplete="off" name="query" placeholder="Try a name in English or Chinese…" enterkeyhint="search">
           <button class="button" type="button">Search</button>
         </div>
         <p>Words match in any order. Use quotes for an exact phrase or uppercase OR for alternatives, like “power bank” OR 充电宝. Choose an earlier date to search another seven days.</p>
@@ -123,6 +127,24 @@
         <p>For the interactive reader and date picker, enable JavaScript. If someone shared a citation, open the api.hotlens.ai link in it to read that story without JavaScript. You can also open a dated edition such as <a href="https://api.hotlens.ai/brief/2026-12-14">December 14, 2026</a>.</p>
         <p>Read in English · <a href="/weibo-zhihu-power-banks">Weibo and Zhihu compared</a> or <a href="#douyin-history">one video across three Douyin rankings</a>.</p>
       </noscript>
+      <nav class="further-reading" aria-label="More from HotLens">
+        <a href="/weibo-zhihu-power-banks"><span>Weibo and Zhihu</span>One power bank, two different questions</a>
+        <a href="/douyin-rankings-dec-2026"><span>Douyin · Data and CSV</span>Which videos kept coming back?</a>
+      </nav>
+      <div id="follow">
+      <details id="feed-options">
+        <summary>Subscribe via RSS</summary>
+        <p>Choose the <a href="https://api.hotlens.ai/brief.xml">daily brief</a> for one update per edition.</p>
+        <div class="install-box">
+          <code>https://api.hotlens.ai/brief.xml</code>
+          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/brief.xml">Copy</button>
+        </div>
+        <p>Choose <a href="https://api.hotlens.ai/headlines.xml">headlines by board</a> to filter by platform. Each board gets its own entry with one English headline.</p>
+        <div class="install-box">
+          <code>https://api.hotlens.ai/headlines.xml</code>
+          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/headlines.xml">Copy</button>
+        </div>
+      </details>
       <details id="assistant-prompt">
         <summary>Ask an AI assistant about Weibo</summary>
         <p>Paste this into an assistant with web access. It uses the <a href="https://api.hotlens.ai/brief">Latest brief (JSON)</a> without MCP setup.</p>
@@ -141,19 +163,6 @@ the dated edition. A ranking alone cannot verify a headline’s claims.</code>
         <p>If your assistant can’t open the link, use <strong>Cite</strong> beside a story above and paste the result into your chat.</p>
       </details>
       <details>
-        <summary>Subscribe via RSS</summary>
-        <p>Choose the <a href="https://api.hotlens.ai/brief.xml">daily brief</a> for one update per edition.</p>
-        <div class="install-box">
-          <code>https://api.hotlens.ai/brief.xml</code>
-          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/brief.xml">Copy</button>
-        </div>
-        <p>Choose <a href="https://api.hotlens.ai/headlines.xml">headlines by board</a> to filter by platform. Each board gets its own entry with one English headline.</p>
-        <div class="install-box">
-          <code>https://api.hotlens.ai/headlines.xml</code>
-          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/headlines.xml">Copy</button>
-        </div>
-      </details>
-      <details>
         <summary>Read the brief via API</summary>
         <div class="install-box">
           <code>curl https://api.hotlens.ai/brief</code>
@@ -161,6 +170,7 @@ the dated edition. A ranking alone cannot verify a headline’s claims.</code>
         </div>
         <p>Replace <code>/brief</code> with <code>/brief/YYYY-MM-DD</code> to cite a specific edition. The date above refers to the edition. Check the original platform for later changes.</p>
       </details>
+      </div>
       <p class="brief-api"><a id="brief-correction" href="https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md" rel="noreferrer">Suggest a correction</a> or <a href="https://github.com/liuyewang/hotlens-mcp/issues/new?template=usage.md" rel="noreferrer">share how you used HotLens</a>. GitHub issues are public.</p>
     </div>
   </section>
@@ -207,7 +217,7 @@ the dated edition. A ranking alone cannot verify a headline’s claims.</code>
         <dt>list_hot_topics</dt><dd>Read original headlines and source links. Ask for English context where available.</dd>
         <dt>list_boards</dt><dd>Find a board by topic, platform or category.</dd>
         <dt>cross_platform_view</dt><dd>Compare coverage and rankings for one topic. A missing result may be outside the scanned range.</dd>
-        <dt>get_history</dt><dd>Check a past ranking in your local archive. Only days you saved are available.</dd>
+        <dt>get_history</dt><dd>Read dated public English briefs or check rankings saved in your local archive.</dd>
         <dt>explain_topic</dt><dd>Get background and an explanation from your own model. Check its claims against the source.</dd>
       </dl>
     </details>
@@ -259,8 +269,11 @@ the dated edition. A ranking alone cannot verify a headline’s claims.</code>
   <a href="https://www.npmjs.com/package/hotlens-mcp">npm</a>
 </footer>
 
-<script type="module" src="/brief.js?v=20261216-22"></script>
+<script type="module" src="/brief.js?v=20261216-23"></script>
 <script>
+  document.querySelector(".follow")?.addEventListener("click", () => {
+    document.querySelector("#feed-options").open = true;
+  });
   for (const button of document.querySelectorAll("button[data-copy]")) {
     button.addEventListener("click", async () => {
       const copyStatus = button.parentElement.querySelector('[role="status"]') ?? document.querySelector("#copy-status");

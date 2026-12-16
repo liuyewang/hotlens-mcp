@@ -7,10 +7,10 @@
  * selected board are written to the URL — the search term stays session-local.
  */
 
-import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js?v=20261216-22";
-import { renderBoard, captureLabel } from "./boards-view.js?v=20261216-22";
-import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js?v=20261216-22";
-import { shareOrCopy } from "./boards-share.js?v=20261216-22";
+import { PAGE_SIZE, SNAPSHOT_BASE, fetchCategory, filterItems, normalizeSnapshot } from "./boards-api.js?v=20261216-23";
+import { renderBoard, captureLabel, renderStatus } from "./boards-view.js?v=20261216-23";
+import { createFavoritesStore, SESSION_ONLY_MESSAGE } from "./boards-storage.js?v=20261216-23";
+import { shareOrCopy } from "./boards-share.js?v=20261216-23";
 
 const DEFAULT_CATEGORY = "ent";
 
@@ -48,6 +48,7 @@ export function createBoardsController(documentImpl, options = {}) {
   let abortController = null;
 
   const elements = {
+    picker: documentImpl.getElementById("board-picker"),
     search: documentImpl.getElementById("board-search"),
     status: documentImpl.getElementById("board-status"),
     list: documentImpl.getElementById("board-list"),
@@ -122,7 +123,8 @@ export function createBoardsController(documentImpl, options = {}) {
       if (state.favoritesOnly) {
         elements.meta.textContent = "Saved locally on this browser; not synced across devices.";
       } else if (selected) {
-        elements.meta.textContent = captureLabel(selected.capturedAt);
+        elements.meta.textContent = captureLabel(selected.capturedAt) + " · ";
+        elements.meta.appendChild(renderStatus(documentImpl, selected.status));
       }
     }
   }
@@ -172,6 +174,7 @@ export function createBoardsController(documentImpl, options = {}) {
 
   function cardActions(item, board) {
     return {
+      sharedHeader: !state.favoritesOnly && Boolean(elements.meta),
       isFavorite: (url) => favoritesStore.has(url, item.title),
       onToggle: (snapshot) => {
         favoritesStore.toggle(board ? { ...snapshot, boardLabel: board.label } : snapshot);
@@ -319,6 +322,10 @@ export function createBoardsController(documentImpl, options = {}) {
       elements.search.disabled = state.status !== "ready" || state.favoritesOnly;
       elements.search.value = state.favoritesOnly ? "" : state.query;
     }
+    if (elements.picker) {
+      elements.picker.hidden = state.favoritesOnly || !pickerBoards.size;
+      elements.picker.value = state.boardHash ? state.category + ":" + state.boardHash : "";
+    }
     renderCategoryChips();
     renderPlatformChips();
     renderFavoritesChip();
@@ -361,9 +368,9 @@ export function createBoardsController(documentImpl, options = {}) {
     }
   }
 
-  function setCategory(category) {
+  function setCategory(category, boardHash = null) {
     state.category = category;
-    state.boardHash = null;
+    state.boardHash = boardHash;
     state.query = "";
     state.favoritesOnly = false;
     state.visibleCount = PAGE_SIZE;
@@ -404,7 +411,36 @@ export function createBoardsController(documentImpl, options = {}) {
     renderAll();
   }
 
+  const pickerBoards = new Map();
+  function bindPicker(picker) {
+    const placeholder = documentImpl.createElement("option");
+    placeholder.value = "";
+    placeholder.disabled = true;
+    placeholder.textContent = "Choose a board";
+    picker.appendChild(placeholder);
+    for (const category of manifest.categories ?? []) {
+      const group = documentImpl.createElement("optgroup");
+      group.label = category.label;
+      for (const board of manifest.boards ?? []) {
+        if (!board.categories.includes(category.id)) continue;
+        const option = documentImpl.createElement("option");
+        option.value = category.id + ":" + board.hashid;
+        option.textContent = board.label;
+        pickerBoards.set(option.value, { category: category.id, hashid: board.hashid });
+        group.appendChild(option);
+      }
+      if (group.children.length) picker.appendChild(group);
+    }
+    picker.addEventListener("change", () => {
+      const requested = pickerBoards.get(picker.value);
+      if (!requested) return;
+      if (requested.category === state.category && state.boards.length) selectBoard(requested.hashid);
+      else setCategory(requested.category, requested.hashid);
+    });
+  }
+
   function bindControls() {
+    if (elements.picker) bindPicker(elements.picker);
     if (elements.search) {
       elements.search.addEventListener("input", (event) => setQuery(event.target?.value ?? ""));
     }

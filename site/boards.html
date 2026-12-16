@@ -18,7 +18,7 @@
 <meta property="og:description" content="Explore original Chinese headlines across 34 boards in nine categories. Compare rankings, check capture times and open the sources.">
 <meta property="og:image" content="https://hotlens.ai/og.png?v=2">
 <link rel="stylesheet" href="/base.css">
-<link rel="stylesheet" href="/boards.css?v=20261216-22">
+<link rel="stylesheet" href="/boards.css?v=20261216-23">
 </head>
 <body>
 <header class="site-head">
@@ -36,7 +36,7 @@
 <main class="wrap board-reader">
   <div class="board-intro">
     <h1>Trending boards</h1>
-    <p>Explore original headlines from 34 Chinese boards. Open a headline to check the source.</p>
+    <p>Original Chinese headlines from 34 boards.</p>
     <button type="button" class="board-favorites" id="board-favorites" aria-pressed="false">Favorites</button>
   </div>
 
@@ -54,6 +54,7 @@
     <section class="board-section" aria-labelledby="board-heading">
       <div id="platform-chips" role="group" aria-label="Boards"></div>
       <div class="board-current">
+        <select id="board-picker" aria-label="Choose a board by category" hidden></select>
         <h2 id="board-heading">Boards</h2>
         <p id="board-meta" class="board-meta"></p>
         <div class="board-search-wrap">
@@ -78,6 +79,6 @@
   </div>
 </footer>
 
-<script type="module" src="/js/boards.js?v=20261216-22"></script>
+<script type="module" src="/js/boards.js?v=20261216-23"></script>
 </body>
 </html>

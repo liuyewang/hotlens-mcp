@@ -8,7 +8,7 @@
  * placeholders.
  */
 
-import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=20261216-22";
+import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=20261216-23";
 
 const localTime = new Intl.DateTimeFormat("en-US", {
   year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
@@ -129,13 +129,14 @@ export function renderBoard(documentImpl, board, item, index = 0, actions) {
   if (magnitude) metaParts.push(magnitude);
   else if (extra && !item.description) metaParts.push(extra);
   if (isSourceHomepage(item.url)) metaParts.push("Source homepage");
-  if (item.platform) metaParts.push(item.platform);
+  const shared = actions?.sharedHeader;
+  if (item.platform && (!shared || item.platform !== board.label)) metaParts.push(item.platform);
   if (item.publishedAt) metaParts.push(`Published ${item.publishedAt}`);
   const capturedAt = item.capturedAt ?? board.capturedAt;
-  if (capturedAt) metaParts.push(captureLabel(capturedAt));
+  if (capturedAt && (!shared || capturedAt !== board.capturedAt)) metaParts.push(captureLabel(capturedAt));
   metaParts.forEach((part) => meta.appendChild(setText(documentImpl, "span", "board-meta-part", part)));
-  meta.appendChild(renderStatus(documentImpl, board.status));
-  body.appendChild(meta);
+  if (!shared || board.status !== "fresh") meta.appendChild(renderStatus(documentImpl, board.status));
+  if (meta.children.length) body.appendChild(meta);
 
   if (interactions.length > 0) {
     const list = documentImpl.createElement("ul");

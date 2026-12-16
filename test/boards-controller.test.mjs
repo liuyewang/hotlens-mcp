@@ -222,3 +222,39 @@ test("favorites retain the original board and rank after filtering, reloading an
   assert.ok(legacy.list.querySelector("article"));
   assert.doesNotMatch(legacy.list.textContent, /#\d+ at capture/);
 });
+
+test("mobile picker switches within and across categories and follows saved view", async () => {
+  const { controller, picker, heading, requests, urls } = mount();
+  await controller.loadCategory();
+  assert.equal(picker.value, "ent:" + douyin);
+  assert.equal(new Set(picker.querySelectorAll("option").filter(option => option.value).map(option => option.value.split(":")[1])).size, manifest.boards.length);
+  controller.setQuery("missing");
+  picker.value = "ent:" + bilibili;
+  picker.dispatch("change");
+  assert.equal(heading.textContent, label(bilibili));
+  assert.equal(controller.state.query, "");
+  assert.equal(requests.length, 1);
+  controller.toggleFavoritesOnly();
+  assert.equal(picker.hidden, true);
+  controller.toggleFavoritesOnly();
+  assert.equal(picker.hidden, false);
+  picker.value = "news:" + weibo;
+  picker.dispatch("change");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(heading.textContent, label(weibo));
+  assert.equal(urls.at(-1).url, "/boards?category=news&board=" + weibo);
+});
+
+test("shared board times leave freshness warnings and original publishers visible", async () => {
+  const sample = board(douyin);
+  sample.stale = false;
+  sample.degraded = false;
+  const { controller, meta, list } = mount("", { fetchImpl: async () => response(sample) });
+  await controller.loadCategory();
+  assert.match(meta.textContent, /Dec 14.*Fresh/);
+  assert.equal(list.querySelector(".board-freshness"), null);
+  sample.stale = true;
+  await controller.loadCategory();
+  assert.match(meta.textContent, /Stale/);
+  assert.equal(list.querySelector(".board-freshness").textContent, "Stale");
+});

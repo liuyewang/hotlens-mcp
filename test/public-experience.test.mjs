@@ -45,7 +45,7 @@ test("first-run navigation and table semantics survive narrow screens", () => {
 test("homepage exposes a boards entry in primary nav and lists it in the sitemap", () => {
   const site = read("site/index.html") + read("site/home.css");
   const sitemap = read("site/sitemap.xml");
-  assert.match(site, /<a class="nav-primary" href="\/boards">Browse boards<\/a>/);
+  assert.match(site, /<a class="nav-primary" href="\/boards">Boards<\/a>/);
   // Existing Brief and Install nav anchors keep their order; the boards entry sits between them.
   const briefIdx = site.indexOf('href="#brief"');
   const boardsIdx = site.indexOf('href="/boards"');

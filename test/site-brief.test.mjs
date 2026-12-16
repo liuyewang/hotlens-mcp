@@ -836,3 +836,31 @@ test("batch links skip ambiguous records and a one-row board copies both exact l
   assert.equal(single, copied);
   assert.ok(single.includes("/brief/2026-12-03/douyin/"));
 });
+
+test("quick read includes the fourth platform and offers an exact link separate from Cite", async t => {
+  const data = structuredClone(mixedBrief);
+  data.boards[1].platform_en = "Douyin Video Rankings";
+  data.boards.push({ platform: "bilibili", platform_en: "Bilibili Ranking", items: [item(8)] });
+  let text;
+  const { root } = await mountBrief(t, { fetchImpl: async () => Response.json(data),
+    clipboard: { writeText: async value => { text = value; } } });
+  const rows = root.find(el => el.className === "brief-list").children;
+  assert.equal(rows.length, 4);
+  assert.deepEqual(root.find(el => el.className === "brief-platforms").children.map(el => el.textContent),
+    ["Quick read", "Weibo", "Douyin", "Zhihu", "Bilibili"]);
+  const row = rows[3];
+  row.find(el => el.className === "story-link").fire("click");
+  const link = text;
+  assert.match(link, /^https:\/\/hotlens\.ai\/\?brief=2026-12-03&board=bilibili&story=\w+#story$/);
+  row.find(el => el.className === "cite-story").fire("click");
+  assert.equal(text.split("\n\n")[1], link);
+  assert.ok(text.includes("Context 8"));
+});
+
+test("duplicate records have no misleading single-story link", async t => {
+  const data = structuredClone(flatBrief);
+  data.boards[0].items.push(item(1));
+  const { root } = await mountBrief(t, { fetchImpl: async () => Response.json(data) });
+  assert.equal(root.find(el => el.className === "story-link"), null);
+  assert.ok(root.find(el => el.className === "cite-story"));
+});

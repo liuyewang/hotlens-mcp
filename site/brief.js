@@ -1,4 +1,4 @@
-import { mountSearch, citationLinks } from "./js/brief-search.js?v=20261216-22";
+import { mountSearch, citationLinks } from "./js/brief-search.js?v=20261216-23";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -163,10 +163,14 @@ function readingViews(boards) {
     const pick = board.items.find(item => item.gloss.trim() &&
       !quick.some(earlier => earlier.url === item.url || earlier.title === item.title));
     if (pick) quick.push(pick);
-    if (quick.length === 3) break;
+    if (quick.length === 4) break;
   }
   if (quick.length >= 2) views.unshift({ label: "Quick read", items: quick, quick: true });
   return views;
+}
+
+function shortLabel(label) {
+  return label.replace(/ (Hot Search|Hot List|Video Rankings|Ranking)$/, "");
 }
 
 function sourceLabel(item) {
@@ -316,8 +320,7 @@ export async function initLiveBrief(root, options = {}) {
         const { href, json } = linksFor(item);
         return json === jsonUrl ? null : "https://hotlens.ai" + href;
       }
-      async function cite(items, trigger) {
-        const current = visibleItems;
+      function cite(items, trigger) {
         const links = items.length === 1 && linksFor(items[0]);
         const text = [
           `HotLens · ${view.date} · Generated ${generated.toISOString()}`,
@@ -332,13 +335,18 @@ export async function initLiveBrief(root, options = {}) {
             !links && storyUrl(item),
           ].filter(Boolean).join("\n")),
         ].join("\n\n");
+        return copyText(text, trigger, "Cite");
+      }
+
+      async function copyText(text, trigger, label) {
+        const current = visibleItems;
         try {
           await (options.clipboard ?? navigator.clipboard).writeText(text);
           if (current !== visibleItems) return;
-          feedback.textContent = "Copied with sources.";
+          feedback.textContent = label === "Copy link" ? "Link copied." : "Copied with sources.";
           if (trigger) {
             trigger.textContent = "Copied";
-            setTimeout(() => { trigger.textContent = "Cite"; }, 2000);
+            setTimeout(() => { trigger.textContent = label; }, 2000);
           }
           manual.hidden = true;
         } catch {
@@ -387,13 +395,26 @@ export async function initLiveBrief(root, options = {}) {
             row.id = "story";
             row.setAttribute("aria-current", "true");
           }
-          row.append(link);
+          const origin = document.createElement("p");
+          origin.className = "story-byline";
+          const rank = Number.isInteger(entry.rank) && entry.rank > 0 ? " #" + entry.rank : "";
+          origin.textContent = shortLabel(entry.source) + rank;
+          const stamp = document.createElement("span");
+          stamp.textContent = capture;
+          origin.append(stamp);
+          const details = document.createElement("details");
+          details.className = "story-details";
+          details.open = entry === target;
+          const summary = document.createElement("summary");
+          summary.textContent = entry.original && entry.original !== entry.title ? "Original" : "Source";
+          details.append(summary);
+          row.append(link, origin);
           if (entry.original && entry.original !== entry.title) {
             const original = document.createElement("p");
             original.className = "brief-original";
             original.lang = "zh-Hans";
             original.textContent = entry.original;
-            row.append(original);
+            details.append(original);
           }
           if (entry.gloss.trim()) row.append(gloss);
           if (entry.revision) {
@@ -408,7 +429,21 @@ export async function initLiveBrief(root, options = {}) {
           citeStory.textContent = "Cite";
           citeStory.setAttribute("aria-label", "Copy citation for " + entry.title);
           citeStory.addEventListener("click", () => cite([entry], citeStory));
-          row.append(source, citeStory);
+          details.append(source);
+          const tools = document.createElement("div");
+          tools.className = "story-tools";
+          tools.append(citeStory);
+          const permalink = storyUrl(entry);
+          if (permalink) {
+            const share = document.createElement("button");
+            share.type = "button";
+            share.className = "story-link";
+            share.textContent = "Copy link";
+            share.setAttribute("aria-label", "Copy link to " + entry.title);
+            share.addEventListener("click", () => copyText(permalink, share, "Copy link"));
+            tools.append(share);
+          }
+          row.append(details, tools);
           if (entry === target) {
             const report = document.createElement("a");
             report.className = "story-correction";
@@ -433,7 +468,7 @@ export async function initLiveBrief(root, options = {}) {
         button.type = "button";
         button.setAttribute("data-platform", board.platform || "quick");
         button.setAttribute("aria-label", board.label);
-        button.textContent = board.label.replace(/ (Hot Search|Hot List|Ranking)$/, "");
+        button.textContent = shortLabel(board.label);
         button.setAttribute("aria-pressed", String(index === activeBoard));
         button.addEventListener("click", () => {
           activeBoard = index;
