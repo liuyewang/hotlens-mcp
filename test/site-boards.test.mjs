@@ -49,7 +49,7 @@ function richBoard(overrides = {}) {
 
 test("page shell loads only local CSS/JS and exposes the required controls", () => {
   const html = read("site/boards.html");
-  assert.match(html, /<link rel="stylesheet" href="\/base\.css">\s*<link rel="stylesheet" href="\/boards\.css\?v=[\w.-]+">/);
+  assert.match(html, /<link rel="stylesheet" href="\/base\.css\?v=[a-f0-9]{12}">\s*<link rel="stylesheet" href="\/boards\.css\?v=[\w.-]+">/);
   assert.doesNotMatch(html, /<style\b|\sstyle\s*=|\son\w+\s*=|<link rel="stylesheet" href="https?:/i);
   assert.match(html, /<a [^>]*href="\/boards"[^>]*aria-current="page"/);
   assert.match(html, /<h1[^>]*>Trending boards<\/h1>/);

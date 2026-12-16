@@ -28,20 +28,6 @@ test("unknown URLs have a real recovery page with both reading paths", () => {
   assert.match(missing, /href="\/boards"/);
 });
 
-test("returning readers cannot reuse the previous edition of the reader or board renderer", () => {
-  const boards = readFileSync(new URL("../site/boards.html", import.meta.url), "utf8");
-  const controller = readFileSync(new URL("../site/js/boards.js", import.meta.url), "utf8");
-  const revision = home.match(/src="\/brief\.js\?v=([\w.-]+)"/)?.[1];
-  assert.ok(revision);
-  const reader = readFileSync(new URL("../site/brief.js", import.meta.url), "utf8");
-  assert.ok(reader.includes(`./js/brief-search.js?v=${revision}`));
-  assert.ok(boards.includes(`/js/boards.js?v=${revision}`));
-  for (const module of ["api", "view", "storage", "share"]) {
-    assert.ok(controller.includes(`./boards-${module}.js?v=${revision}`));
-  }
-  assert.ok(boards.includes(`/boards.css?v=${revision}`));
-});
-
 test("readers and agents discover the same copyable RSS subscription URL", () => {
   const guide = readFileSync(new URL("../site/llms.txt", import.meta.url), "utf8");
   for (const feed of ["brief", "headlines"]) {

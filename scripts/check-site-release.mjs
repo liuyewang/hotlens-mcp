@@ -4,7 +4,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const origin = "https://hotlens.ai";
-const fingerprint = bytes => createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+export const fingerprint = bytes => createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+
+export function assetPattern(path) {
+  return path.endsWith(".html")
+    ? /<(?:link\b[^>]*?\bhref|script\b[^>]*?\bsrc)=["']([^"']+\.(?:css|js)(?:\?[^"']*)?)["']/gi
+    : /^\s*import\s+(?:[^;"']*?\bfrom\s*)?["']([^"']+)["']/gm;
+}
 
 // Follow the site's local stylesheets, module scripts and static JS imports.
 // Read paths from this checkout so an old HTML response cannot select old assets.
@@ -16,10 +22,7 @@ export function releaseFiles() {
     const bytes = readFileSync(new URL("../site" + path, import.meta.url));
     files.set(url.href, bytes);
     if (!/\.(html|js)$/.test(path)) return;
-    const pattern = path.endsWith(".html")
-      ? /<(?:link\b[^>]*?\bhref|script\b[^>]*?\bsrc)=["']([^"']+\.(?:css|js)(?:\?[^"']*)?)["']/gi
-      : /^\s*import\s+(?:[^;"']*?\bfrom\s*)?["']([^"']+)["']/gm;
-    for (const [, target] of bytes.toString().matchAll(pattern)) add(new URL(target, url));
+    for (const [, target] of bytes.toString().matchAll(assetPattern(path))) add(new URL(target, url));
   }
   // Derive clean URLs from the local Pages output. An accidentally omitted
   // sitemap entry must not cause a public page to escape release verification.

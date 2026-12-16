@@ -1,5 +1,5 @@
-import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-34";
-import { storyKey } from "./js/story-key.js";
+import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=2c221e17ae27";
+import { storyKey } from "./js/story-key.js?v=aacfd6a31197";
 
 /**
  * Live English brief for the static Pages site.

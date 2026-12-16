@@ -1,4 +1,4 @@
-import { storyKey } from "./story-key.js";
+import { storyKey } from "./story-key.js?v=aacfd6a31197";
 
 // Describe the URL shape only. Do not follow redirects or infer a post author.
 export function platformLinkType(url) {

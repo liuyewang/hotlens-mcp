@@ -1,16 +1,22 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { releaseFiles, verifyRelease } from "../scripts/check-site-release.mjs";
 
-test("release checks use the exact frontend imports, including nested and unversioned assets", () => {
-  const paths = [...releaseFiles().keys()].map(url => new URL(url));
+test("every public JS and CSS reference follows its own bytes, including shared and nested assets", () => {
+  const files = releaseFiles();
+  const paths = [...files.keys()].map(url => new URL(url));
   assert.ok(paths.every(url => url.origin === "https://hotlens.ai"));
-  for (const key of ["/", "/boards", "/js/story-key.js", "/base.css"]) {
-    assert.ok(paths.some(url => url.pathname === key), key);
+  for (const path of ["/", "/boards", "/js/story-key.js", "/base.css", "/home.css", "/boards.css",
+    "/brief.js", "/js/brief-search.js", "/js/boards.js", ...["api", "view", "storage", "share"].map(n => "/js/boards-" + n + ".js")]) {
+    assert.equal(paths.filter(url => url.pathname === path).length, 1, path);
   }
-  for (const key of ["/brief.js", "/js/boards.js", "/js/boards-api.js", "/js/brief-search.js", "/home.css"]) {
-    assert.ok(paths.some(url => url.pathname === key && url.searchParams.has("v")), key);
+  for (const [address, bytes] of files) {
+    const url = new URL(address);
+    if (!/\.(css|js)$/.test(url.pathname) || url.pathname === "/sitemap.css") continue;
+    const version = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+    assert.equal(url.search, "?v=" + version, address);
   }
 });
 
