@@ -7,7 +7,7 @@ title: "[Correction] "
 This issue will be public. Leave out private information, credentials and unpublished material.
 
 **Which item?**
-Include the edition date or dated link, platform and rank. For a live board, include its capture time if available.
+Paste the HotLens story link from Cite or the single-story JSON URL. If neither is available, include the original headline, edition date, platform and rank. Some entries share a rank. For a live board, include its capture time if available.
 
 **What looks wrong?**
 Quote the short phrase in question or describe the mismatch. What should readers see instead?

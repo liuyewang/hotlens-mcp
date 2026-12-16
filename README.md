@@ -91,7 +91,7 @@ Check `warnings` and any stale flag before using the result. Keep the question U
 
 ## Feedback
 
-[Suggest a correction](https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md) with the edition date, platform and rank. If you tried HotLens in an article, a class or an automated workflow, [share what happened](https://github.com/liuyewang/hotlens-mcp/issues/new?template=usage.md). An unfinished task is useful feedback too. GitHub issues are public. Leave out credentials and private details.
+[Suggest a correction](https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md) with a story link or the edition date, platform, rank and original headline. If you tried HotLens in an article, a class or an automated workflow, [share what happened](https://github.com/liuyewang/hotlens-mcp/issues/new?template=usage.md). An unfinished task is useful feedback too. GitHub issues are public. Leave out credentials and private details.
 
 ## Quick start
 
@@ -317,7 +317,7 @@ Check `date` and `age_days` on the brief. To read another board, replace `Kqndgx
 
 **Verify one citation without JavaScript.** The reader’s Cite button copies both a [web link](https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story) and [single-story JSON](https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v). The JSON path uses the web link’s `brief`, `board` and `story` values in that order. Check `scope: "story"` and read `boards[0].items[0]`. A 404 means the record could not be uniquely located. Retry a 503 later.
 
-The public JSON includes `story_url` for individual entries that can be uniquely identified. It opens the bilingual story in its dated edition. Keep `url` as the platform source, which may be a changing search results page. If `story_url` is missing, link to the dated edition. The repository build of MCP passes this field through in public brief mode.
+The public JSON includes `story_url` for individual entries that can be uniquely identified. It opens the bilingual story in its dated edition. Keep `url` as the platform source, which may be a changing search results page. If `story_url` is missing, cite the dated edition with the original title, platform and rank. Two different Weibo entries in the December 2 edition carry rank 8, one about [Hong Kong](https://api.hotlens.ai/brief/2026-12-02/weibo/3i6jixqyekxg6) and one about [Harbin](https://api.hotlens.ai/brief/2026-12-02/weibo/14dtu31n9ph2p). A lookup by rank alone can return the wrong story. The repository build of MCP passes this field through in public brief mode.
 
 **Keep Zhihu question IDs as text.** For example, the [December 16 brief](https://api.hotlens.ai/brief/2026-12-16) links to question `2115872306731946888`. JavaScript converts `String(Number("2115872306731946888"))` to `"2115872306731947000"`, changing the destination. Save the original `url` unchanged. If you need a join key, use `new URL(item.url).pathname.match(/^\/question\/(\d+)\/?$/)?.[1]` on Zhihu question links and store the result in a text column. A blocked source page does not prove a question was deleted. Cite the HotLens entry for its ranking only, and check the original before quoting an answer.
 
