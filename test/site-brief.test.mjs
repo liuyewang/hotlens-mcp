@@ -337,7 +337,7 @@ test("a quick read takes one sourced story per board, with real ranks and board 
   const list = root.find(el => el.className === "brief-list");
   const titles = () => list.children.map(row => row.find(el => el.tag === "a").textContent);
   assert.deepEqual(titles(), ["Story 1", "Story 4", "Story 7"]);
-  assert.equal(list.children[1].find(el => el.className === "brief-source").textContent, "Douyin · #4 · example.com");
+  assert.equal(list.children[1].find(el => el.className === "brief-source").textContent, "Douyin · #4 · example.com · Capture time unknown");
   tabs[3].fire("click");
   assert.deepEqual(titles(), ["Story 5", "Story 1", "Story 7"]);
   assert.equal(tabs[3].attributes["aria-pressed"], "true");
@@ -360,7 +360,7 @@ test("copy includes the displayed headlines, original links, context and actual 
   assert.ok(root.find(el => el.href === "https://hotlens.ai/?brief=2026-12-03#brief"));
   assert.ok(root.find(el => el.href === "https://api.hotlens.ai/brief/2026-12-03"));
   assert.match(copies[0], /AI-generated/);
-  assert.match(copies[0], /Story 4\nContext 4\nDouyin · #4 · example.com\nhttps:\/\/example.com\/4/);
+  assert.match(copies[0], /Story 4\nContext 4\nBoard capture time unknown\nDouyin · #4 · example.com\nhttps:\/\/example.com\/4/);
   assert.doesNotMatch(copies[0], /Story 2/);
   assert.ok(root.find(el => el.attributes?.role === "status" && /Copied/.test(el.textContent)));
   root.find(el => el.textContent === "Weibo").fire("click");
@@ -466,8 +466,8 @@ test("board excerpts expand to the full edition and copy exactly the visible sou
   assert.equal(more.attributes["aria-expanded"], "true");
   assert.equal(list.children.length, 7);
   root.find(el => el.textContent === "Copy 7 stories with links").fire("click");
-  assert.ok(copies[1].includes("Story 7\nContext 7\nWeibo · #4 · example.org\nhttps://example.org/search?q=rain&order=rank#top"));
-  assert.ok(copies[1].includes("Story 4\nContext 4\nWeibo · #4 · example.com\nhttps://example.com/4"));
+  assert.ok(copies[1].includes("Story 7\nContext 7\nBoard capture time unknown\nWeibo · #4 · example.org\nhttps://example.org/search?q=rain&order=rank#top"));
+  assert.ok(copies[1].includes("Story 4\nContext 4\nBoard capture time unknown\nWeibo · #4 · example.com\nhttps://example.com/4"));
   assert.equal(more.textContent, "Show first 5");
   more.fire("click");
   assert.equal(list.children.length, 5);
@@ -487,7 +487,7 @@ test("a reader can cite one story without copying other headlines", async t => {
   assert.ok(cite);
   cite.fire("click");
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(copied, /Story 4\nContext 4\nDouyin · #4 · example.com\nhttps:\/\/example.com\/4/);
+  assert.match(copied, /Story 4\nContext 4\nBoard capture time unknown\nDouyin · #4 · example.com\nhttps:\/\/example.com\/4/);
   assert.ok(copied.includes("https://hotlens.ai/?brief=2026-12-03#brief"));
   assert.doesNotMatch(copied, /Story 1|Story 7/);
 });
@@ -508,6 +508,9 @@ test("Cite keeps the original title and distinguishes board collection from gene
   assert.ok(copied.includes("Generated " + generatedAt));
   rows[1].find(el => el.className === "cite-story").fire("click");
   assert.doesNotMatch(copied, /Board captured|Original:/);
+  assert.match(copied, /Board capture time unknown/);
+  assert.match(rows[0].find(el => el.className === "brief-source").textContent, /Captured Dec 3, 2026, 08:00 Beijing/);
+  assert.match(rows[1].find(el => el.className === "brief-source").textContent, /Capture time unknown/);
 });
 
 test("correction drafts identify the loaded edition without forwarding visitor query parameters", async t => {
@@ -530,4 +533,12 @@ test("correction drafts identify the loaded edition without forwarding visitor q
   assert.equal(result.searchParams.get("template"), "correction.md");
   assert.equal(result.searchParams.get("title"), "[Correction] 2026-12-03 · ");
   assert.deepEqual([...result.searchParams.keys()], ["template", "title"]);
+});
+
+test("ambiguous, impossible or post-generation capture times stay unknown", () => {
+  for (const stamp of ["2026-12-03", "2026-12-03T00:00:00", "2026-02-30T00:00:00Z", "2026-12-03T02:00:00Z"]) {
+    const data = structuredClone(mixedBrief);
+    data.boards[0].items[0].source_fetched_at = stamp;
+    assert.equal(normalizeBrief(data).boards[0].items[0].captured, undefined, stamp);
+  }
 });

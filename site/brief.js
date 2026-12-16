@@ -54,6 +54,20 @@ function resolveEnvelope(payload) {
   return payload;
 }
 
+function captureFields(value, generated) {
+  // Never infer a board time from the reader's local time zone or the edition.
+  if (typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+      !validEdition(value.slice(0, 10))) return {};
+  const time = Date.parse(value);
+  return time <= generated ? { captured: new Date(time).toISOString() } : {};
+}
+
+const beijingTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Shanghai", month: "short", day: "numeric", year: "numeric",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 /**
  * @param {unknown} payload - raw brief response
  * @param {number} [now] - epoch ms; defaults to Date.now()
@@ -86,8 +100,7 @@ export function normalizeBrief(payload, now = Date.now()) {
           title: entry.title_en.trim(),
           ...(typeof entry.title === "string" && entry.title.trim()
             ? { original: entry.title.trim().replace(/\s+/g, " ") } : {}),
-          ...(typeof entry.source_fetched_at === "string" && Number.isFinite(Date.parse(entry.source_fetched_at))
-            ? { captured: new Date(entry.source_fetched_at).toISOString() } : {}),
+          ...captureFields(entry.source_fetched_at, timestamp),
           gloss: typeof entry.gloss === "string" ? entry.gloss : "",
           url: entry.url.trim(),
         })),
@@ -209,10 +222,7 @@ export async function initLiveBrief(root, options = {}) {
       const generated = new Date(view.generatedAt);
       const webUrl = `https://hotlens.ai/?brief=${view.date}#brief`;
       const jsonUrl = `${BRIEF_URL}/${view.date}`;
-      const timestamp = generated.toLocaleString("en-US", {
-        timeZone: "Asia/Shanghai", month: "short", day: "numeric", year: "numeric",
-        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-      });
+      const timestamp = beijingTime.format(generated);
       const stale = !dated && view.stale;
       const label = dated ? `Edition ${view.date}` : stale ? "This brief may be stale" : "Latest brief";
       status.textContent = `${label} · Generated ${timestamp} Beijing time`;
@@ -268,7 +278,7 @@ export async function initLiveBrief(root, options = {}) {
           ...items.map(item => [
             item.title, item.gloss.trim(),
             item.original && "Original: " + item.original,
-            item.captured && "Board captured: " + item.captured,
+            item.captured ? "Board captured: " + item.captured : "Board capture time unknown",
             sourceLabel(item), item.url,
           ].filter(Boolean).join("\n")),
         ].join("\n\n");
@@ -318,7 +328,10 @@ export async function initLiveBrief(root, options = {}) {
           gloss.textContent = entry.gloss;
           const source = document.createElement("p");
           source.className = "brief-source";
-          source.textContent = sourceLabel(entry);
+          const capture = entry.captured
+            ? "Captured " + beijingTime.format(new Date(entry.captured)) + " Beijing"
+            : "Capture time unknown";
+          source.textContent = sourceLabel(entry) + " · " + capture;
           row.setAttribute("data-platform", entry.platform);
           row.append(link);
           if (entry.gloss.trim()) row.append(gloss);
