@@ -180,7 +180,7 @@ async function main(): Promise<void> {
       for (const board of boards) {
         const names = reviewNames(board.items);
         if (names.length) console.warn(`[hotlens brief] review ${board.platform} ${date} names=${ranks(names)}`);
-        const amounts = reviewAmounts(board.items);
+        const amounts = reviewAmounts(board.items, board.platform);
         if (amounts.length) console.warn(`[hotlens brief] review ${board.platform} ${date} currency=${ranks(amounts)}`);
       }
       const media = reviewWeiboMedia(boards.find(b => b.platform === "weibo")?.items ?? []);

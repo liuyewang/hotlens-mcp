@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reviewZhihu } from "../src/brief/review.js";
+import { reviewAmounts, reviewZhihu } from "../src/brief/review.js";
 
 test("Zhihu review checks each independently quoted English field and does not change readings", () => {
   const issue = {rank: 12, title: "嫌犯被指伪造数据，如何评价？",
@@ -19,7 +19,6 @@ test("Zhihu review checks each independently quoted English field and does not c
 });
 
 test("amount review flags copied currency in either English field once per ranking", async () => {
-  const { reviewAmounts } = await import("../src/brief/review.js");
   const rows = [
     {rank:1, title_en:"14万元 e-bike mod", gloss:"The work cost 14 万元."},
     {rank:2, title_en:"A price change", gloss:"New fee of ３０元."},
@@ -51,7 +50,6 @@ test("Weibo media review flags unsupported formats without flagging reputation o
 });
 
 test("amount review catches reversed balances and added currencies for editorial checks", async () => {
-  const { reviewAmounts } = await import("../src/brief/review.js");
   const cases = [
     ["卡里还有九百块", "900 yuan was gone", "A card balance."],
     ["账户还剩900元", "Account balance", "900 yuan was missing."],
@@ -97,4 +95,17 @@ test("check Genshin's Anastasya and distinguish the trailer from the teaser", as
     ["《原神》安娜丝塔夏", "Anastasya"],
   ].map(([title, title_en, gloss = ""], i) => ({ rank: i + 1, title, title_en, gloss }));
   assert.deepEqual(reviewNames(rows), [1, 2, 6, 7]);
+});
+
+test("review Weibo price claims even when only one English field omits attribution", () => {
+  const rows = [
+    ["红果免广告月费30元", "Hongguo costs 30 yuan per month", "The headline quotes a fee."],
+    ["新国标充电宝卖到４００元", "Weibo topic cites 400 yuan", "These power banks sell for 400 yuan."],
+    ["红果免广告月费30元", "Weibo topic quotes 30 yuan a month", "The topic gives no plan details."],
+    ["充电宝卖到400元", "A search term mentions power banks", "The headline cites 400 yuan."],
+    ["预算30元", "A 30 yuan budget", "A shopping question."],
+    ["新国标充电宝卖到400元", "Power banks sell for 400 yuan", "The latest Weibo topic."],
+  ].map(([title, title_en, gloss], index) => ({rank: index + 1, title, title_en, gloss}));
+  assert.deepEqual(reviewAmounts(rows, "weibo"), [1, 2, 6]);
+  assert.deepEqual(reviewAmounts(rows, "zhihu"), []);
 });

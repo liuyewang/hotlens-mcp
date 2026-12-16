@@ -23,12 +23,20 @@ export function reviewZhihu(items: Pick<BriefItem, "rank" | "title" | "title_en"
 
 // An untranslated price may refer to a component or a service. Review the
 // wording against the caption instead of guessing what the figure describes.
-export function reviewAmounts(items: Pick<BriefItem, "rank" | "title" | "title_en" | "gloss">[]) {
+export function reviewAmounts(items: Pick<BriefItem, "rank" | "title" | "title_en" | "gloss">[], platform?: string) {
   const currency = /\d\s*(?:万亿|万|亿)?\s*(?:人民币|美元|欧元|日元|港元|元)/;
   return items.filter(row => {
     const source = row.title.normalize("NFKC");
     const english = (row.title_en + " " + row.gloss).normalize("NFKC");
     if (currency.test(english)) return true;
+    // Readers can quote either field alone. A Weibo search term is not a price list.
+    if (platform === "weibo" && currency.test(source) &&
+        /卖到|卖出|售价|标价|定价|涨价|降价|价格|月费|年费|收费|订阅费|会员费/.test(source) &&
+        [row.title_en, row.gloss].some(field => {
+          const text = field.normalize("NFKC");
+          return /(?:\d[\d,.]*[ -]*(?:(?:million|billion|trillion)[ -]+)?yuan\b|(?:¥|\bCNY|\bRMB)\s*\d)/i.test(text) &&
+            !/\b(?:weibo|headline|topic|search term|reportedly|reported|quoted|according to)\b/i.test(text);
+        })) return true;
     if (/(?:卡里|账户|余额|卡上).{0,8}还(?:有|剩)/.test(source) &&
         /\b(?:gone|missing|lost|disappeared|stolen)\b/i.test(english)) return true;
     // The source excerpt may supply the unit. Flag for review, never infer a conversion.
