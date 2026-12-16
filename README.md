@@ -40,7 +40,7 @@ the dated edition. A ranking alone cannot verify a headline’s claims.
 
 ### Checking HotLens on Glama
 
-Browse the five tools and their ratings on [Glama](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp). Its setup guide may show older options. **No TopHub key is needed for public reads.** Leave that field blank. The npm 0.10.2 client no longer accepts `toutiao` or `wechat` as platform names. For WeChat Official Accounts, use the board ID below.
+Browse the five tools and their ratings on [Glama](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp). Its setup guide may show older options. **No TopHub key is needed for public reads.** Leave that field blank. The npm 0.11.0 client no longer accepts `toutiao` or `wechat` as platform names. For WeChat Official Accounts, use the board ID below.
 
 Follow the [quick start](#quick-start) to run the tools locally. Check the [official MCP Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.liuyewang%2Fhotlens-mcp/versions/latest) for the published package and optional settings.
 
@@ -63,7 +63,7 @@ Use an empty directory without a `.env` file, a fresh Python 3.12 environment an
 
 ```bash
 python -m pip install mcp==2.3.0
-npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.10.2
+npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.0
 ```
 
 Save this as `check_zhihu.py` in that directory and run `python check_zhihu.py`.
@@ -138,11 +138,11 @@ Add this to your MCP client config:
 On a first run, `npx` may still be downloading dependencies when the client stops waiting. If the timeout happens during startup, install the published server in an empty directory you can keep. With Node.js 24 LTS on your PATH, run these commands in that directory in macOS Terminal or a Linux shell.
 
 ```bash
-npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.10.2
+npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.0
 node -p 'JSON.stringify({mcpServers:{hotlens:{command:process.execPath,args:[require.resolve("hotlens-mcp")]}}},null,2)'
 ```
 
-The second command prints JSON with absolute paths for this computer. In clients that use `mcpServers`, replace only the `hotlens` entry and restart the client. Keep the directory in place. Rerun the second command if you move it or change Node installations. This pins version 0.10.2 until you update it. To return to automatic startup through `npx`, restore the configuration above.
+The second command prints JSON with absolute paths for this computer. In clients that use `mcpServers`, replace only the `hotlens` entry and restart the client. Keep the directory in place. Rerun the second command if you move it or change Node installations. This pins version 0.11.0 until you update it. To return to automatic startup through `npx`, restore the configuration above.
 
 Check that five tools appear. This setup skips npm during startup. Fetching rankings still requires internet access. If tools are already visible and only the ranking request times out, check [board availability](https://hotlens.ai/boards) first.
 
@@ -200,15 +200,15 @@ list_hot_topics({ platform: "weibo", lang: "en", limit: 5 })
 
 For a quick scan, start with `limit: 1`. The limit applies **per platform**. With all seven default sources available, this returns seven items. An empty request asks for up to 20 per platform (140 total). If you need a deeper ranking from the same observation, ask for that depth once and select the first items locally. A later, larger request can fetch fresh data. Keep each result’s own `fetched_at`.
 
-`category` accepts `news`, `tech`, `ent`, `community`, `shopping`, `finance`, `government`, `newspaper` or `general`. It combines up to three available boards by default. The repository build forwards larger `boards` requests to the service. In 0.10.2 the default three-board limit still applies. For a wider sample, use [the category API](https://api.hotlens.ai/v1/snapshot/ent?boards=8).
+`category` accepts `news`, `tech`, `ent`, `community`, `shopping`, `finance`, `government`, `newspaper` or `general`. It combines up to three available boards by default. Version 0.11.0 forwards larger `boards` requests to the service. In 0.10.2 the default three-board limit still applies. For a wider sample, use [the category API](https://api.hotlens.ai/v1/snapshot/ent?boards=8).
 
 Items include `title`, `url`, `platform` and `fetched_at`, with rank and heat where available. Check `warnings` and `stale` before reporting results.
 
-When saving a single ranking, keep the response's freshness flags with it. In 0.10.2 an offline fallback can mark only the whole response as stale. The repository build marks each fallback item too. An empty live category still reports no items. If a later request fails, the last usable copy of that same category can be returned with `snapshot_source: "disk"` and `stale: true`. Treat it as historical evidence only.
+When saving a single ranking, keep the response's freshness flags with it. In 0.10.2 an offline fallback can mark only the whole response as stale. Version 0.11.0 marks each fallback item too. An empty live category still reports no items. If a later request fails, the last usable copy of that same category can be returned with `snapshot_source: "disk"` and `stale: true`. Treat it as historical evidence only.
 
-With `lang: "en"`, platform and category queries can add `title_en` and `gloss` from the latest **local** brief without a model call. For named boards, 0.10.2 returns original titles. The repository build also checks the local brief for named Weibo, Douyin, Zhihu and Bilibili boards. For example, try `list_hot_topics({ board: "KqndgxeLl9", lang: "en", limit: 5 })`. It leaves ambiguous matches untranslated and keeps corrections on verified matches.
+With `lang: "en"`, platform and category queries can add `title_en` and `gloss` from the latest **local** brief without a model call. For named boards, 0.10.2 returns original titles. Version 0.11.0 also checks the local brief for named Weibo, Douyin, Zhihu and Bilibili boards. For example, try `list_hot_topics({ board: "KqndgxeLl9", lang: "en", limit: 5 })`. It leaves ambiguous matches untranslated and keeps corrections on verified matches.
 
-**Version 0.10.2** matches by platform and title alone. Before citing English context, verify the URL, rank and source capture time against the corresponding `https://api.hotlens.ai/brief/YYYY-MM-DD` edition. The repository build checks all five fields and omits the English text when the capture time is unknown. Direct platform reads may therefore return only the original titles.
+**Version 0.10.2** matches by platform and title alone. Before citing English context, verify the URL, rank and source capture time against the corresponding `https://api.hotlens.ai/brief/YYYY-MM-DD` edition. Version 0.11.0 checks all five fields and omits the English text when the capture time is unknown. Direct platform reads may therefore return only the original titles.
 
 ### `list_boards`
 
@@ -219,9 +219,9 @@ list_boards({ category: "finance", limit: 20 })
 list_boards({ query: "pinduoduo" })
 ```
 
-Pass the returned `hashid` to `list_hot_topics` as `board`. For example, `36kr.com` hosts two rankings. Use `Q1Vd5Ko85R` for its 24-hour hot list or `qndgNRZvLl` for its most saved stories. The published 0.10.2 client can silently pick the first board if you pass a shared domain.
+Pass the returned `hashid` to `list_hot_topics` as `board`. For example, `36kr.com` hosts two rankings. Use `Q1Vd5Ko85R` for its 24-hour hot list or `qndgNRZvLl` for its most saved stories. The older 0.10.2 client can silently pick the first board if you pass a shared domain.
 
-In a build from this repository, you can also search by English label, e.g. `list_boards({ query: "WeChat" })`. Pick **WeChat Official Accounts** or **WeChat Read** from the results. The category filter checks every group a board belongs to.
+In 0.11.0, you can also search by English label, e.g. `list_boards({ query: "WeChat" })`. Pick **WeChat Official Accounts** or **WeChat Read** from the results. The category filter checks every group a board belongs to.
 
 Why this exists: a general feed answers "what is China talking about", but not "what are Chinese *retail investors* arguing about". Those are different boards.
 
@@ -259,9 +259,9 @@ Returns each platform's rank for that topic, plus `platforms_silent`. A `null` r
 
 By default this tool stays offline. Call it without arguments to list local dates, or pass a date to read a local snapshot. Local English output requires a previously generated brief. Keep `HOTLENS_ARCHIVE_DIR` and `HOTLENS_BRIEF_DIR` separate. Both use the same dated filenames. The defaults are `~/.hotlens/archive` and `~/.hotlens/briefs`.
 
-**Local board history in the repository build.** Two rankings can share a domain. After reading both 36Kr boards with `list_hot_topics`, pass a local archive date and `platform: "Q1Vd5Ko85R"` to `get_history` for the 24-hour list or `platform: "qndgNRZvLl"` for the most-saved list. Use `platform: "36kr.com"` to read both together. Match the exact case and leave `lang` at its default. Older rows without `board_hashid` remain visible by domain only.
+**Local board history in version 0.11.0.** Two rankings can share a domain. After reading both rankings from 36Kr with `list_hot_topics`, pass a local archive date and `platform: "Q1Vd5Ko85R"` to `get_history` for the 24-hour list or `platform: "qndgNRZvLl"` for the most-saved list. Use `platform: "36kr.com"` to read both together. Match the exact case and leave `lang` at its default. Older rows without `board_hashid` remain visible by domain only.
 
-**Repository build only.** Check that your client lists `source` in the tool schema before trying these calls. npm 0.10.2 only reads local history. On that version, use [the public brief](https://api.hotlens.ai/brief) directly.
+**Public history in 0.11.0.** Check that your client lists `source` in the tool schema before trying these calls. npm 0.10.2 only reads local history. On that version, use [the public brief](https://api.hotlens.ai/brief) directly.
 
 ```js
 get_history({ source: "public_brief", platform: "weibo", limit: 3 })
@@ -281,7 +281,7 @@ Check the returned edition date and cite `source_url` alongside each item's orig
 
 ## Enabling explanations (BYOK)
 
-The repository build imports only reader settings from a local `.env` for the MCP server. Client settings take precedence. Keep publisher credentials out of the MCP working directory and client environment. The archive and snapshot commands have separate configuration needs.
+Version 0.11.0 imports only reader settings from a local `.env` for the MCP server. Client settings take precedence. Keep publisher credentials out of the MCP working directory and client environment. The archive and snapshot commands have separate configuration needs.
 
 Listing and cross-platform work with no configuration at all. Only `explain_topic` needs a model, because turning a headline into background requires generation, not lookup.
 
@@ -317,7 +317,7 @@ The public examples below need no aggregator key.
 
 ## Reading timestamps
 
-In MCP 0.10.2, `list_hot_topics` and `cross_platform_view` separate `responded_at` from `fetched_at`. The response reports the oldest contributing capture. Inspect item times for differences between sources. If `source_fetched_at` is explicitly null, only the snapshot generation time was available. Check warnings before citing a ranking. Brief generation time is separate from board collection time.
+Since MCP 0.10.2, `list_hot_topics` and `cross_platform_view` separate `responded_at` from `fetched_at`. The response reports the oldest contributing capture. Inspect item times for differences between sources. If `source_fetched_at` is explicitly null, only the snapshot generation time was available. Check warnings before citing a ranking. Brief generation time is separate from board collection time.
 
 ## Where the data comes from
 
@@ -343,7 +343,7 @@ Check `date` and `age_days` on the brief. To read another board, replace `Kqndgx
 
 **Verify one citation without JavaScript.** The reader’s Cite button copies both a [web link](https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story) and [single-story JSON](https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v). The JSON path uses the web link’s `brief`, `board` and `story` values in that order. Check `scope: "story"` and read `boards[0].items[0]`. A 404 means the record could not be uniquely located. Retry a 503 later.
 
-The public JSON includes `story_url` for individual entries that can be uniquely identified. It opens the bilingual story in its dated edition. Keep `url` as the platform source, which may be a changing search results page. If `story_url` is missing, cite the dated edition with the original title, platform and rank. Two different Weibo entries in the December 2 edition carry rank 8, one about [Hong Kong](https://api.hotlens.ai/brief/2026-12-02/weibo/3i6jixqyekxg6) and one about [Harbin](https://api.hotlens.ai/brief/2026-12-02/weibo/14dtu31n9ph2p). A lookup by rank alone can return the wrong story. The repository build of MCP passes this field through in public brief mode.
+The public JSON includes `story_url` for individual entries that can be uniquely identified. It opens the bilingual story in its dated edition. Keep `url` as the platform source, which may be a changing search results page. If `story_url` is missing, cite the dated edition with the original title, platform and rank. Two different Weibo entries in the December 2 edition carry rank 8, one about [Hong Kong](https://api.hotlens.ai/brief/2026-12-02/weibo/3i6jixqyekxg6) and one about [Harbin](https://api.hotlens.ai/brief/2026-12-02/weibo/14dtu31n9ph2p). A lookup by rank alone can return the wrong story. Version 0.11.0 of MCP passes this field through in public brief mode.
 
 **Keep Zhihu question IDs as text.** For example, the [December 16 brief](https://api.hotlens.ai/brief/2026-12-16) links to question `2115872306731946888`. JavaScript converts `String(Number("2115872306731946888"))` to `"2115872306731947000"`, changing the destination. Save the original `url` unchanged. If you need a join key, use `new URL(item.url).pathname.match(/^\/question\/(\d+)\/?$/)?.[1]` on Zhihu question links and store the result in a text column. A blocked source page does not prove a question was deleted. Cite the HotLens entry for its ranking only, and check the original before quoting an answer.
 
@@ -555,7 +555,7 @@ HotLens supplies English titles. Check TrendRadar’s translation and AI analysi
 
 ## How to cite HotLens
 
-**Correction, December 16, 2026.** The English note for [Zhihu #18 in the December 10 brief](https://api.hotlens.ai/brief/2026-12-10/zhihu/3msbltj46p39o) originally rendered 900 万台 as 900 million units. The correct figure is **9 million units**. The sales chart cited in the question claims Apple exceeded that figure. HotLens has not independently verified the sales. The edition retains its original generation time. Keep the optional `correction.date` and `correction.note` with the ranking when you quote it. The website includes the notice in **Cite**. For MCP, the repository build passes the notice through in public brief mode.
+**Correction, December 16, 2026.** The English note for [Zhihu #18 in the December 10 brief](https://api.hotlens.ai/brief/2026-12-10/zhihu/3msbltj46p39o) originally rendered 900 万台 as 900 million units. The correct figure is **9 million units**. The sales chart cited in the question claims Apple exceeded that figure. HotLens has not independently verified the sales. The edition retains its original generation time. Keep the optional `correction.date` and `correction.note` with the ranking when you quote it. The website includes the notice in **Cite**. For MCP, version 0.11.0 passes the notice through in public brief mode.
 
 - **Douyin dataset** · [Download RIS](https://hotlens.ai/douyin-rankings-dec-2026.ris) or [open BibTeX](https://raw.githubusercontent.com/liuyewang/hotlens-mcp/main/examples/douyin-rankings-dec-2026.bib) for the [December 6–16 study](https://hotlens.ai/douyin-rankings-dec-2026). To reproduce its counts, use the [CSV pinned to the original commit](https://raw.githubusercontent.com/liuyewang/hotlens-mcp/e3a33118d453d0a2a91b9dc7b43e93a7b2d01b8b/site/douyin-ranks-2026-12-06-to-16.csv). Its SHA-256 is `cc18d7950be9893e91a5f5a6d36e3697e3321708120bcccd81048aec7296ca6d`.
 - **Individual ranking** · Link the original item and dated edition. Include the platform, rank and capture time when known. Identify any AI translation you quote.
