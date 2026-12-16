@@ -38,5 +38,6 @@ export function parseServiceBoard(platform: string, payload: ServiceBoardRespons
       typeof item.thumbnail === "string" ? item.thumbnail : undefined,
     ),
     fetched_at: collectionTime,
+    source_fetched_at: validIso(sourceTime) ? sourceTime : null,
   }));
 }

@@ -57,7 +57,7 @@ function resolveEnvelope(payload) {
 /**
  * @param {unknown} payload - raw brief response
  * @param {number} [now] - epoch ms; defaults to Date.now()
- * @returns {{date:string, generatedAt:string, stale:boolean, boards:Array<{platform:string,label:string,items:Array<{rank:number,title:string,gloss:string,url:string}>}>}}
+ * @returns {{date:string, generatedAt:string, stale:boolean, boards:Array<{platform:string,label:string,items:Array<{rank:number,title:string,original?:string,captured?:string,gloss:string,url:string}>}>}}
  */
 export function normalizeBrief(payload, now = Date.now()) {
   const data = resolveEnvelope(payload);
@@ -84,6 +84,10 @@ export function normalizeBrief(payload, now = Date.now()) {
         .map((entry) => ({
           rank: entry.rank,
           title: entry.title_en.trim(),
+          ...(typeof entry.title === "string" && entry.title.trim()
+            ? { original: entry.title.trim().replace(/\s+/g, " ") } : {}),
+          ...(typeof entry.source_fetched_at === "string" && Number.isFinite(Date.parse(entry.source_fetched_at))
+            ? { captured: new Date(entry.source_fetched_at).toISOString() } : {}),
           gloss: typeof entry.gloss === "string" ? entry.gloss : "",
           url: entry.url.trim(),
         })),
@@ -255,7 +259,12 @@ export async function initLiveBrief(root, options = {}) {
           webUrl,
           jsonUrl,
           `AI-generated English context. Verify the sources.${stale ? " This brief may be stale." : ""}`,
-          ...items.map(item => [item.title, item.gloss.trim(), sourceLabel(item), item.url].filter(Boolean).join("\n")),
+          ...items.map(item => [
+            item.title, item.gloss.trim(),
+            item.original && "Original: " + item.original,
+            item.captured && "Board captured: " + item.captured,
+            sourceLabel(item), item.url,
+          ].filter(Boolean).join("\n")),
         ].join("\n\n");
         try {
           await (options.clipboard ?? navigator.clipboard).writeText(text);

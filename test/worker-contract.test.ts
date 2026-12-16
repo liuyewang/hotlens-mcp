@@ -820,3 +820,30 @@ test("legacy ingest retries an interrupted publication but cannot reuse run_id w
   assert.deepEqual(fixtures[history], watchPayload);
   assert.deepEqual(fixtures[current], watchPayload);
 });
+
+test("brief citations retain source evidence independently of generated English and snapshot fallback", async t => {
+  const { parseServiceBoard } = await import("../src/archive/fromService.js");
+  const { briefBoard } = await import("../src/brief/enrich.js");
+  const { flattenBrief } = await import("../src/brief/store.js");
+  const worker = await loadWorker();
+  const date = "2026-12-03";
+  const generated_at = date + "T01:10:00Z";
+  const time = date + "T00:00:01Z";
+  const raw = [{ rank: 1, title: "原题", url: "https://example.com/1" }];
+  const input = [time, null].flatMap(source_fetched_at =>
+    parseServiceBoard("weibo", { generated_at, data: { source_fetched_at, items: raw } }));
+  const content = JSON.stringify({ items: [2, 1].map(i => ({ i, en: "Headline", gloss: "Context" })) });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ choices: [{ message: { content } }] }));
+  const model = "test";
+  const brief = await briefBoard("weibo", "Weibo", input, date, { model, baseUrl: "https://example.invalid", apiKey: "mock" });
+  const day = { date, generated_at, model, boards: [brief] };
+  const legacy = { ...brief.items[0], source_fetched_at: undefined };
+  brief.items.push(legacy);
+  const env = { BRIEFS: { get: async () => day } };
+  const response = await worker.fetch(new Request("https://api.hotlens.ai/brief/" + date), env, { waitUntil() {} });
+  const items = (await response.json()).boards[0].items;
+  for (const rows of [items, flattenBrief(day)]) {
+    assert.equal(rows[0].title, "原题");
+    assert.deepEqual(rows.map((row: any) => row.source_fetched_at), [time, null, null]);
+  }
+});

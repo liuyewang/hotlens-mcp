@@ -15,7 +15,7 @@
 
 Pick a headline from the **English brief** and follow its source link. Each selected story has an English headline, a short AI-generated explanation and a link to the original source. Check the edition date before quoting it. The latest edition may be from an earlier day.
 
-Use **Cite** beside a story to copy its headline, AI-generated context, rank, original link, generation time and dated HotLens links. See [an example edition](https://hotlens.ai/?brief=2026-12-14#brief) and [its JSON](https://api.hotlens.ai/brief/2026-12-14). Some links open a dynamic search page. Check the underlying reporting before repeating a claim.
+Use **Cite** beside a story to copy its original headline, board capture time when available, English headline, AI-generated context, rank, original link, generation time and dated HotLens links. See [an example edition](https://hotlens.ai/?brief=2026-12-14#brief) and [its JSON](https://api.hotlens.ai/brief/2026-12-14). Some links open a dynamic search page. Check the underlying reporting before repeating a claim.
 
 Use **Browse** to compare the original headlines and capture times across boards. Favorites stay in this browser. The brief covers a selection of stories, so many board items have no English text.
 

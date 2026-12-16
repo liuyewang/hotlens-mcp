@@ -491,3 +491,21 @@ test("a reader can cite one story without copying other headlines", async t => {
   assert.ok(copied.includes("https://hotlens.ai/?brief=2026-12-03#brief"));
   assert.doesNotMatch(copied, /Story 1|Story 7/);
 });
+
+test("Cite keeps the original title and distinguishes board collection from generation", async t => {
+  let copied;
+  const data = structuredClone(mixedBrief);
+  Object.assign(data.boards[0].items[0], { title: "原题", source_fetched_at: "2026-12-03T00:00:02Z" });
+  data.boards[1].items[1].source_fetched_at = "invalid";
+  const { root } = await mountBrief(t, {
+    fetchImpl: async () => Response.json(data),
+    clipboard: { writeText: async text => copied = text },
+  });
+  const rows = root.find(el => el.className === "brief-list").children;
+  rows[0].find(el => el.className === "cite-story").fire("click");
+  assert.ok(copied.includes("Original: 原题"));
+  assert.ok(copied.includes("Board captured: 2026-12-03T00:00:02.000Z"));
+  assert.ok(copied.includes("Generated " + generatedAt));
+  rows[1].find(el => el.className === "cite-story").fire("click");
+  assert.doesNotMatch(copied, /Board captured|Original:/);
+});

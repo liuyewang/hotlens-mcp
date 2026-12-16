@@ -13,6 +13,7 @@ import type { HotItem } from "../types.js";
 export interface BriefItem {
   rank: number;
   title: string;
+  source_fetched_at?: string | null;
   url: string;
   heat?: string;
   title_en: string;
@@ -134,6 +135,7 @@ export async function briefBoard(
     briefItems.push({
       rank: item.rank,
       title: item.title,
+      source_fetched_at: item.source_fetched_at ?? null,
       url: item.url,
       ...(item.heat ? { heat: item.heat } : {}),
       title_en: hit.en,

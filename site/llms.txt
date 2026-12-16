@@ -5,7 +5,7 @@
 ## Read in English
 
 - [Latest English brief](https://hotlens.ai/#brief) for readers.
-- [English brief JSON](https://api.hotlens.ai/brief) for agents. Check `date` and `generated_at` first. The latest endpoint may also return `age_days`. Each covered board includes English headlines, short explanations and source URLs. The latest available edition may be from an earlier day.
+- [English brief JSON](https://api.hotlens.ai/brief) for agents. Check `date` and `generated_at` first. The latest endpoint may also return `age_days`. For each item, keep the original headline (`title`), AI-generated English (`title_en`, `gloss`) and source URL (`url`). Cite `source_fetched_at` when present. A null or missing value means the board capture time is unknown. The latest available edition may be from an earlier day.
 
 For a citation, replace YYYY-MM-DD with the returned `date` in `https://api.hotlens.ai/brief/YYYY-MM-DD` or `https://hotlens.ai/?brief=YYYY-MM-DD#brief`. Keep the full original source URL, board, rank and generation time. A missing edition is unavailable. Never substitute the latest ranking or treat the generation time as the original capture time.
 

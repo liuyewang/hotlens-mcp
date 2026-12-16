@@ -146,7 +146,7 @@ async function cacheKeyFor(url: string, authorization: string): Promise<Request>
 interface BriefBoard {
   platform: string;
   platform_en: string;
-  items: Array<{ rank: number; title: string; title_en: string; gloss: string; url: string; heat?: string }>;
+  items: Array<{ rank: number; title: string; source_fetched_at?: string | null; title_en: string; gloss: string; url: string; heat?: string }>;
 }
 
 interface BriefDay {
@@ -175,6 +175,8 @@ function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Respon
         platform_en: board.platform_en,
         items: board.items.map((item) => ({
           rank: item.rank,
+          title: item.title,
+          source_fetched_at: item.source_fetched_at ?? null,
           title_en: item.title_en,
           gloss: item.gloss,
           url: item.url,
