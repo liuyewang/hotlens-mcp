@@ -27,11 +27,19 @@ Pick three Weibo stories and give me each rank, English headline,
 one sentence of context and the source link. If Weibo is missing, say so.
 ```
 
-Public reads need no account or key. If an older directory asks for a TopHub key, leave it blank. Try `list_hot_topics` with `platform: "zhihu"` or `board: "WxPub00001"` for WeChat Official Accounts. Only the operator collecting the underlying snapshots needs the upstream credential.
+**No TopHub key is needed for public reads.** Leave that field blank if a directory shows it. Follow the [quick start](#quick-start) to run the five tools locally.
 
-To use the five MCP tools locally, follow the steps below. You can also inspect the [Glama listing](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp).
+### Check your installation without a key
 
-[![HotLens on Glama](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp/badge)](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp)
+Ask your MCP client to run these calls one at a time. None uses a language model inside HotLens.
+
+| Task | Tool call | What to look for |
+|---|---|---|
+| Find the Zhihu Hot List | `list_boards({ category: "news", limit: 20 })` | Board ID `mproPpoq6O` |
+| Read one Zhihu ranking | `list_hot_topics({ platform: "zhihu", limit: 1 })` | Original title, source URL and capture time when available |
+| Read one WeChat Official Accounts ranking | `list_hot_topics({ board: "WxPub00001", limit: 1 })` | A result from `mp.weixin.qq.com` |
+
+In npm 0.10.2 the news filter skips WeChat Official Accounts because it checks only the primary category. Use the board ID above. This is a different ranking from the retired WeChat 24h list. If a client still asks for an aggregator key, check which server it launched against the [published package](https://www.npmjs.com/package/hotlens-mcp) and restart the client. If a board is unavailable, check the [public snapshots](https://hotlens.ai/boards) before retrying.
 
 ---
 
