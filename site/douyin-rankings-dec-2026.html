@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Douyin rankings dataset · December 6–16, 2026 | HotLens</title>
+<meta name="description" content="Download 199 Douyin rankings from ten HotLens briefs. Trace a video across editions, check sources and compare capture times in the free CSV.">
+<link rel="canonical" href="https://hotlens.ai/douyin-rankings-dec-2026">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="stylesheet" href="/base.css">
+<link rel="alternate" type="text/csv" href="/douyin-ranks-2026-12-06-to-16.csv">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Dataset",
+  "name": "Douyin rankings in HotLens English briefs, December 6–16, 2026",
+  "description": "199 rank observations for 152 distinct Douyin videos selected for ten HotLens English briefs. The December 15 edition was unavailable. Each row links to a video and a dated brief and separates capture time from generation time.",
+  "url": "https://hotlens.ai/douyin-rankings-dec-2026",
+  "creator": {"@type":"Organization","name":"HotLens","url":"https://hotlens.ai/"},
+  "datePublished": "2026-12-16",
+  "temporalCoverage": "2026-12-05T14:00:21.481Z/2026-12-16T00:00:21.636Z",
+  "isAccessibleForFree": true,
+  "variableMeasured": "Douyin board rank at capture",
+  "distribution": {
+    "@type": "DataDownload",
+    "encodingFormat": "text/csv",
+    "contentUrl": "https://hotlens.ai/douyin-ranks-2026-12-06-to-16.csv"
+  }
+}
+</script>
+<style>
+main {width:min(790px, calc(100% - 36px)); margin:clamp(22px,5vw,74px) auto 80px}
+main a {color:var(--blue); text-underline-offset:4px}
+small {color:var(--blue); font-weight:650; font-size:14px}
+h1 {font-size:clamp(36px,6vw,68px); line-height:1.04; letter-spacing:-.05em; text-wrap:balance; margin:16px 0}
+h2 {margin:36px 0 12px; font-size:26px; letter-spacing:-.03em}
+p,blockquote {font-size:clamp(17px,2vw,19px); line-height:1.6; max-width:68ch}
+.lead {color:var(--muted); font-size:clamp(19px,2.5vw,23px)}
+[download] {display:inline-block; padding:12px 19px; background:var(--blue); color:white; border-radius:30px; text-decoration:none; font-weight:650}
+[download]:hover {background:var(--ink)}
+figure {margin:32px 0; padding:22px 0; border-block:1px solid var(--line)}
+figcaption {font-size:18px; font-weight:650}
+ol {display:grid; grid-template-columns:repeat(7,1fr); gap:clamp(3px,1vw,9px); padding:0; list-style:none; text-align:center; font-variant-numeric:tabular-nums}
+li {font-size:14px; color:var(--muted)}
+li a,li span {display:block; background:var(--pale); line-height:56px; margin-top:5px; font-size:clamp(15px,3vw,26px); font-weight:650; border-radius:6px}
+li a {color:white; background:var(--blue); text-decoration:none}
+li a:hover {background:var(--ink)}
+li span {border:1px dashed var(--line); line-height:54px}
+figure p {margin:0; color:var(--muted); font-size:15px}
+code {font-size:.87em}
+blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px; overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+<a class="brand" href="/"><img src="/favicon.svg?v=2" width="34" height="34" alt="">HotLens</a>
+<nav class="primary-nav" aria-label="Primary"><a href="/#brief">Brief</a><a href="/boards">Boards</a><a href="/#install">Get MCP</a></nav>
+</div></header>
+<main>
+<small>Douyin rankings &nbsp; / &nbsp; December 6–16, 2026</small>
+<h1>Which videos kept coming back?</h1>
+<p class="lead">Of 152 Douyin videos in ten English briefs, 36 appeared more than once. One turned up in five editions.</p>
+<a href="/douyin-ranks-2026-12-06-to-16.csv" download>Download 199 rankings (CSV)</a>
+<figure>
+<figcaption>One <a href="https://www.douyin.com/video/7683484394523619200">video</a> across seven December dates</figcaption>
+<ol aria-label="December edition dates and Douyin ranks">
+<li>10<a href="https://api.hotlens.ai/brief/2026-12-10">#9</a></li>
+<li>11<a href="https://api.hotlens.ai/brief/2026-12-11">#20</a></li>
+<li>12<span aria-label="Absent from sample">–</span></li>
+<li>13<a href="https://api.hotlens.ai/brief/2026-12-13">#15</a></li>
+<li>14<a href="https://api.hotlens.ai/brief/2026-12-14">#12</a></li>
+<li>15<span aria-label="Edition unavailable">?</span></li>
+<li>16<a href="https://api.hotlens.ai/brief/2026-12-16">#15</a></li>
+</ol>
+<p>Open a rank to check its source. The <a href="https://api.hotlens.ai/brief/2026-12-12">Dec 12 sample</a> omitted this video (–). The entire Dec 15 edition was unavailable (?). Neither gap tells us where the video ranked.</p>
+</figure>
+<h2>How to reproduce the count</h2>
+<p>Group rows by <code>video_url</code> and count distinct <code>edition</code> dates. Keep the full URL so your spreadsheet preserves the 19-digit ID. We found 116 videos in one edition, 27 in two, eight in three and one in five. All 36 returning videos had more than one <code>rank</code>.</p>
+<p>The briefs cover selected videos. They cannot tell us how long a video stayed on Douyin’s chart. The last capture was at 08:00 in Shanghai, while the earlier nine were around 22:00 the evening before each edition.</p>
+<h2>How to cite a rank</h2>
+<p>Use <code>captured_utc</code> for the observation and <code>edition_url</code> for the dated record. For example, the Dec 10 edition shows #9 from Dec 9 at 14:00 UTC. The <code>generated_utc</code> field dates the brief. Video publication times are unknown.</p>
+<blockquote>HotLens. “Douyin rankings in HotLens English briefs, December 6–16, 2026.” Published December 16, 2026. <a href="https://hotlens.ai/douyin-rankings-dec-2026">https://hotlens.ai/douyin-rankings-dec-2026</a></blockquote>
+<p><a href="https://github.com/liuyewang/hotlens-mcp/blob/e3a3311/examples/douyin-history.mjs">View the extraction script</a> · <a href="/#douyin-history">Explore another video</a></p>
+</main>
+</body>
+</html>

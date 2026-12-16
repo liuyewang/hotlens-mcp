@@ -140,3 +140,34 @@ test("downloadable Douyin observations reproduce the published sample without ro
   assert.equal([...ranks.values()].filter(set => set.size > 1).length, 36);
   assert.deepEqual([...ranks.get("https://www.douyin.com/video/7714363336838638763")], ["1", "11", "16"]);
 });
+
+test("Douyin dataset page matches the public CSV, including the two kinds of gaps", () => {
+  const read = file => readFileSync(new URL("../site/" + file, import.meta.url), "utf8");
+  const slug = "douyin-rankings-dec-2026";
+  const page = read(slug + ".html");
+  const data = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+  assert.equal(data["@type"], "Dataset");
+  assert.ok(page.includes(data.name) && data.description.length > 50);
+  assert.equal(data.url, "https://hotlens.ai/" + slug);
+  assert.ok(read("sitemap.xml").includes("<loc>" + data.url + "</loc>"));
+  assert.ok(home.includes('href="/' + slug + '"'));
+  assert.ok(read("llms.txt").includes(data.url));
+  const file = "douyin-ranks-2026-12-06-to-16.csv";
+  assert.equal(data.distribution.contentUrl, "https://hotlens.ai/" + file);
+  assert.equal(data.distribution.encodingFormat, "text/csv");
+  assert.ok(page.includes('href="/' + file + '" download'));
+  const rows = read(file).trim().split(/\r?\n/).slice(1).map(line => line.split(","));
+  assert.equal(data.temporalCoverage, [rows[0][3], rows.at(-1)[3]].join("/"));
+  const counts = new Map();
+  for (const [,,url] of rows) counts.set(url, (counts.get(url) || 0) + 1);
+  assert.deepEqual([1,2,3,4,5].map(n => [...counts.values()].filter(x => x === n).length), [116,27,8,0,1]);
+  const video = [...counts].find(([,n]) => n === 5)[0];
+  assert.ok(page.includes('href="' + video + '"'));
+  for (let day = 10; day <= 16; day++) {
+    const edition = rows.filter(row => row[0] === "2026-12-" + day);
+    const match = edition.find(row => row[2] === video);
+    const expected = match ? '<a href="' + match[5] + '">#' + match[1] + '</a>'
+      : edition.length ? '<span aria-label="Absent from sample">–</span>' : '<span aria-label="Edition unavailable">?</span>';
+    assert.ok(page.includes("<li>" + day + expected + "</li>"));
+  }
+});
