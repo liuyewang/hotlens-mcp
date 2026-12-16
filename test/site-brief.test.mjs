@@ -686,3 +686,24 @@ test("search citations keep the board capture distinct from the edition and surv
   assert.ok(manual.value.endsWith("https://hotlens.ai" + second.children[0].href));
   assert.doesNotMatch(manual.value, /Correction/);
 });
+
+test("uppercase OR searches alternate spellings once per ranking and respects quoted phrases", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const view = normalizeBrief({ ...flatBrief, date: "2026-12-02", boards: [{
+    platform: "weibo", items: [
+      { ...item(1), title: "云初令", title_en: "Yun Chu Ling", gloss: "Yunchu's Vengeance" },
+      { ...item(2), title: "云初令热度", title_en: "Yunchu returns", gloss: "New drama" },
+      { ...item(3), title: "其他", title_en: "Tea or coffee", gloss: "Food" }
+    ]
+  }] });
+  const search = createSearch(view, () => assert.fail("no earlier edition"));
+  const ranks = async q => (await search(q)).results.map(r => r.item.rank);
+  assert.deepEqual(await ranks('"Yun Chu" OR Yunchu drama'), [1, 2]);
+  assert.deepEqual(await ranks('云初令 OR "Yun Chu"'), [1, 2]);
+  assert.deepEqual(await ranks('"Tea OR coffee"'), [3]);
+  assert.deepEqual(await ranks("Yun or coffee"), []);
+  assert.deepEqual(await ranks("OR 云初令 OR"), [1, 2]);
+  assert.deepEqual(await ranks("OR OR"), []);
+  assert.deepEqual((await search("Vengeance OR 云初令")).results.map(r => r.showGloss), [false, false]);
+  assert.deepEqual((await search("Vengeance OR drama")).results.map(r => r.showGloss), [true, true]);
+});

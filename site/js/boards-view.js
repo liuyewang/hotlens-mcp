@@ -8,7 +8,7 @@
  * placeholders.
  */
 
-import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=20261216-14";
+import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=20261216-15";
 
 const localTime = new Intl.DateTimeFormat("en-US", {
   year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",

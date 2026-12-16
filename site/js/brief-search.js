@@ -14,9 +14,17 @@ export function createSearch(view, load) {
   const days = datesThrough(view.date);
   const cache = new Map([[view.date, view.missing ? null : view]]);
   return async query => {
-    const text = fold(query).replace(/[“”]/g, '"');
-    const terms = Array.from(text.matchAll(/"([^"]*)"|[^"\s]+/g), m => (m[1] ?? m[0]).trim()).filter(Boolean);
-    if (!terms.length) return { results: [], missing: [], failed: [] };
+    const groups = [[]];
+    for (const token of query.normalize("NFKC").replace(/[“”]/g, '"').matchAll(/"([^"]*)"|[^"\s]+/g)) {
+      if (token[0] === "OR") {
+        if (groups.at(-1).length) groups.push([]);
+        continue;
+      }
+      const term = fold(token[1] ?? token[0]);
+      if (term) groups.at(-1).push(term);
+    }
+    if (!groups.at(-1).length) groups.pop();
+    if (!groups.length) return { results: [], missing: [], failed: [] };
     await Promise.all(days.map(async date => {
       if (cache.has(date)) return;
       try {
@@ -36,10 +44,11 @@ export function createSearch(view, load) {
       for (const board of edition.boards) {
         for (const item of board.items) {
           const title = fold(item.title), original = fold(item.original || ""), gloss = fold(item.gloss);
-          const needsContext = terms.filter(term => !title.includes(term) && !original.includes(term));
-          if (!needsContext.every(term => gloss.includes(term))) continue;
+          const inTitle = term => title.includes(term) || original.includes(term);
+          const showGloss = !groups.some(terms => terms.every(inTitle));
+          if (showGloss && !groups.some(terms => terms.every(term => inTitle(term) || gloss.includes(term)))) continue;
           const href = `/?brief=${date}&board=${encodeURIComponent(board.platform)}&story=${storyKey(item)}#story`;
-          results.push({ date, label: board.label, item, href, showGloss: needsContext.length > 0 });
+          results.push({ date, label: board.label, item, href, showGloss });
         }
       }
     }
