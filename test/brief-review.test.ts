@@ -26,7 +26,7 @@ test("amount review flags copied currency in either English field once per ranki
     {rank:3, title_en:"A $100 million deal", gloss:"The quote says 100 million yuan."},
     {rank:4, title_en:"How to read 万物", gloss:"The creator asks for 5000万 likes."},
     {rank:5, title_en:"US$1.5 亿美元", gloss:"An estimate."},
-  ];
+  ].map(row => ({ ...row, title: "价格" }));
   const original = structuredClone(rows);
   assert.deepEqual(reviewAmounts(rows), [1, 2, 5]);
   assert.deepEqual(rows, original);
@@ -48,4 +48,20 @@ test("Weibo media review flags unsupported formats without flagging reputation o
     ["视频画面", "Video footage", ""],
   ].map(([title,title_en,gloss], i) => ({rank:i+1,title,title_en,gloss}));
   assert.deepEqual(reviewWeiboMedia(rows), [1,2,3]);
+});
+
+test("amount review catches reversed balances and added currencies for editorial checks", async () => {
+  const { reviewAmounts } = await import("../src/brief/review.js");
+  const cases = [
+    ["卡里还有九百块", "900 yuan was gone", "A card balance."],
+    ["账户还剩900元", "Account balance", "900 yuan was missing."],
+    ["整车改装14万", "A 140,000-yuan motorbike", ""],
+    ["未退20万彩礼", "A dispute", "A 200,000 yuan payment."],
+    ["整车改装14万元", "Modifications cost 140,000 yuan", ""],
+    ["卡里还有九百块", "900 yuan left on the card", ""],
+    ["袁姗姗借钱", "Yuan Shanshan lent money twice", ""],
+    ["点赞5000万", "50 million likes", ""],
+  ];
+  const rows = cases.map(([title, title_en, gloss], i) => ({rank:i+1, title, title_en, gloss}));
+  assert.deepEqual(reviewAmounts(rows), [1, 2, 3, 4]);
 });

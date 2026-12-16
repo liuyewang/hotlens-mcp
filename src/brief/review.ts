@@ -23,10 +23,19 @@ export function reviewZhihu(items: Pick<BriefItem, "rank" | "title" | "title_en"
 
 // An untranslated price may refer to a component or a service. Review the
 // wording against the caption instead of guessing what the figure describes.
-export function reviewAmounts(items: Pick<BriefItem, "rank" | "title_en" | "gloss">[]) {
+export function reviewAmounts(items: Pick<BriefItem, "rank" | "title" | "title_en" | "gloss">[]) {
   const currency = /\d\s*(?:万亿|万|亿)?\s*(?:人民币|美元|欧元|日元|港元|元)/;
-  return items.filter(row => [row.title_en, row.gloss].some(text => currency.test(text.normalize("NFKC"))))
-    .map(row => row.rank);
+  return items.filter(row => {
+    const source = row.title.normalize("NFKC");
+    const english = (row.title_en + " " + row.gloss).normalize("NFKC");
+    if (currency.test(english)) return true;
+    if (/(?:卡里|账户|余额|卡上).{0,8}还(?:有|剩)/.test(source) &&
+        /\b(?:gone|missing|lost|disappeared|stolen)\b/i.test(english)) return true;
+    // The source excerpt may supply the unit. Flag for review, never infer a conversion.
+    return /\d\s*(?:个\s*)?[万亿]/.test(source) &&
+      !/(?:元|人民币|块钱|¥|RMB|CNY)/i.test(source) &&
+      /\d[\d,.]*[ -]+(?:(?:million|billion|trillion)[ -]+)?yuan\b/i.test(english);
+  }).map(row => row.rank);
 }
 
 // A Weibo search term links to a search page. Check the archived excerpt
