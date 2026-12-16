@@ -127,7 +127,8 @@ test("the brief opens on the reading experience and keeps the board and API path
   const app = section.indexOf('id="brief-app"');
   assert.ok(app > 0 && app < section.indexOf("curl https://api.hotlens.ai/brief"));
   assert.match(section, /href="\/boards"[^>]*>Browse all boards<\/a>/);
-  assert.match(section, /<noscript>[\s\S]*href="https:\/\/api\.hotlens\.ai\/brief"/);
+  assert.match(section, /<noscript>[\s\S]*without JavaScript/);
+  assert.match(section.split("<noscript>")[0], /id="brief-app"[\s\S]*href="https:\/\/api\.hotlens\.ai\/brief"/);
 });
 
 test("rejects explicit ok:false and an unparseable generated_at", () => {

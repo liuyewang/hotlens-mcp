@@ -79,7 +79,7 @@
         <div>
           <h1>The China Brief</h1>
           <p>What’s trending in China, explained in English.</p>
-          <div class="edition">
+          <div class="edition" hidden>
             <label class="calendar">
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="2" y="4" width="16" height="14" rx="3"/><path d="M6 2v4m8-4v4M2 9h16M6 13h2m4 0h2"/></svg>
               <span id="edition-label">Choose an edition</span>
@@ -107,9 +107,19 @@
         <p id="brief-status" role="status" aria-live="polite"></p>
         <a href="/boards">Browse all boards</a>
       </div>
-      <div id="brief-app" class="brief-app"></div>
+      <div id="brief-app" class="brief-app">
+        <ul class="brief-list" data-quick="false">
+          <li data-platform="douyin">
+            <p class="brief-source">Archive example · Douyin #1 · Dec 6, 2026 edition</p>
+            <a href="https://www.douyin.com/video/7714363336838638763">I want to go viral: the joys of owning a dog</a>
+            <p class="brief-original" lang="zh-Hans">#我要上热门 #养狗欢乐多 #不养狗不知其乐</p>
+            <p class="brief-gloss">AI-translated headline. Ranking captured <time datetime="2026-12-05T14:00:21.481Z">Dec 5, 2026 at 22:00 Shanghai time</time>.</p>
+          </li>
+        </ul>
+        <p class="brief-api"><a href="https://api.hotlens.ai/brief/2026-12-06/douyin/1yaeyvlw5dxqf">Check this example</a> · <a href="https://api.hotlens.ai/brief">Latest brief (JSON)</a></p>
+      </div>
       <noscript>
-        <p>For the interactive reader and date picker, enable JavaScript. If someone shared a citation, open the api.hotlens.ai link in it to read that story without JavaScript. You can also open the <a href="https://api.hotlens.ai/brief">latest JSON</a> or a dated example such as <a href="https://api.hotlens.ai/brief/2026-12-14">December 14, 2026</a>.</p>
+        <p>For the interactive reader and date picker, enable JavaScript. If someone shared a citation, open the api.hotlens.ai link in it to read that story without JavaScript. You can also open a dated edition such as <a href="https://api.hotlens.ai/brief/2026-12-14">December 14, 2026</a>.</p>
         <p>Read in English · <a href="/weibo-zhihu-power-banks">Weibo and Zhihu compared</a> or <a href="#douyin-history">one video across three Douyin rankings</a>.</p>
       </noscript>
       <details>
@@ -226,7 +236,7 @@
   <a href="https://www.npmjs.com/package/hotlens-mcp">npm</a>
 </footer>
 
-<script type="module" src="/brief.js?v=20261216-15"></script>
+<script type="module" src="/brief.js?v=20261216-16"></script>
 <script>
   const copyStatus = document.querySelector("#copy-status");
   for (const button of document.querySelectorAll("button[data-copy]")) {

@@ -1,4 +1,4 @@
-import { mountSearch } from "./js/brief-search.js?v=20261216-15";
+import { mountSearch } from "./js/brief-search.js?v=20261216-16";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -213,6 +213,7 @@ export async function initLiveBrief(root, options = {}) {
         window.location.assign(`/?brief=${calendar.value}#brief`);
       }
     });
+    calendar.closest(".edition").hidden = false;
   }
   const loadEdition = day => fetchBrief({ ...options, date: day });
   let activeBoard = 0;

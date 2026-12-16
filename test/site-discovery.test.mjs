@@ -296,3 +296,17 @@ test("Weibo language practice pairs each phrase with the dated ranking", () => {
     assert.ok(part.includes("https://api.hotlens.ai/brief/2026-12-16/weibo/" + id));
   }
 });
+
+test("the unmounted reader has a sourced, explicitly dated example and no inert calendar", () => {
+  const fallback = home.match(/<div id="brief-app"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "";
+  assert.match(home, /<div class="edition" hidden>/);
+  assert.match(fallback, /Archive example/);
+  assert.match(fallback, /2026-12-05T14:00:21.481Z/);
+  const original = "#我要上热门 #养狗欢乐多 #不养狗不知其乐";
+  const url = "https://www.douyin.com/video/7714363336838638763";
+  const key = storyKey({ rank: 1, original, url });
+  assert.ok(fallback.includes(original) && fallback.includes(url));
+  assert.ok(fallback.includes("https://api.hotlens.ai/brief/2026-12-06/douyin/" + key));
+  assert.match(fallback, /href="https:\/\/api\.hotlens\.ai\/brief"/);
+  assert.match(fallback, /AI-translated/);
+});
