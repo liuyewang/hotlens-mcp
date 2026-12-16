@@ -1,29 +1,7 @@
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { startIsolatedMcp } from "./helpers/isolated-mcp.mjs";
 
-/**
- * Proves the free tier works with no key at all.
- *
- * Runs from /tmp on purpose: `loadDotEnv` reads the current directory, so
- * starting anywhere inside the repo would pick up the developer's own .env and
- * quietly prove the opposite of what this test claims. The env is also scrubbed
- * of the two variable names that could supply a key.
- *
- * `fileURLToPath`, not `URL.pathname`: this repo lives under a Chinese path, and
- * the raw pathname arrives percent-encoded, which made node look for a file
- * literally named "%E7%83%AD...".
- */
-const pkgRoot = fileURLToPath(new URL("..", import.meta.url));
-const proc = spawn("node", [`${pkgRoot}dist/index.js`], {
-  cwd: "/tmp",
-  stdio: ["pipe", "pipe", "inherit"],
-  env: { ...process.env, HOTLENS_TOPHUB_KEY: "", tophub_data_key: "" },
-});
+const proc = startIsolatedMcp();
 
-// `news` and the WeChat board, not shopping/finance: those two verticals have
-// no snapshot published while the aggregator balance is empty, and a test that
-// asserts a vertical we know is unpublished would fail for a reason that has
-// nothing to do with the free tier working.
 const CASES = [
   { category: "news", limit: 3 },
   { category: "news", boards: 6, limit: 2 },

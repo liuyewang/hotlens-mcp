@@ -274,13 +274,8 @@ export function registerListHotTopics(server: McpServer): void {
           ...reading(outcome.items, lang),
         });
       } catch (err) {
-        // A configuration mistake must never be papered over with old data: if
-        // the user asked for a platform that needs a key, telling them about the
-        // key is the whole answer. Only a genuine fetch failure earns a fallback.
-        if (
-          err instanceof HotLensError &&
-          (err.code === "PLATFORM_NEEDS_KEY" || err.code === "UNKNOWN_PLATFORM")
-        ) {
+        // Unknown platforms cannot be answered by an archived ranking.
+        if (err instanceof HotLensError && err.code === "UNKNOWN_PLATFORM") {
           return errorContent(err.userMessage);
         }
 

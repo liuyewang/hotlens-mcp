@@ -15,13 +15,10 @@ import { loadDotEnv } from "../env.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { loadConfig } from "../config.js";
 import { buildSnapshots, SNAPSHOT_CATEGORIES, type SnapshotCategory } from "./build.js";
 import { uploadSnapshots, uploadConfigFromEnv } from "./upload.js";
 
-// Must run before loadConfig(): config reads process.env, and the .env loader
-// only fills variables that are not already set. Importing the module is not
-// enough -- it exports a function and does nothing on its own.
+// Only the publisher uses the aggregator credential. Shell settings take precedence.
 loadDotEnv();
 
 function arg(name: string): string | undefined {
@@ -30,8 +27,8 @@ function arg(name: string): string | undefined {
 }
 
 async function main(): Promise<void> {
-  const config = loadConfig();
-  if (!config.tophubKey) {
+  const key = process.env.HOTLENS_TOPHUB_KEY?.trim() || process.env.tophub_data_key?.trim();
+  if (!key) {
     throw new Error("No aggregator key. Set HOTLENS_TOPHUB_KEY or tophub_data_key in .env");
   }
 
@@ -59,7 +56,7 @@ async function main(): Promise<void> {
 
   const t0 = Date.now();
   const snapshots = await buildSnapshots({
-    key: config.tophubKey,
+    key,
     only,
     limitPerCategory,
     log: (line) => console.log(line),

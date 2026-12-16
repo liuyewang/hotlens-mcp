@@ -1,6 +1,6 @@
-import { spawn } from "node:child_process";
+import { startIsolatedMcp } from "./helpers/isolated-mcp.mjs";
 
-const proc = spawn("node", ["dist/index.js"], { stdio: ["pipe", "pipe", "inherit"] });
+const proc = startIsolatedMcp();
 
 /**
  * Checked by name, not by count. Adding a tool is normal and should not break

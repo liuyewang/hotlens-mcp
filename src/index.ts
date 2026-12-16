@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { readFileSync } from "node:fs";
-import { loadDotEnv } from "./env.js";
+import { loadReaderEnv } from "./env.js";
 import { registerCrossPlatformView } from "./tools/crossPlatformView.js";
 import { registerExplainTopic } from "./tools/explainTopic.js";
 import { registerGetHistory } from "./tools/getHistory.js";
@@ -10,7 +10,7 @@ import { registerListBoards } from "./tools/listBoards.js";
 import { registerListHotTopics } from "./tools/listHotTopics.js";
 
 // Load ./.env before any tool reads process.env. Client-provided env wins.
-loadDotEnv();
+loadReaderEnv();
 
 // Single source of truth: the published package version. A hardcoded string
 // drifts and then the handshake reports a version nobody released.

@@ -76,31 +76,6 @@ test("explain_topic degrades instead of throwing without a key", async () => {
   }
 });
 
-/**
- * Nothing is keyed-only any more.
- *
- * This test used to assert that WeChat answered with a "set HOTLENS_TOPHUB_KEY"
- * message. That premise was wrong: WeChat's public page parses to the same 30
- * items the paid API returns. Asserting the constants instead of the network
- * keeps the test honest and offline -- fetching for real would make CI depend on
- * the aggregator being up, and would pass for the wrong reason when it is not.
- */
-test("no platform requires the caller to bring a key", async () => {
-  const { TOPHUB_PLATFORMS, FREE_TIER_PLATFORMS } = await import("../src/types.js");
-  assert.equal(
-    TOPHUB_PLATFORMS.length,
-    0,
-    `nothing should need a key, but ${TOPHUB_PLATFORMS.join(", ")} still does`,
-  );
-  // The intent is "no platform asks the caller for a key", not "this specific
-  // board exists". WeChat 24h (WnBe01o371) was taken down upstream on
-  // 2026-12-03; our own WeChat scraper still serves that content through
-  // `board: "WxPub00001"` and `category: "general"`, with no key. Pinning this
-  // assertion to a hashid would have turned a dead upstream board into a red
-  // test that says nothing about the promise being kept.
-  assert.ok(FREE_TIER_PLATFORMS.length > 0, "the free tier must still cover at least one aggregator-only board");
-});
-
 test("an actually unknown platform lists what is available", async () => {
   const { fetchFromPlatforms } = await import("../src/sources/registry.js");
   let message = "";

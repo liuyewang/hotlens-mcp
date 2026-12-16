@@ -27,7 +27,9 @@ Pick three Weibo stories and give me each rank, English headline,
 one sentence of context and the source link. If Weibo is missing, say so.
 ```
 
-Public reads need no account or key. To use the five MCP tools locally, follow the steps below. You can also inspect the [Glama listing](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp).
+Public reads need no account or key. If an older directory asks for a TopHub key, leave it blank. Try `list_hot_topics` with `platform: "zhihu"` or `board: "WxPub00001"` for WeChat Official Accounts. Only the operator collecting the underlying snapshots needs the upstream credential.
+
+To use the five MCP tools locally, follow the steps below. You can also inspect the [Glama listing](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp).
 
 [![HotLens on Glama](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp/badge)](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp)
 
@@ -191,6 +193,8 @@ Check the returned edition date and cite `source_url` alongside each item's orig
 ---
 
 ## Enabling explanations (BYOK)
+
+The repository build imports only reader settings from a local `.env` for the MCP server. Client settings take precedence. Keep publisher credentials out of the MCP working directory and client environment. The archive and snapshot commands have separate configuration needs.
 
 Listing and cross-platform work with no configuration at all. Only `explain_topic` needs a model, because turning a headline into background requires generation, not lookup.
 

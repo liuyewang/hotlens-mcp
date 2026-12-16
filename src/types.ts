@@ -15,36 +15,7 @@ export const PLATFORM_IDS = [
 
 export type PlatformId = (typeof PLATFORM_IDS)[number];
 
-/**
- * Platforms that only work with the caller's own aggregator key.
- *
- * Empty as of 0.6.1. WeChat 24h used to live here on the belief that its page
- * was not readable without a key. That was a guess and it was wrong: the page
- * parses to the same 30 items the paid API returns, read counts included. Every
- * platform now works with no key at all. The constant stays so the
- * PLATFORM_NEEDS_KEY branch remains correct if a keyed-only source is added.
- */
-export const TOPHUB_PLATFORMS: PlatformId[] = [];
-
-/**
- * Platforms reached through the free tier at api.hotlens.ai.
- *
- * None of these need a key. The service holds one, the board is on its
- * allowlist, and the caller pays nothing. Local direct fetches were tried and
- * refused (Zhihu answers 401 on every hot-list endpoint), so the aggregator's
- * copy is the only source that works. If a caller does supply a key, their own
- * quota is used first and this tier is only the fallback.
- */
-export const FREE_TIER_PLATFORMS: PlatformId[] = ["zhihu"];
-
-/**
- * A board in the aggregator's catalogue.
- *
- * There are 800+ of these (measured 2026-12-02: eight pages of 100, still
- * full), covering 473 domains. Only nine are treated as first-class platforms
- * because only those can be reached without spending a paid call. The rest are
- * addressable by hashid when someone actually wants them.
- */
+/** A public board in the HotLens catalogue. */
 export interface Board {
   hashid: string;
   /** Site name, e.g. 知乎 */

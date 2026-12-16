@@ -1,7 +1,7 @@
 import { TtlCache } from "../cache.js";
 import { loadConfig } from "../config.js";
 import { AllSourcesFailedError, HotLensError, toUserMessage } from "../errors.js";
-import { PLATFORM_IDS, TOPHUB_PLATFORMS, type Board, type HotItem } from "../types.js";
+import { PLATFORM_IDS, type Board, type HotItem } from "../types.js";
 import { baidu } from "./baidu.js";
 import { bilibili } from "./bilibili.js";
 import { douyin } from "./douyin.js";
@@ -24,35 +24,11 @@ const freeAdapters: SourceAdapter[] = [
   hackernews,
 ];
 
-/**
- * Aggregator-only platforms the service serves for free.
- *
- * The board itself is in api.hotlens.ai's allowlist, so a caller with no key
- * still gets it: the request goes out, the service pays, the answer comes back.
- * Registered unconditionally — withholding them until a key exists is exactly
- * the friction this tier removes.
- */
-const FREE_TIER_SPEC_IDS = ["zhihu"];
-
-function freeTierAdapters(): SourceAdapter[] {
-  return tophubSpecs.filter((s) => FREE_TIER_SPEC_IDS.includes(s.id)).map(createTophubAdapter);
-}
-
-/**
- * Boards that only the caller's own key can reach. WeChat 24h is outside the
- * service's allowlist, so an unconfigured install never spends a call it cannot
- * make and never reports a warning it cannot fix.
- */
-function keyedAdapters(): SourceAdapter[] {
-  if (!loadConfig().tophubKey) return [];
-  return tophubSpecs.filter((s) => !FREE_TIER_SPEC_IDS.includes(s.id)).map(createTophubAdapter);
-}
-
+/** Public snapshot reads never consult the publisher's credentials. */
 export function getAdapters(): SourceAdapter[] {
-  return [...freeAdapters, ...freeTierAdapters(), ...keyedAdapters()];
+  return [...freeAdapters, ...tophubSpecs.map(createTophubAdapter)];
 }
 
-/** Platforms callable right now. Shorter than PLATFORM_IDS when no key is set. */
 export function availablePlatforms(): string[] {
   return getAdapters().map((a) => a.id);
 }
@@ -140,9 +116,7 @@ export async function fetchOne(
   deadlineMs?: number,
 ): Promise<{ items: HotItem[]; fromCache: boolean }> {
   const store = getCache();
-  // Keyed by source alone, not by source+limit. An agent typically asks for 20
-  // and then narrows to 5; keying on limit would re-fetch every source — and
-  // re-charge for every paid one — just because the slice changed.
+  // Reuse a deeper response when an agent narrows its requested limit.
   const key = adapter.id;
   const hit = store.get(key);
   if (hit && hit.servedLimit >= limit) {
@@ -161,7 +135,7 @@ export async function fetchOne(
       // Record how many items we actually hold, not how many were asked for.
       // The aggregator returns a full board whatever depth you request, so
       // storing `limit` made a later request for 30 look unsatisfied by a cache
-      // that already held 50 — and paid for the same board twice.
+      // that already held 50.
       store.set(key, { items, servedLimit: items.length });
       return items;
     } catch (err) {
@@ -195,19 +169,6 @@ export async function fetchFromPlatforms(
 ): Promise<FetchOutcome> {
   const selected = getAdapters().filter((a) => platforms.includes(a.id));
   if (selected.length === 0) {
-    // A platform can be absent for two reasons that need different answers: it
-    // does not exist, or it exists but needs a key this install does not have.
-    // Reporting the second as "no known platform was requested" tells the user
-    // to fix nothing.
-    const keyed = platforms.filter((p) => (TOPHUB_PLATFORMS as readonly string[]).includes(p));
-    if (keyed.length > 0) {
-      throw new HotLensError(
-        "PLATFORM_NEEDS_KEY",
-        `${keyed.join(", ")} ${keyed.length === 1 ? "is" : "are"} not enabled in this install. ` +
-          `Set HOTLENS_TOPHUB_KEY to unlock ${keyed.length === 1 ? "it" : "them"}. ` +
-          `Currently available: ${availablePlatforms().join(", ")}.`,
-      );
-    }
     throw new HotLensError(
       "UNKNOWN_PLATFORM",
       `Unknown platform. Available now: ${availablePlatforms().join(", ")}.`,
@@ -262,7 +223,7 @@ export async function fetchFromPlatforms(
 
 /**
  * Fetch one catalogue board by hashid, reusing the same cache and failure cache
- * as the core sources, so asking twice in one session is charged once.
+ * as the core sources to avoid redundant requests.
  *
  * Fifteen seconds, not the six-second fan-out deadline. That deadline exists so
  * one slow platform cannot hold a nine-platform answer hostage; a single board
