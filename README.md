@@ -301,13 +301,17 @@ Give it one raw title. Get back:
 
 ### `cross_platform_view`
 
-Is one event big everywhere, or only on one platform?
+Which boards mention the same name or phrase in their original titles?
 
 ```
 cross_platform_view({ query: "孙颖莎", limit: 30 })
 ```
 
-Returns each platform's rank for that topic, plus `platforms_silent`. A `null` rank means "not found in the scanned depth" — **not** proof of censorship. The response says so explicitly.
+Use the original wording. For example, search for `充电宝` to compare [two different questions about power banks](https://hotlens.ai/weibo-zhihu-power-banks). The tool searches the available snapshots, so a current search may no longer find those titles. Check the title, URL and capture time on each platform before combining results.
+
+Each matching row gives the highest-ranked matching title. `platforms_silent` means no title matched in the rows scanned. `platforms_unavailable` lists sources that failed. Neither tells you how people feel about the topic.
+
+**Version note.** npm 0.11.0 can match short terms within longer words, such as `US` in `house`. Check the returned title. The repository build matches two-letter Latin abbreviations as whole terms, so search for `OpenAI` separately from `AI`. It also reports `scanned` and `matches` per source. A failed source has zero scanned titles and an unknown match count (`null`).
 
 ### `get_history`
 

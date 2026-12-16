@@ -13,22 +13,33 @@ export function normalizeForMatch(input: string): string {
     .toLowerCase();
 }
 
-export function titleMatches(title: string, query: string): boolean {
+function titleMatcher(query: string) {
   const q = normalizeForMatch(query);
-  if (!q) return false;
-  return normalizeForMatch(title).includes(q);
+  if (!q) return null;
+  // Keep word boundaries before punctuation removal. Han characters may
+  // touch an abbreviation, but "house" and "U.S.A." are not matches for US.
+  if (/^[a-z]{2}$/.test(q)) {
+    const word = String.raw`[\p{Script=Latin}\p{Number}\p{Mark}_]`;
+    const abbreviation = new RegExp(String.raw`(?<!${word}|[a-z]\.)${q[0]}\.?${q[1]}(?!${word}|\.[a-z])`, "u");
+    return (title: string) => abbreviation.test(title.normalize("NFKC").toLowerCase());
+  }
+  return (title: string) => normalizeForMatch(title).includes(q);
+}
+
+export function titleMatches(title: string, query: string): boolean {
+  return titleMatcher(query)?.(title) ?? false;
 }
 
 export function registerCrossPlatformView(server: McpServer): void {
   server.tool(
     "cross_platform_view",
-    "Compare how the same topic ranks across platforms, to see who is amplifying it and who is ignoring it. Call this when the user asks whether an event is big in China, or whether different audiences care about the same thing.",
+    "Compare keyword matches in original board titles. Returns the highest-ranked match and scan depth per platform. Check each source before treating matches as the same event.",
     {
       query: z
         .string()
         .min(1)
         .describe(
-          "A keyword or phrase to look for, in Chinese or English. A person's name, an event, a product.",
+          "Use wording from the original title. English terms are not translated. Two-letter Latin terms match whole abbreviations.",
         ),
       limit: z
         .number()
@@ -40,26 +51,31 @@ export function registerCrossPlatformView(server: McpServer): void {
     },
     async ({ query, limit }) => {
       try {
+        const matches = titleMatcher(query);
+        if (!matches) throw new Error("Provide a keyword containing letters or numbers.");
         const platforms = availablePlatforms();
         const outcome = await fetchFromPlatforms(platforms, limit);
 
         const rows: CrossPlatformRow[] = platforms.map((platform) => {
           if (outcome.failed.includes(platform)) {
-            return { platform, rank: null, title: null, unavailable: true };
+            return { platform, rank: null, title: null, scanned: 0, matches: null, unavailable: true };
           }
           const scanned = outcome.items.filter(item => item.platform === platform);
-          const hit = scanned.find(item => titleMatches(item.title, query));
+          const hits = scanned.filter(item => matches(item.title));
+          const hit = hits[0];
           const sample = hit ?? scanned[0];
-          const times = {
+          const coverage = {
+            scanned: scanned.length,
+            matches: hits.length,
             fetched_at: sample?.fetched_at,
             source_fetched_at: sample?.source_fetched_at,
             stale: sample?.stale,
             degraded: sample?.degraded,
           };
-          if (!hit) return { platform, rank: null, title: null, ...times };
+          if (!hit) return { platform, rank: null, title: null, ...coverage };
           return {
             platform,
-            ...times,
+            ...coverage,
             rank: hit.rank,
             title: hit.title,
             ...(hit.heat ? { heat: hit.heat } : {}),
@@ -84,7 +100,7 @@ export function registerCrossPlatformView(server: McpServer): void {
           platforms_unavailable: rows.filter((r) => r.unavailable).map((r) => r.platform),
           rows,
           note:
-            "Each row has its own capture time when available. Top-level fetched_at is the oldest capture. platforms_silent means no match within the scanned depth. platforms_unavailable means the source did not answer. Neither establishes censorship.",
+            "Rows show the highest-ranked original title matching the query, plus counts of titles scanned and matched. Matches may concern different stories. Check sources before assuming the same event. Capture times may differ. Top-level fetched_at is the oldest capture. platforms_silent means no title matched within the scanned depth. platforms_unavailable means the source did not answer. Neither establishes censorship.",
         };
 
         return {

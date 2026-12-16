@@ -82,6 +82,9 @@ export interface DegradedExplanation {
 }
 
 export interface CrossPlatformRow {
+  scanned: number;
+  /** A failed source has no observation. */
+  matches: number | null;
   platform: PlatformId | string;
   fetched_at?: string;
   source_fetched_at?: string | null;

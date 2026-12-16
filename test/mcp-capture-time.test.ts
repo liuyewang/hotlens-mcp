@@ -417,3 +417,28 @@ test("local history keeps 36Kr lists separate across named and category queries"
     assert.ok(result.items.every((x: { board_hashid: string }) => x.board_hashid === b.hashid));
   }
 });
+
+test("cross-platform results disclose actual title coverage and avoid implying a common event", async t => {
+  let calls = 0;
+  const call = await connect(t, u => {
+    calls++;
+    if (u.pathname !== "/v1/boards/mproPpoq6O") throw new Error("unavailable");
+    const items = ["house prices", "U.S. sports", "US cinema"].map((title, i) =>
+      ({ title, rank: i + 1, url: "https://example.org/" + i }));
+    return { generated_at: generated, data: { source_fetched_at: captured, items } };
+  });
+  const result = await call({query: "US", limit: 30}, "cross_platform_view");
+  const row = result.rows.find((r: CrossPlatformRow) => r.platform === "zhihu");
+  assert.equal(row.rank, 2);
+  assert.equal(row.scanned, 3);
+  assert.equal(row.matches, 2);
+  assert.equal(result.best_rank, 2);
+  assert.equal(result.platforms_covering, 1);
+  assert.match(result.note, /same event/i);
+  assert.ok(result.rows.some((r: CrossPlatformRow) => r.unavailable));
+  assert.ok(result.rows.filter((r: CrossPlatformRow) => r.unavailable)
+    .every((r: CrossPlatformRow) => r.scanned === 0 && r.matches === null));
+  const before = calls;
+  await assert.rejects(call({query: " #! "}, "cross_platform_view"), /keyword/i);
+  assert.equal(calls, before);
+});

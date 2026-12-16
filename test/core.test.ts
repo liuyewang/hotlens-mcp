@@ -87,3 +87,15 @@ test("an actually unknown platform lists what is available", async () => {
   assert.match(message, /Unknown platform/);
   assert.match(message, /weibo/);
 });
+
+test("two-letter Latin terms match whole abbreviations, including inside Chinese text", async () => {
+  const { titleMatches } = await import("../src/tools/crossPlatformView.js");
+  for (const [title, query] of [["house", "US"], ["U.S.A.", "US"], ["U.S.A", "US"], ["U.S.A.", "SA"], ["suk说白小纯", "UK"], ["Viper EDG", "IP"],
+    ["people mountain people sea", "AI"], ["OpenAI", "AI"], ["AI2", "AI"], ["US_EU", "US"]]) {
+    assert.equal(titleMatches(title, query), false, title);
+  }
+  for (const [title, query] of [["国产ＡＩ工具", "ai"], ["OpenAI谈AI", "AI"], ["U.S. exports", "US"],
+    ["#AI#", "#AI"], ["国产IP热度", "IP"], ["英美 US", "U.S."], ["OpenAI", "OpenAI"]]) {
+    assert.equal(titleMatches(title, query), true, title);
+  }
+});
