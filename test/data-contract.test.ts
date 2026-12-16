@@ -256,3 +256,18 @@ test("service archive preserves source time and refuses to invent a collection t
     data: { source_fetched_at: null, items: raw },
   }), /collection time/);
 });
+
+test("archive refuses retained service rankings even when the request succeeds", async () => {
+  const { parseServiceBoard } = await import("../src/archive/fromService.js");
+  const data = {
+    source_fetched_at: "2026-12-03T01:00:00.000Z",
+    items: [{ rank: 1, title: "Previous capture", url: "https://example.com/1" }],
+  };
+  for (const flags of [{ stale: true }, { degraded: true }]) {
+    assert.throws(() => parseServiceBoard("weibo", { data: { ...data, ...flags } }), /stale|degraded/);
+  }
+  for (const availability of [{ status: "stale" }, { status: "unavailable" }, { status: "fresh", degraded: true }]) {
+    assert.throws(() => parseServiceBoard("weibo", { data, availability }), /stale|degraded|unavailable/);
+  }
+  assert.equal(parseServiceBoard("weibo", { data, availability: { status: "fresh" } }).length, 1);
+});

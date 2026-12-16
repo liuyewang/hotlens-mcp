@@ -14,8 +14,11 @@ export interface ServiceBoardResponse {
   error?: boolean;
   msg?: string;
   generated_at?: string;
+  availability?: { status?: string; degraded?: boolean };
   data?: {
     hashid?: string;
+    stale?: boolean;
+    degraded?: boolean;
     source_fetched_at?: string | null;
     items?: Array<Record<string, unknown>>;
   };
@@ -27,6 +30,15 @@ export function parseServiceBoard(platform: string, payload: ServiceBoardRespons
   if (payload.error || !raw?.length) throw new Error(payload.msg ?? "no items");
   if (payload.data?.hashid !== undefined && payload.data.hashid !== SERVICE_BOARDS[platform]) {
     throw new Error("Board identity mismatch");
+  }
+  // The public API can return a last-good copy with HTTP 200. Older
+  // responses omit these markers, so retain their timestamp checks below.
+  const availability = payload.availability;
+  if (payload.data?.stale || (availability?.status !== undefined && availability.status !== "fresh")) {
+    throw new Error("stale or unavailable board; skipping archive");
+  }
+  if (payload.data?.degraded || availability?.degraded) {
+    throw new Error("degraded board; skipping archive");
   }
   const sourceTime = validCaptureTime(payload.data?.source_fetched_at);
   const collectionTime = sourceTime ?? validCaptureTime(payload.generated_at);

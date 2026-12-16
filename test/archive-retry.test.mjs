@@ -46,8 +46,10 @@ test("same-day source and translation failures cannot replace a complete edition
       }
       const items = [1, 2].map(rank => ({rank,title:(mode === "sibling" && rank === 1 ? "recovered" : mode) + rank,url:"https://example.org/" + rank}));
       if (mode === "initial" && url.includes("mproPpoq6O")) items[0].title = "嫌犯被指伪造证据，如何看待？";
-      const status = mode === "source" && url.includes("KqndgxeLl9") ? 503 : 200;
-      return Response.json({ data: {source_fetched_at:"2025-12-10T14:00:00Z",items} }, {status});
+      const weibo = url.includes("KqndgxeLl9");
+      const status = mode === "source" && weibo ? 503 : 200;
+      const flags = {stale: weibo && mode === "stale", degraded: weibo && mode === "degraded"};
+      return Response.json({ data: {...flags,source_fetched_at:"2025-12-10T14:00:00Z",items} }, {status});
     };
   `);
   const cli = fileURLToPath(new URL("../src/archive/cli.ts", import.meta.url));
@@ -70,7 +72,7 @@ test("same-day source and translation failures cannot replace a complete edition
     ".hotlens/briefs/" + day.date + ".json"].map(file => readFileSync(join(root, file), "utf8"));
   const original = snapshot();
   assert.equal(JSON.parse(original[2]).boards.length, 4);
-  for (const mode of ["source", "model", "partial"]) {
+  for (const mode of ["source", "stale", "degraded", "model", "partial"]) {
     await assert.rejects(run(mode), e => e.code === 1 && /preserving/.test(e.stderr));
     assert.deepEqual(snapshot(), original);
   }
