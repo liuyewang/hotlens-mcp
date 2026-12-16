@@ -163,6 +163,8 @@ async function loadBrief(env: Env, date: string): Promise<BriefDay | null> {
   return (raw as BriefDay) ?? null;
 }
 
+const FEED_CACHE_CONTROL = "public, max-age=900";
+
 async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   // The feed has no per-user state. Ignore query strings and credentials in its cache key.
   const key = new Request("https://api.hotlens.ai/brief.xml?format=bilingual-v1");
@@ -179,20 +181,23 @@ async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise
     response = new Response(body, { headers: {
       ...CORS,
       "content-type": "application/rss+xml; charset=utf-8",
-      "cache-control": "public, max-age=900",
+      "cache-control": FEED_CACHE_CONTROL,
       "x-content-type-options": "nosniff",
       etag: `W/"${await sha256Hex(body)}"`,
     } });
     if (cache) ctx.waitUntil(cache.put(key, response.clone()).catch(() => undefined));
   }
-  const tag = response.headers.get("etag");
+  // Cache hits can inherit the zone browser TTL. Restore the feed policy
+  // for GET, HEAD and revalidation without resetting the cached response age.
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", FEED_CACHE_CONTROL);
+  const tag = headers.get("etag");
   const validators = request.headers.get("if-none-match")?.split(",").map(s => s.trim().replace(/^W\//, ""));
   if (tag && (validators?.includes("*") || validators?.includes(tag.replace(/^W\//, "")))) {
-    const headers = new Headers(response.headers);
     headers.delete("content-length");
     return new Response(null, { status: 304, headers });
   }
-  return request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response;
+  return new Response(request.method === "HEAD" ? null : response.body, { headers });
 }
 
 function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Response {

@@ -64,12 +64,23 @@ test("polling readers reuse the public feed and detect corrections under stable 
   const res = await read(data);
   const tag = res.headers.get("etag");
   assert.ok(tag);
-  assert.match(res.headers.get("cache-control")!, /max-age=/);
+  assert.equal(res.headers.get("cache-control"), "public, max-age=900");
+  assert.ok(cached);
+  // A zone-level browser TTL may replace the header on a cache hit.
+  cached.headers.set("cache-control", "public, max-age=14400");
+  cached.headers.set("age", "845");
+  const hit = await read({});
+  assert.equal(hit.headers.get("cache-control"), "public, max-age=900");
+  assert.equal(hit.headers.get("age"), "845");
+  assert.equal(hit.headers.get("etag"), tag);
+  assert.equal(await hit.text(), await res.text());
   const unchanged = await read({}, { headers: { "If-None-Match": tag } });
   assert.equal(unchanged.status, 304);
+  assert.equal(unchanged.headers.get("cache-control"), "public, max-age=900");
   assert.equal(await unchanged.text(), "");
   const head = await read({}, { method: "HEAD" });
   assert.equal(head.status, 200);
+  assert.equal(head.headers.get("cache-control"), "public, max-age=900");
   assert.equal(await head.text(), "");
   cached = undefined;
   data[day(1)].boards[0].items[0].title_en = "Corrected";
