@@ -200,6 +200,12 @@ export async function initLiveBrief(root, options = {}) {
     try {
       const view = await fetchBrief({ ...options, date });
       showDate(view.date);
+      const correction = document.querySelector("#brief-correction");
+      if (correction) {
+        const draft = new URL(correction.href);
+        draft.searchParams.set("title", "[Correction] " + view.date + " · ");
+        correction.href = draft.href;
+      }
       const generated = new Date(view.generatedAt);
       const webUrl = `https://hotlens.ai/?brief=${view.date}#brief`;
       const jsonUrl = `${BRIEF_URL}/${view.date}`;

@@ -33,6 +33,10 @@ Public reads need no account or key. To use the five MCP tools locally, follow t
 
 ---
 
+## Feedback
+
+[Suggest a correction](https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md) with the edition date, platform and rank. If you tried HotLens in an article, a class or an automated workflow, [share what happened](https://github.com/liuyewang/hotlens-mcp/issues/new?template=usage.md). An unfinished task is useful feedback too. GitHub issues are public. Leave out credentials and private details.
+
 ## Quick start
 
 Requires Node.js 18 or newer. Restart your MCP client after saving the configuration.

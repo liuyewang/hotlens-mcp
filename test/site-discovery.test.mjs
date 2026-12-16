@@ -45,3 +45,17 @@ test("readers and agents discover the same copyable RSS subscription URL", () =>
   assert.ok(home.includes('<a href="' + url + '"'));
   assert.ok(guide.includes(url));
 });
+
+test("readers can report a correction or share a real use through a public GitHub draft", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  for (const name of ["correction", "usage"]) {
+    const link = "https://github.com/liuyewang/hotlens-mcp/issues/new?template=" + name + ".md";
+    assert.ok(home.includes('href="' + link + '"'));
+    assert.ok(readme.includes("](" + link + ")"));
+    const template = readFileSync(new URL("../.github/ISSUE_TEMPLATE/" + name + ".md", import.meta.url), "utf8");
+    assert.match(template, /public/i);
+    assert.match(template, /private/i);
+    assert.match(template, name === "usage" ? /task[\s\S]*result[\s\S]*optional/i : /edition[\s\S]*rank[\s\S]*source/i);
+  }
+  assert.match(home, /GitHub issues are public/i);
+});

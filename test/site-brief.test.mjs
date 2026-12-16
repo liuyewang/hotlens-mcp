@@ -509,3 +509,25 @@ test("Cite keeps the original title and distinguishes board collection from gene
   rows[1].find(el => el.className === "cite-story").fire("click");
   assert.doesNotMatch(copied, /Board captured|Original:/);
 });
+
+test("correction drafts identify the loaded edition without forwarding visitor query parameters", async t => {
+  const { initLiveBrief } = await import("../site/brief.js");
+  const link = new FakeElement("a");
+  link.href = "https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md";
+  const status = new FakeElement("p");
+  installFakeDocument(status);
+  const query = document.querySelector;
+  document.querySelector = selector => selector === "#brief-correction" ? link : query(selector);
+  const prior = globalThis.location;
+  globalThis.location = { search: "?brief=2026-12-03&private=secret" };
+  t.after(() => {
+    delete globalThis.document;
+    if (prior) globalThis.location = prior;
+    else delete globalThis.location;
+  });
+  await initLiveBrief(new FakeElement("div"), { fetchImpl: async () => Response.json(mixedBrief) });
+  const result = new URL(link.href);
+  assert.equal(result.searchParams.get("template"), "correction.md");
+  assert.equal(result.searchParams.get("title"), "[Correction] 2026-12-03 · ");
+  assert.deepEqual([...result.searchParams.keys()], ["template", "title"]);
+});
