@@ -224,7 +224,10 @@ function briefStoryKey(item: BriefBoard["items"][number]): string {
   });
 }
 
-function publicItems(date: string, board: BriefBoard) {
+function publicItems(day: BriefDay, board: BriefBoard) {
+  const { date } = day;
+  const linkable = /^[a-z0-9_-]{1,64}$/.test(board.platform) &&
+    day.boards.filter(b => b.platform === board.platform).length === 1;
   const keys = board.items.map(briefStoryKey);
   const counts = new Map<string, number>();
   for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -237,7 +240,10 @@ function publicItems(date: string, board: BriefBoard) {
     gloss: item.gloss,
     ...publicCorrection(date, item.correction),
     url: item.url,
-    ...(counts.get(keys[i]) === 1 ? { story_url: base + keys[i] + "#story" } : {}),
+    ...(linkable && counts.get(keys[i]) === 1 ? {
+      story_url: base + keys[i] + "#story",
+      story_json_url: `https://api.hotlens.ai/brief/${date}/${board.platform}/${keys[i]}`,
+    } : {}),
     ...(item.heat ? { heat: item.heat } : {}),
   }));
 }
@@ -253,7 +259,7 @@ function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Respon
       boards: day.boards.map((board) => ({
         platform: board.platform,
         platform_en: board.platform_en,
-        items: publicItems(day.date, board),
+        items: publicItems(day, board),
       })),
     },
     200,

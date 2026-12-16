@@ -932,10 +932,16 @@ test("latest and dated API link to the same individual story as a browser citati
     const [first, second] = await read(suffix);
     assert.equal(first.url, url);
     assert.equal(first.story_url, "https://hotlens.ai/?brief=2026-12-10&board=weibo&story=19hj3vukir47r#story");
+    assert.equal(first.story_json_url, "https://api.hotlens.ai/brief/2026-12-10/weibo/19hj3vukir47r");
     assert.notEqual(first.story_url, second.story_url);
+    assert.notEqual(first.story_json_url, second.story_json_url);
   }
   day.boards[0].items.push(item);
   assert.equal((await read(""))[0].story_url, undefined);
+  assert.equal((await read(""))[0].story_json_url, undefined);
+  day.boards.push({ platform: "weibo", items: [item] });
+  assert.equal((await read(""))[1].story_json_url, undefined);
+  assert.equal((await read(""))[1].story_url, undefined);
 });
 
 test("single-story JSON returns one source and never silently substitutes a different story or edition", async () => {
