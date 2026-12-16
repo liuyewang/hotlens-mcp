@@ -135,6 +135,7 @@ blockquote {margin:12px 0; border-left:3px solid var(--blue); padding-left:18px;
 <p>The Dec 6–14 editions each contained 20 videos captured around 10 pm in Shanghai the previous evening. Four videos appeared on both Dec 14 and Dec 16. We excluded that comparison because Dec 15 was missing.</p>
 <p><a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/douyin-next-day.sql">Reproduce the eight comparisons in DuckDB</a> using the CSV above. Match the full video URL across edition dates exactly one day apart.</p>
 </section>
+<p>On Weibo, the same topic can return under a new name. See <a href="/weibo-hot-search-api#repeat">which Weibo search term repeated the next day</a> across the same eight pairs of editions.</p>
 <h2 id="plays">Does the play count mean lifetime views?</h2>
 <p>Don’t use it that way. For the video in the seven-date example above, the board showed <strong>11,667,749</strong> plays in the Dec 10 edition and <strong>8,158,153</strong> in the Dec 11 edition. Open ranks #9 and #20 above to see the original labels.</p>
 <p>Across the 40 next-day matches, the number beside <span lang="zh-Hans">次播放</span> (plays) fell 29 times and rose 11 times. The counting window is unknown. Subtracting the two numbers cannot tell you how many new views a video received.</p>

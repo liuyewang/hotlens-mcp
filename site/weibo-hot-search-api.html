@@ -59,6 +59,7 @@ ol li a {margin-top:10px}
 </ul>
 <p>Each edition used the previous evening’s snapshot. These observations cannot establish how long a topic stayed on the chart. For a study of duration, see the <a href="https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0286093">five-minute sampling method used in a 2023 PLOS ONE paper</a>.</p>
 <p><a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/weibo_repeats.py">Reproduce the comparison with Python</a>. The script reads nine public editions and stops if any are missing.</p>
+<p>How would the count change if you tracked videos? Our <a href="/douyin-rankings-dec-2026#next-day">Douyin comparison over the same eight pairs of editions</a> follows video IDs. Here we match the exact search term and URL.</p>
 <h2 id="python">Export the top 20 with Python</h2>
 <p>Save <a href="https://github.com/liuyewang/hotlens-mcp/blob/main/examples/weibo_snapshot.py">weibo_snapshot.py</a> in your working directory. Run it with Python 3.10 or later using only the standard library.</p>
 <pre><code>python3 weibo_snapshot.py --output weibo.jsonl</code></pre>

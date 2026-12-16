@@ -93,7 +93,7 @@ test("the bilingual comparison is discoverable and readable without JavaScript",
     const local = new Date(Date.parse(iso) + 8 * 3600_000).toISOString();
     assert.equal(label, "Dec " + local.slice(8, 10) + ", " + local.slice(11, 19) + " Shanghai");
   }
-  assert.equal(article.match(/lang="zh-Hans"/g)?.length, 4);
+  assert.equal(article.match(/<p lang="zh-Hans"/g)?.length, 4);
   assert.doesNotMatch(article, /<script\b(?![^>]*application\/ld\+json)/i);
 });
 
@@ -309,4 +309,17 @@ test("the unmounted reader has a sourced, explicitly dated example and no inert 
   assert.ok(fallback.includes("https://api.hotlens.ai/brief/2026-12-06/douyin/" + key));
   assert.match(fallback, /href="https:\/\/api\.hotlens\.ai\/brief"/);
   assert.match(fallback, /AI-translated/);
+});
+
+test("related studies and language examples have direct links to existing sections", () => {
+  const read = slug => readFileSync(new URL("../site/" + slug + ".html", import.meta.url), "utf8");
+  for (const [from, to, section] of [
+    ["douyin-rankings-dec-2026", "weibo-hot-search-api", "repeat"],
+    ["weibo-hot-search-api", "douyin-rankings-dec-2026", "next-day"],
+    ["weibo-phrases", "weibo-zhihu-power-banks", "weibo"],
+    ["weibo-zhihu-power-banks", "weibo-phrases", "changed"],
+  ]) {
+    assert.ok(read(from).includes('href="/' + to + '#' + section + '"'), from);
+    assert.equal(read(to).split('id="' + section + '"').length, 2, to);
+  }
 });
