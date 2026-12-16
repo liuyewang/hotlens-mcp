@@ -83,3 +83,19 @@ test("the bilingual comparison is discoverable and readable without JavaScript",
   assert.equal(article.match(/lang="zh-Hans"/g)?.length, 4);
   assert.doesNotMatch(article, /<script\b(?![^>]*application\/ld\+json)/i);
 });
+
+test("static readers can follow the dated Douyin example without running the brief app", () => {
+  const guide = readFileSync(new URL("../site/llms.txt", import.meta.url), "utf8");
+  const html = home.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
+  const fallback = html.match(/<noscript>([\s\S]*?)<\/noscript>/)?.[1] || "";
+  assert.match(fallback, /href="#douyin-history"/);
+  assert.match(fallback, /href="https:\/\/api\.hotlens\.ai\/brief\/2026-12-14"/);
+  assert.doesNotMatch(html, /Loading the latest English brief/);
+  assert.ok(guide.includes("https://hotlens.ai/#douyin-history"));
+  const example = html.match(/<div id="douyin-history">([\s\S]*?)<\/div>/)?.[1] || "";
+  for (const [day, rank] of [["06", 1], ["07", 11], ["08", 16]]) {
+    assert.ok(example.includes('href="https://api.hotlens.ai/brief/2026-12-' + day + '">#' + rank + ' '));
+  }
+  assert.match(example, /December 15 was unavailable/);
+  for (const text of [example, guide]) assert.ok(text.includes("examples/douyin-history.mjs"));
+});
