@@ -52,3 +52,16 @@ test("invalid ranges, errors and inconsistent rows cannot produce a partial coun
     await assert.rejects(history(first, first, async () => edition(first, items)), /invalid observation/);
   }
 });
+
+test("CSV preserves the full video URL, unknown capture and edition provenance without free text", async () => {
+  const data = await history(first, first, async () => edition(first, [{ ...row, title: "=1+1" }]));
+  const { rankCsv } = await import("../examples/douyin-history.mjs");
+  assert.equal(rankCsv(data), [
+    "edition,rank,video_url,captured_utc,generated_utc,edition_url",
+    [first, 1, row.url, "", first + "T01:10:00.000Z", "https://api.hotlens.ai/brief/" + first].join(","),
+    "",
+  ].join("\n"));
+  for (const source_fetched_at of ["2026-02-30T00:00:00Z", "2026-12-02T12:00:00", "2026-12-02Z"]) {
+    await assert.rejects(history(first, first, async () => edition(first, [{ ...row, source_fetched_at }])), /invalid observation/);
+  }
+});

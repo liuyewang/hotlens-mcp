@@ -3,7 +3,8 @@ import { pathToFileURL } from "node:url";
 
 const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date)
   && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date);
-const time = value => typeof value === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(value)
+const time = value => typeof value === "string" && validDate(value.slice(0, 10))
+  && /^.{10}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)
   ? Date.parse(value) : NaN;
 
 export async function history(first, last, get = fetch) {
@@ -45,7 +46,7 @@ export async function history(first, last, get = fetch) {
       seen.add(id);
       if (!byId.has(id)) byId.set(id, { id, url: item.url, appearances: [] });
       byId.get(id).appearances.push({
-        edition: date, source, captured, rank: item.rank, heat: item.heat ?? null,
+        edition: date, source, generated: brief.generated_at, captured, rank: item.rank, heat: item.heat ?? null,
         title: item.title, title_en: item.title_en,
       });
       observations++;
@@ -58,7 +59,24 @@ export async function history(first, last, get = fetch) {
     videosWithDifferentRanks: observations ? changed.length : null, videos };
 }
 
+// Only validated fields from history(). Omit free text and keep long IDs inside URLs.
+export function rankCsv(report) {
+  if (!report.observations) throw Error("No Douyin observations available.");
+  const rows = report.videos.flatMap(video => video.appearances.map(a => [
+    a.edition, a.rank, video.url, a.captured ? new Date(a.captured).toISOString() : "",
+    new Date(a.generated).toISOString(), a.source,
+  ]));
+  rows.sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]);
+  return "edition,rank,video_url,captured_utc,generated_utc,edition_url\n"
+    + rows.map(row => row.join(",")).join("\n") + "\n";
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const report = await history(process.argv[2], process.argv[3]);
-  console.log(JSON.stringify(report, null, 2));
+  if (process.argv[4] === "--csv") {
+    for (const gap of report.gaps) console.error(gap.date + ": " + gap.reason);
+    process.stdout.write(rankCsv(report));
+  } else {
+    console.log(JSON.stringify(report, null, 2));
+  }
 }

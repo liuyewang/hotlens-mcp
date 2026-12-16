@@ -109,3 +109,34 @@ test("the homepage and recovery page request the current home stylesheet", async
     assert.ok(html.includes(`href="/home.css?v=${version}"`), "Update home.css?v=" + version);
   }
 });
+
+test("downloadable Douyin observations reproduce the published sample without rounding IDs", () => {
+  const file = "douyin-ranks-2026-12-06-to-16.csv";
+  assert.ok(home.includes('href="/' + file + '" download'));
+  for (const path of ["../README.md", "../site/llms.txt"]) {
+    assert.ok(readFileSync(new URL(path, import.meta.url), "utf8").includes("https://hotlens.ai/" + file));
+  }
+  const [header, ...rows] = readFileSync(new URL("../site/" + file, import.meta.url), "utf8").trim().split(/\r?\n/);
+  assert.equal(header, "edition,rank,video_url,captured_utc,generated_utc,edition_url");
+  assert.equal(rows.length, 199);
+  const ranks = new Map();
+  const editions = new Set();
+  const seen = new Set();
+  for (const line of rows) {
+    const [day, rank, url, capture, generated, source] = line.split(",");
+    assert.match(day, /^2026-12-(0[6-9]|1[0-46])$/);
+    assert.match(rank, /^[1-9]\d*$/);
+    assert.match(url, /^https:\/\/www\.douyin\.com\/video\/\d{19}$/);
+    assert.equal(source, "https://api.hotlens.ai/brief/" + day);
+    assert.ok(Date.parse(capture) <= Date.parse(generated));
+    assert.ok(!seen.has(day + url));
+    editions.add(day);
+    seen.add(day + url);
+    if (!ranks.has(url)) ranks.set(url, new Set());
+    ranks.get(url).add(rank);
+  }
+  assert.equal(editions.size, 10);
+  assert.equal(ranks.size, 152);
+  assert.equal([...ranks.values()].filter(set => set.size > 1).length, 36);
+  assert.deepEqual([...ranks.get("https://www.douyin.com/video/7714363336838638763")], ["1", "11", "16"]);
+});

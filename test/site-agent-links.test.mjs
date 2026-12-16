@@ -13,6 +13,10 @@ test("agents get a text guide to the public brief and source timestamps", () => 
   assert.ok(guide.includes("source_fetched_at"));
   for (const [, url] of guide.matchAll(/\]\((https:\/\/hotlens\.ai\/[^)]*)\)/g)) {
     const page = new URL(url);
+    if (page.pathname.endsWith(".csv")) {
+      assert.match(read(page.pathname.slice(1)), /^edition,rank,video_url,captured_utc,generated_utc,edition_url\r?\n/);
+      continue;
+    }
     const html = read((page.pathname.slice(1) || "index") + ".html");
     assert.ok(html.includes('rel="canonical" href="' + page.origin + page.pathname + '"'), url);
     if (page.hash) assert.ok(html.includes('id="' + page.hash.slice(1) + '"'), url);

@@ -245,6 +245,8 @@ node examples/douyin-history.mjs 2026-12-06 2026-12-16 > douyin-history.json
 
 On December 16, 2026, the ten available editions in this window contained 199 Douyin entries for 152 distinct videos. **36 videos appeared at more than one rank.** December 15 was unavailable. This sample covers only the videos selected for the English brief. Gaps tell us nothing about a video's rank between captures.
 
+[Download the 199 observations as CSV](https://hotlens.ai/douyin-ranks-2026-12-06-to-16.csv) for a spreadsheet. Group by `video_url` to preserve the full 19-digit ID. Count distinct ranks per URL to find videos that changed rank. Cite the edition link and `captured_utc` alongside the original video URL. The separate `generated_utc` column dates the brief. To regenerate the table, add `--csv` after the end date and redirect to a .csv file. Missing editions are reported on stderr. A blank capture time means unknown.
+
 The JSON groups appearances by video ID, kept as a string. Each appearance includes the dated source, original and English headlines, rank, raw metric label and capture time. Use `captured` for the board observation. Video publication times are unknown. Check `gaps` before comparing dates. If no edition supplies a Douyin board, the three sample counts are null.
 
 ### Read a sourced headline in Python
