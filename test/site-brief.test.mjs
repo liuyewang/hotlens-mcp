@@ -1140,3 +1140,18 @@ test("all public feedback routes disclose the GitHub sign-in before navigation",
       /GitHub issues are public.*sign in/i, name);
   }
 });
+
+test("a compact Chinese film title finds spaced sequel numbers but preserves exact quotes and ranks", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const originals = ["如何评价《流浪地球 3》首支片段？", "【流浪地球3丨「蚂蚁」片段】",
+    "《流浪地球 30》", "流浪地球电影 3 部", "流浪地球 ３ 上映"];
+  const items = originals.map((original, i) => ({
+    title: "Film", original, rank: i + 1, gloss: "", url: "https://example.org/" + i,
+  }));
+  const search = createSearch({date: "2026-12-02", boards: [{platform: "zhihu", items}]});
+  const { results } = await search("流浪地球3");
+  assert.deepEqual(results.map(r => r.item.rank), [1,2,5]);
+  assert.equal(results[0].item.original, originals[0]);
+  assert.deepEqual((await search('"流浪地球3"')).results.map(r => r.item.rank), [2]);
+  assert.deepEqual((await search('"流浪地球 3"')).results.map(r => r.item.rank), [1,5]);
+});

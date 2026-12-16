@@ -313,6 +313,16 @@ Each matching row gives the highest-ranked matching title. `platforms_silent` me
 
 **Version note.** npm 0.11.0 can match short terms within longer words, such as `US` in `house`. Check the returned title. The repository build matches two-letter Latin abbreviations as whole terms, so search for `OpenAI` separately from `AI`. It also reports `scanned` and `matches` per source. A failed source has zero scanned titles and an unknown match count (`null`).
 
+**Three rankings, two questions and one video.** Open [the December 14 brief](https://hotlens.ai/?brief=2026-12-14#brief) and search for `流浪地球3` (The Wandering Earth 3). The seven-day window includes the December 10 edition. On December 9 at 22:00 Beijing time, the two boards were captured about 19 seconds apart.
+
+| Board and rank | What readers could open |
+| --- | --- |
+| [Zhihu #2](https://api.hotlens.ai/brief/2026-12-10/zhihu/1xatgegmp0hn3) | A question asking what people thought of the first clip |
+| [Zhihu #17](https://api.hotlens.ai/brief/2026-12-10/zhihu/2hbdg40cn2bil) | A separate question about naming the two parts |
+| [Bilibili #12](https://api.hotlens.ai/brief/2026-12-10/bilibili/2zxn10o8nh772) | A video titled “Ants” |
+
+The highest Zhihu match alone misses the naming debate. The two boards rank different kinds of content, so comparing #2 with #12 cannot tell you which audience liked the film more.
+
 ### `get_history`
 
 By default this tool stays offline. Call it without arguments to list local dates, or pass a date to read a local snapshot. Local English output requires a previously generated brief. Keep `HOTLENS_ARCHIVE_DIR` and `HOTLENS_BRIEF_DIR` separate. Both use the same dated filenames. The defaults are `~/.hotlens/archive` and `~/.hotlens/briefs`.

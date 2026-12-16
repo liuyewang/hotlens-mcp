@@ -34,6 +34,7 @@ For a single story, link to `story_url` when present and retain `url` as the ori
 - [Cite the December Douyin dataset](https://hotlens.ai/douyin-rankings-dec-2026#cite) with RIS or BibTeX. For one rank, include the video URL, capture time and dated edition. [SUGAR import instructions](https://github.com/liuyewang/hotlens-mcp#import-douyin-rankings-into-sugar) preserve repeated observations.
 
 - [Three Weibo expressions in context](https://hotlens.ai/weibo-phrases). Chinese originals, pinyin, English readings and dated ranking links for 头都大了, 变味 and 人间富贵花. The examples illustrate language use.
+- The Wandering Earth 3 (流浪地球3), December 10 edition. Compare [the clip question](https://api.hotlens.ai/brief/2026-12-10/zhihu/1xatgegmp0hn3), [the naming question](https://api.hotlens.ai/brief/2026-12-10/zhihu/2hbdg40cn2bil) and [the video](https://api.hotlens.ai/brief/2026-12-10/bilibili/2zxn10o8nh772). The boards were captured about 19 seconds apart. A shared film title does not make the ranks measures of the same audience response.
 - [Compare Weibo and Zhihu headlines in English](https://hotlens.ai/weibo-zhihu-power-banks). Four dated examples with original Chinese text, board ranks and source links. This case study concerns wording, not current flight rules.
 
 - [Browse Chinese boards](https://hotlens.ai/boards) for original headlines and capture times.

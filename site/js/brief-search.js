@@ -69,6 +69,13 @@ const compounds = ["micro-drama", "micro-dramas", "live-stream", "on-stage", "ha
 // Test each occurrence so a partial hit in "retail" cannot hide a later "AI".
 function termMatcher(term, quoted) {
   if (!quoted && !/^[a-z]{2}$/.test(term)) {
+    // Chinese boards may insert a space before a sequel number. Retain
+    // source spacing for display and quoted searches, and keep 3 apart from 30.
+    const numbered = /^(\p{Script=Han}+)([0-9]+)$/u.exec(term);
+    if (numbered) {
+      const pattern = new RegExp(numbered[1] + " ?" + numbered[2] + "(?![0-9])", "u");
+      return text => pattern.test(text);
+    }
     const spelling = term.replace(/‐/g, "-");
     const compound = compounds.find(word => word === spelling || word.replace("-", "") === spelling);
     if (!compound) return text => text.includes(term);
