@@ -26,11 +26,12 @@ export function renderFeed(editions: Edition[]): string | null {
       headline ||= `${board.platform_en} #${story.rank} · ${story.title_en.trim()}`;
       const original = typeof story.title === "string" && story.title.trim()
         ? `<br>\n<span lang="zh-Hans">${escapeText(story.title.trim())}</span>` : "";
-      return `<p>${escapeText(board.platform_en)} #${story.rank} · <a href="${escapeText(story.url)}">${escapeText(story.title_en)}</a>${original}</p>\n`;
+      return `<p>${escapeText(board.platform_en)} #${story.rank}: <a href="${escapeText(story.url)}">${escapeText(story.title_en)}</a>${original}</p>\n`;
     }).join("");
     if (!preview) return "";
     // Readers parse the XML description first and render its value as HTML.
-    const description = preview + `<p>AI-generated English headlines. Check the original sources. <a href="${link}">Read the full brief</a></p>`;
+    // Plain-text readers can truncate summaries before the last board.
+    const description = "<p>AI-translated.</p>\n" + preview + `<p>Check the original sources. <a href="${link}">Read the full brief</a></p>`;
     return `<item>
 <title>${escapeText(headline)} · ${day.date}</title>
 <link>${link}</link>

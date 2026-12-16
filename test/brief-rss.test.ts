@@ -24,6 +24,9 @@ test("RSS uses dated edition links and a sourced preview per board, skipping gap
   assert.match(res.headers.get("content-type")!, /application\/rss\+xml/);
   const body = await res.text();
   assert.equal(body.match(/<item>/g)?.length, 2);
+  for (const item of body.split("<item>").slice(1)) {
+    assert.match(item.split("<description>")[1].slice(0, 60), /^&lt;p&gt;AI-translated\./);
+  }
   assert.ok(body.indexOf(day(1)) < body.indexOf(day(3)));
   assert.ok(body.includes('<guid isPermaLink="true">https://hotlens.ai/?brief=' + day(1) + '#brief</guid>'));
   assert.ok(body.includes(new Date(day(1) + "T01:10:00Z").toUTCString()));

@@ -311,6 +311,18 @@ for board in brief["boards"]:
 
 To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotlens.ai/brief.xml). Each entry previews one headline per covered board. Its title highlights the first available story. The dated link identifies the full edition.
 
+### Follow the brief in TrendRadar
+
+If you already use [TrendRadar](https://github.com/sansan0/TrendRadar), enable RSS and append this item under `rss.feeds` in [config/config.yaml](https://github.com/sansan0/TrendRadar/blob/c4dd6063814018585399bcbc3d1a3d06c02bc7aa/config/config.yaml). Keep your existing feeds and match their indentation.
+
+```yaml
+    - id: "hotlens"
+      name: "HotLens"
+      url: "https://api.hotlens.ai/brief.xml"
+```
+
+After the next fetch, try searching RSS for `Douyin`. Each match opens a dated edition with original links. TrendRadar’s [parser](https://github.com/sansan0/TrendRadar/blob/c4dd6063814018585399bcbc3d1a3d06c02bc7aa/trendradar/crawler/rss/parser.py) limits summaries to 500 characters by default. A missing keyword can simply mean the preview ended early. For full coverage of the selected stories, use the [brief JSON](https://api.hotlens.ai/brief).
+
 ---
 
 ## How to cite HotLens
