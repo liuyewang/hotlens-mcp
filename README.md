@@ -21,6 +21,8 @@ Use **Cite** beside a story to copy its original headline, board capture time wh
 
 For scripts, open an item’s `story_json_url` in the [brief JSON](https://api.hotlens.ai/brief) to verify that single ranking. Share `story_url` with readers and keep `url` for the original source. If the story links are missing, cite the dated edition.
 
+**Using an OpenAPI client?** Import [https://hotlens.ai/openapi.json](https://hotlens.ai/openapi.json) without credentials. Try `getBriefStory` with `date=2026-12-10`, `platform=zhihu` and `key=1xatgegmp0hn3`. Check the [expected record](https://api.hotlens.ai/brief/2026-12-10/zhihu/1xatgegmp0hn3) for the original question, rank 2 and a correction. For another story, copy the three segments after `/brief/` in its `story_json_url`. Both `getLatestBrief` and `getDatedBrief` return a full edition, which may exceed a small tool response limit.
+
 Use **Browse** to compare the original headlines and capture times across boards. Favorites stay in this browser. The brief covers a selection of stories, so many board items have no English text.
 
 **Looking for Weibo Hot Search?** [Open the latest five Chinese search terms](https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=5) or [export a snapshot with Python](https://hotlens.ai/weibo-hot-search-api#python). Check the capture time and skip stale or degraded snapshots for current rankings. The English brief may cover an earlier capture.

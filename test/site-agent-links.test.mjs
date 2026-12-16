@@ -11,8 +11,13 @@ test("agents get a text guide to the public brief and source timestamps", () => 
   assert.ok(guide.includes("(https://api.hotlens.ai/brief)"));
   assert.ok(guide.includes("(https://api.hotlens.ai/v1/categories)"));
   assert.ok(guide.includes("source_fetched_at"));
+  assert.ok(guide.includes("(https://hotlens.ai/openapi.json)"));
   for (const [, url] of guide.matchAll(/\]\((https:\/\/hotlens\.ai\/[^)]*)\)/g)) {
     const page = new URL(url);
+    if (page.pathname === "/openapi.json") {
+      assert.equal(JSON.parse(read("openapi.json")).openapi, "3.1.0");
+      continue;
+    }
     if (page.pathname.endsWith(".csv")) {
       const header = page.pathname === "/douyin-evening-captures-2026-12-14-to-15.csv"
         ? "captured_utc,rank,video_url" : "edition,rank,video_url,captured_utc,generated_utc,edition_url";

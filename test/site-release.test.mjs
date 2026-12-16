@@ -57,7 +57,7 @@ test("release verification follows the public sitemap and checks agent guidance 
     const slug = new URL(address).pathname.slice(1) || "index";
     assert.deepEqual(files.get(address), read(slug + ".html"), address);
   }
-  for (const name of ["llms.txt", "robots.txt", "sitemap.xml", "sitemap.css", "boards-manifest.json",
+  for (const name of ["llms.txt", "openapi.json", "robots.txt", "sitemap.xml", "sitemap.css", "boards-manifest.json",
     "douyin-ranks-2026-12-06-to-16.csv", "douyin-evening-captures-2026-12-14-to-15.csv",
     "douyin-rankings-dec-2026.ris"]) {
     assert.deepEqual(files.get("https://hotlens.ai/" + name), read(name), name);

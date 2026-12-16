@@ -28,7 +28,7 @@ export function releaseFiles() {
     const slug = name === "index.html" ? "" : name.replace(/\.html$/, "");
     add(new URL("/" + slug, origin), "/" + name);
   }
-  for (const name of ["llms.txt", "robots.txt", "sitemap.xml", "sitemap.css", "boards-manifest.json"]) {
+  for (const name of ["llms.txt", "openapi.json", "robots.txt", "sitemap.xml", "sitemap.css", "boards-manifest.json"]) {
     add(new URL("/" + name, origin));
   }
   return files;
