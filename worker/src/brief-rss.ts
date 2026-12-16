@@ -3,7 +3,7 @@ interface Edition {
   generated_at: string;
   boards: Array<{
     platform_en: string;
-    items: Array<{ rank: number; title_en: string; url: string }>;
+    items: Array<{ rank: number; title?: string; title_en: string; url: string }>;
   }>;
 }
 
@@ -16,19 +16,23 @@ export function renderFeed(editions: Edition[]): string | null {
   const items = editions.map(day => {
     if (!Number.isFinite(Date.parse(day.generated_at)) || !Array.isArray(day.boards)) return "";
     const link = "https://hotlens.ai/?brief=" + day.date + "#brief";
+    let headline = "";
     const preview = day.boards.map(board => {
       if (!board?.platform_en || typeof board.platform_en !== "string" || !Array.isArray(board.items)) return "";
       const story = board.items.find(item =>
         Number.isInteger(item?.rank) && item.rank > 0 && typeof item.title_en === "string" &&
         item.title_en.trim() && typeof item.url === "string" && /^https:\/\//i.test(item.url) && URL.canParse(item.url));
       if (!story) return "";
-      return `<p>${escapeText(board.platform_en)} #${story.rank} · <a href="${escapeText(story.url)}">${escapeText(story.title_en)}</a></p>`;
+      headline ||= `${board.platform_en} #${story.rank} · ${story.title_en.trim()}`;
+      const original = typeof story.title === "string" && story.title.trim()
+        ? `<br>\n<span lang="zh-Hans">${escapeText(story.title.trim())}</span>` : "";
+      return `<p>${escapeText(board.platform_en)} #${story.rank} · <a href="${escapeText(story.url)}">${escapeText(story.title_en)}</a>${original}</p>\n`;
     }).join("");
     if (!preview) return "";
     // Readers parse the XML description first and render its value as HTML.
     const description = preview + `<p>AI-generated English headlines. Check the original sources. <a href="${link}">Read the full brief</a></p>`;
     return `<item>
-<title>China trends in English · ${day.date}</title>
+<title>${escapeText(headline)} · ${day.date}</title>
 <link>${link}</link>
 <guid isPermaLink="true">${link}</guid>
 <pubDate>${new Date(day.generated_at).toUTCString()}</pubDate>
@@ -42,7 +46,7 @@ export function renderFeed(editions: Edition[]): string | null {
 <link>https://hotlens.ai/#brief</link>
 <atom:link href="https://api.hotlens.ai/brief.xml" rel="self" type="application/rss+xml"/>
 <language>en</language>
-<description>One headline from each covered board, with links to the sources and the full daily brief.</description>
+<description>One English headline per covered board, with original wording when available and links to the sources and the full daily brief.</description>
 ${items.join("\n")}
 </channel></rss>`;
 }

@@ -78,3 +78,24 @@ test("polling readers reuse the public feed and detect corrections under stable 
   assert.notEqual(changed.headers.get("etag"), tag);
   assert.ok((await changed.text()).includes("Corrected"));
 });
+
+test("title-only readers see the first usable headline with its real board rank and edition date", async () => {
+  const sample = edition(day(1));
+  sample.boards.unshift({ platform: "missing", platform_en: "Missing", items: [] });
+  const body = await (await read({ [day(1)]: sample })).text();
+  assert.ok(body.includes(`<title>Weibo #2 · A &amp; B &lt;news&gt;📰 · ${day(1)}</title>`));
+  assert.ok(body.includes(`<guid isPermaLink="true">https://hotlens.ai/?brief=${day(1)}#brief</guid>`));
+});
+
+test("the RSS preview pairs each English headline with its own safely encoded original when available", async () => {
+  const sample = edition(day(1));
+  Object.assign(sample.boards[0].items[0], { title: "原题 <b> & 新闻" });
+  sample.boards.push({ platform: "zhihu", platform_en: "Zhihu", items: [
+    { rank: 1, title_en: "Question", url: "https://example.org/q" },
+  ] });
+  const body = await (await read({ [day(1)]: sample })).text();
+  assert.ok(body.includes('&lt;span lang=&quot;zh-Hans&quot;&gt;原题 &amp;lt;b&amp;gt; &amp;amp; 新闻&lt;/span&gt;'));
+  assert.equal(body.match(/zh-Hans/g)?.length, 1);
+  assert.match(body, /&lt;\/p&gt;\s+&lt;p&gt;Zhihu #1/);
+  assert.doesNotMatch(body, /undefined|<b>/);
+});

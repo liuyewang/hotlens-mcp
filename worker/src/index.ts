@@ -165,7 +165,7 @@ async function loadBrief(env: Env, date: string): Promise<BriefDay | null> {
 
 async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   // The feed has no per-user state. Ignore query strings and credentials in its cache key.
-  const key = new Request("https://api.hotlens.ai/brief.xml");
+  const key = new Request("https://api.hotlens.ai/brief.xml?format=bilingual-v1");
   const cache = globalThis.caches?.default;
   let response = await cache?.match(key).catch(() => undefined);
   if (!response) {
