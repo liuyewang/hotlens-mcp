@@ -99,3 +99,13 @@ test("static readers can follow the dated Douyin example without running the bri
   assert.match(example, /December 15 was unavailable/);
   for (const text of [example, guide]) assert.ok(text.includes("examples/douyin-history.mjs"));
 });
+
+test("the homepage and recovery page request the current home stylesheet", async () => {
+  const { createHash } = await import("node:crypto");
+  const css = readFileSync(new URL("../site/home.css", import.meta.url));
+  const version = createHash("sha256").update(css).digest("hex").slice(0, 12);
+  const recovery = readFileSync(new URL("../site/404.html", import.meta.url), "utf8");
+  for (const html of [home, recovery]) {
+    assert.ok(html.includes(`href="/home.css?v=${version}"`), "Update home.css?v=" + version);
+  }
+});

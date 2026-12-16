@@ -110,7 +110,7 @@ pre, .install-box { padding: 16px; border-radius: 15px; color: var(--ink); backg
 .install-box { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); max-width: 560px; }
 .install-box code { margin-right: auto; overflow-x: auto; white-space: nowrap; }
 #copy-status { font-size: 14px; margin: 0; }
-#douyin-history { scroll-margin-top: 96px; margin-block: 32px; }
+#douyin-history { scroll-margin-top: 12px; margin-block: 32px; }
 .reference { padding-block: 28px; }
 .reference > details > summary { font-size: 17px; }
 .reference + .reference { border-top: 1px solid var(--line); padding-block: 44px; }
