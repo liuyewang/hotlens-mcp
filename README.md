@@ -408,6 +408,8 @@ On December 16, 2026, the ten available editions in this window contained 199 Do
 
 The JSON groups appearances by video ID, kept as a string. Each appearance includes the dated source, original and English headlines, rank, raw metric label and capture time. Use `captured` for the board observation. Video publication times are unknown. Check `gaps` before comparing dates. If no edition supplies a Douyin board, the three sample counts are null.
 
+When quoting an AI-translated headline, include that appearance’s `correction.date` and `correction.note` if present. Open `story_url` to read it or `story_json_url` to check the record. If the pair is missing, use `source` for the edition. A correction belongs to that edition even when the same video appears on other days. The CSV omits headline text and editorial notes.
+
 **Can I use Douyin’s play labels as lifetime views?** The [same video can show a smaller number the next day](https://hotlens.ai/douyin-rankings-dec-2026#plays). In the December sample, 29 of 40 consecutive-edition matches showed a lower count and 11 showed a higher one. The counting window is unknown. Avoid estimating new views or qualifying videos for a lifetime-view threshold from these labels.
 
 The JSON field `nextDayPlayLabels` compares adjacent calendar editions for the same video. Only integer labels ending in 次播放 with increasing capture timestamps qualify. Other pairs count as `unknown`. The field is null if there are no adjacent matches. Each pair counts once, even when the video also appears in another pair.

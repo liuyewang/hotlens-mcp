@@ -82,3 +82,32 @@ test("compare only exact play labels on consecutive editions with advancing capt
   const empty = await history(first, first, async () => new Response(null, {status:404}));
   assert.equal(empty.nextDayPlayLabels, null);
 });
+
+test("a correction and its citation belong to one appearance, not every appearance of a video", async () => {
+  const correction = { date: "2026-12-16", note: "The cost was for modifications." };
+  const story_url = "https://hotlens.ai/?brief=" + first + "&board=douyin&story=abc#story";
+  const story_json_url = "https://api.hotlens.ai/brief/" + first + "/douyin/abc";
+  const cited = { ...row, story_url, story_json_url };
+  const responses = [
+    edition(first, [{ ...cited, correction: { ...correction, internal: true } }]),
+    edition("2026-12-07", [cited]),
+  ];
+  const report = await history(first, "2026-12-07", async () => responses.shift());
+  const [a, b] = report.videos[0].appearances;
+  assert.deepEqual(a.correction, correction);
+  assert.equal(a.story_url, story_url);
+  assert.equal(a.story_json_url, story_json_url);
+  assert.equal(b.correction, undefined);
+  assert.equal(b.story_url, undefined);
+  assert.equal(b.story_json_url, undefined);
+  assert.equal(b.source, "https://api.hotlens.ai/brief/2026-12-07");
+});
+
+test("never silently export a corrected headline with an unusable note", async () => {
+  for (const correction of [
+    { date: "2026-12-05", note: "Too early" }, { date: "2026-12-32", note: "Invalid" },
+    { date: first, note: " " }, { date: first, note: 3 },
+  ]) {
+    await assert.rejects(history(first, first, async () => edition(first, [{ ...row, correction }])), /invalid correction/);
+  }
+});

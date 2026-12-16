@@ -27,6 +27,25 @@ function comparePlayLabels(videos) {
   return Object.values(counts).some(Boolean) ? counts : null;
 }
 
+function citation(item, date, source) {
+  const result = {};
+  if (item.correction != null) {
+    const { date: revised, note } = item.correction;
+    if (typeof revised !== "string" || !validDate(revised) || revised < date ||
+        typeof note !== "string" || !note.trim()) throw Error(date + ": invalid correction");
+    result.correction = { date: revised, note: note.trim() };
+  }
+  // Keep the edition source as fallback for older or inconsistent link pairs.
+  const key = typeof item.story_json_url === "string" && item.story_json_url.split("/").pop();
+  if (key && /^[a-z0-9]{1,13}$/.test(key) &&
+      item.story_json_url === source + "/douyin/" + key &&
+      item.story_url === `https://hotlens.ai/?brief=${date}&board=douyin&story=${key}#story`) {
+    result.story_url = item.story_url;
+    result.story_json_url = item.story_json_url;
+  }
+  return result;
+}
+
 export async function history(first, last, get = fetch) {
   const days = 1 + (Date.parse(last) - Date.parse(first)) / 86400000;
   if (!validDate(first) || !validDate(last) || days < 1 || days > 14) {
@@ -67,7 +86,7 @@ export async function history(first, last, get = fetch) {
       if (!byId.has(id)) byId.set(id, { id, url: item.url, appearances: [] });
       byId.get(id).appearances.push({
         edition: date, source, generated: brief.generated_at, captured, rank: item.rank, heat: item.heat ?? null,
-        title: item.title, title_en: item.title_en,
+        title: item.title, title_en: item.title_en, ...citation(item, date, source),
       });
       observations++;
     }
