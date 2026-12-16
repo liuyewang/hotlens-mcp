@@ -591,6 +591,23 @@ test("a citation opens the exact bilingual story beyond the preview even with du
   assert.equal(changed.find(el => el.className === "story-correction"), null);
   assert.equal(changed.find(el => el.attributes["aria-current"] === "true"), null);
   assert.ok(changed.find(el => el.textContent.includes("Story unavailable")));
+  assert.equal(changed.find(el => el.className === "cite-story"), null);
+  assert.equal(changed.find(el => el.className === "brief-list"), null);
+  assert.equal(changed.find(el => el.className === "brief-edition").href, "https://hotlens.ai/?brief=2026-12-03#brief");
+});
+
+test("a missing or ambiguous story address never falls through to a different ranking", async t => {
+  t.after(() => { delete globalThis.location; });
+  const base = "brief=2026-12-03&board=weibo&story=abc";
+  for (const query of ["board=weibo&story=abc", "brief=2026-12-03&story=abc",
+    base + "&story=def", base + "&board=douyin", base + "&brief=2026-12-04", "brief=2026-12-03&board=weibo&story="]) {
+    globalThis.location = new URL("https://hotlens.ai/?" + query + "#story");
+    let reads = 0;
+    const { root, status } = await mountBrief(t, {fetchImpl: async () => { reads++; return Response.json(mixedBrief); }});
+    assert.equal(reads, 0, query);
+    assert.match(status.textContent, /incomplete or ambiguous/i);
+    assert.equal(root.find(el => el.tag === "ol"), null);
+  }
 });
 
 test("a seven-day search keeps terms local, preserves repeated rankings and retries only failed reads", async () => {

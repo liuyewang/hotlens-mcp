@@ -1,4 +1,4 @@
-import { mountSearch } from "./js/brief-search.js?v=20261216-19";
+import { mountSearch } from "./js/brief-search.js?v=20261216-20";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -195,6 +195,14 @@ export async function initLiveBrief(root, options = {}) {
   const dates = params.getAll("brief");
   const date = dates.length > 1 ? "" : dates[0];
   const dated = date !== undefined;
+  const linking = params.has("story") || globalThis.location?.hash === "#story";
+  if (linking && (!validEdition(date) || params.getAll("board").length !== 1 ||
+      !/^[a-z0-9_-]{1,64}$/.test(params.get("board")) || params.getAll("story").length !== 1 ||
+      !/^[a-z0-9]{1,13}$/.test(params.get("story")))) {
+    status.textContent = "This story link is incomplete or ambiguous. Check the single-story JSON link in the citation.";
+    root.replaceChildren(editionLink());
+    return;
+  }
   const calendar = document.querySelector("#edition-date");
   const dateLabel = document.querySelector("#edition-label");
   function showDate(value) {
@@ -272,13 +280,19 @@ export async function initLiveBrief(root, options = {}) {
       more.type = "button";
       more.className = "brief-more";
       const selected = views[activeBoard];
-      const linking = dated && params.has("story");
-      const matches = linking && requested && selected.platform === requested
+      const matches = linking && requested && selected.platform === requested &&
+        view.boards.filter(board => board.platform === requested).length === 1
         ? selected.items.filter(item => storyKey(item) === params.get("story")) : [];
       const target = matches.length === 1 ? matches[0] : null;
       let expanded = !!target && selected.items.indexOf(target) >= PREVIEW_SIZE;
       if (linking && !target) {
+        meta.className = "brief-empty";
         meta.textContent = "Story unavailable in this edition. Check the original source in your citation.";
+        const browse = editionLink(webUrl);
+        browse.textContent = "Browse the full edition";
+        root.replaceChildren(meta, browse);
+        meta.scrollIntoView?.({ block: "center" });
+        return;
       }
       let visibleItems;
       const copy = document.createElement("button");
@@ -430,7 +444,6 @@ export async function initLiveBrief(root, options = {}) {
       root.append(tabs, list, actions, manual);
       renderBoard();
       if (target) list.children[selected.items.indexOf(target)]?.scrollIntoView?.({ block: "center" });
-      else if (linking) meta.scrollIntoView?.({ block: "center" });
     } catch (error) {
       const reason = error?.name === "AbortError" ? "The request timed out. Please try again."
         : error instanceof Error ? error.message : String(error);

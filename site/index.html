@@ -55,7 +55,7 @@
 }
 </script>
 <link rel="stylesheet" href="/base.css">
-<link rel="stylesheet" href="/home.css?v=58125afec2a6">
+<link rel="stylesheet" href="/home.css?v=13258de5b1a1">
 <link rel="preload" as="image" href="/river.svg">
 <link rel="preconnect" href="https://api.hotlens.ai" crossorigin>
 </head>
@@ -108,6 +108,7 @@
         <a href="/boards">Browse all boards</a>
       </div>
       <div id="brief-app" class="brief-app">
+        <p id="story" class="story-help">This story needs JavaScript to display here. To verify it without scripts, open the single-story JSON link included by Cite. If you only have the page URL, insert its brief, board and story values into <code>https://api.hotlens.ai/brief/{brief}/{board}/{story}</code>.</p>
         <ul class="brief-list" data-quick="false">
           <li data-platform="douyin">
             <p class="brief-source">Archive example · Douyin #1 · Dec 6, 2026 edition</p>
@@ -258,7 +259,7 @@ the dated edition. A ranking alone cannot verify a headline’s claims.</code>
   <a href="https://www.npmjs.com/package/hotlens-mcp">npm</a>
 </footer>
 
-<script type="module" src="/brief.js?v=20261216-19"></script>
+<script type="module" src="/brief.js?v=20261216-20"></script>
 <script>
   for (const button of document.querySelectorAll("button[data-copy]")) {
     button.addEventListener("click", async () => {

@@ -62,6 +62,8 @@
 .edition-notes a:hover, .brief-actions a:hover, .install-grid a:hover, .reference a:hover { text-decoration: underline; }
 .edition-notes a::after { content: " →"; }
 .brief-app { display: flex; flex-direction: column; align-items: start; }
+.story-help { max-width: 65ch; overflow-wrap: anywhere; line-height: 1.55; }
+.story-help:not(:target), .story-help:target ~ * { display: none; }
 .brief-platforms {
   display: flex; align-items: stretch; width: 100%; gap: clamp(18px, 3vw, 42px); overflow-x: auto;
   scrollbar-width: thin; border-bottom: 1px solid var(--line);

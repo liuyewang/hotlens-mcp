@@ -301,6 +301,9 @@ test("the unmounted reader has a sourced, explicitly dated example and no inert 
   const fallback = home.match(/<div id="brief-app"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "";
   assert.match(home, /<div class="edition" hidden>/);
   assert.match(fallback, /Archive example/);
+  assert.match(fallback, /id="story" class="story-help"[^]*api\.hotlens\.ai\/brief\/\{brief\}\/\{board\}\/\{story\}[^]*Archive example/);
+  const css = readFileSync(new URL("../site/home.css", import.meta.url), "utf8");
+  assert.match(css, /\.story-help:target ~ \*\s*\{\s*display: none/);
   assert.match(fallback, /2026-12-05T14:00:21.481Z/);
   const original = "#我要上热门 #养狗欢乐多 #不养狗不知其乐";
   const url = "https://www.douyin.com/video/7714363336838638763";
