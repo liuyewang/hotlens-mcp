@@ -1,3 +1,4 @@
+import { SERVICE_BOARDS } from "../src/archive/fromService.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -357,4 +358,37 @@ test("failure ledger outage cannot discard already collected paid results", asyn
   ), /failure ledger unavailable/);
   const current = r2.fixtures["v2/sources/watch/current.json"] as { boards: unknown[] };
   assert.equal(current?.boards.length, 30);
+});
+
+test("brief evening updates four boards, preserves the rest and recovers next morning", async () => {
+  const { env, r2, taskDO } = makeEnv({ HOTLENS_EVENING_SCOPE: "brief" });
+  const current = () => r2.fixtures["v2/sources/watch/current.json"] as {
+    boards: { hashid: string; degraded: boolean; source_fetched_at: string }[];
+    counts: Record<string, number>;
+  };
+  const ok = async () => ({ status: 200, items: [OK_ITEM] });
+  const start = Date.parse("2026-12-09T00:00:00Z");
+  assert.equal((await dispatchScheduled(env, start, ok)).succeeded, 31);
+  const morning = current();
+  const fetched: string[] = [];
+  const evening = start + 12 * 3600000;
+  await dispatchScheduled(env, evening, async (id) => {
+    fetched.push(id);
+    return id === SERVICE_BOARDS.weibo ? { status: 503 } : ok();
+  });
+  assert.deepEqual(fetched.sort(), Object.values(SERVICE_BOARDS).sort());
+  assert.deepEqual(current().counts, { attempted: 4, succeeded: 3, served: 31, degraded: 1 });
+  for (const board of current().boards) {
+    const old = morning.boards.find(b => b.hashid === board.hashid)!;
+    if (!fetched.includes(board.hashid)) assert.deepEqual(board, old);
+    else if (board.hashid === SERVICE_BOARDS.weibo) {
+      assert.ok(board.degraded);
+      assert.equal(board.source_fetched_at, old.source_fetched_at);
+    } else assert.equal(board.source_fetched_at, new Date(evening).toISOString());
+  }
+  assert.equal([...taskDO.tasks.values()].filter(t => t.source === "rebang").length, 6);
+  assert.ok(taskDO.tasks.has("2026-12-09-2000:watch:" + SERVICE_BOARDS.weibo));
+  assert.equal((await dispatchScheduled(env, start + 24 * 3600000, ok)).succeeded, 31);
+  assert.equal(current().counts.degraded, 0);
+  assert.equal((await dispatchScheduled(makeEnv().env, evening, ok)).succeeded, 31);
 });

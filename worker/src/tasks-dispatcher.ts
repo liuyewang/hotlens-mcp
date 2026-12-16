@@ -33,10 +33,13 @@ export interface DispatchReport {
 
 export interface DispatchEnv {
   TOPHUB_KEY?: string;
+  HOTLENS_EVENING_SCOPE?: "brief";
   SNAPSHOTS?: SnapshotBucket;
   TASK_DO?: Pick<HotlensTaskDO, "createTask">;
 }
 
+// Mirrors SERVICE_BOARDS. The dispatcher test checks parity without importing the Node archive reader.
+const BRIEF_IDS = new Set<string>(["KqndgxeLl9", "DpQvNABoNE", "mproPpoq6O", "74KvxwokxM"]);
 const CONCURRENCY = 4;
 const SINGLE_BOARD_TIMEOUT_MS = 45_000;
 
@@ -243,9 +246,12 @@ export async function dispatchScheduled(
   now: number,
   upstreamFetch: (hashid: string) => Promise<UpstreamResult>,
 ): Promise<DispatchReport> {
-  const eligible = BOARD_REGISTRY.filter((board) => isBoardConfiguredEligible("watch", board.hashid));
-  const report: DispatchReport = { attempted: eligible.length, succeeded: 0, fallback: [] };
   const runSlot = deriveRunSlot(now);
+  const brief = env.HOTLENS_EVENING_SCOPE === "brief" && runSlot.endsWith("-2000");
+  const eligible = BOARD_REGISTRY.filter((board) =>
+    (!brief || BRIEF_IDS.has(board.hashid)) && isBoardConfiguredEligible("watch", board.hashid));
+  if (brief && eligible.length !== BRIEF_IDS.size) throw new Error("Incomplete brief board configuration");
+  const report: DispatchReport = { attempted: eligible.length, succeeded: 0, fallback: [] };
   const tasks = env.TASK_DO;
   if (!tasks) throw new Error("TASK_DO binding is not configured");
   // rebang 没有云端 API。即使 tophub 凭据不可用，Mac 也需要收到本槽任务。
