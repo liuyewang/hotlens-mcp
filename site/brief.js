@@ -183,7 +183,8 @@ function editionLink(url) {
  */
 export async function initLiveBrief(root, options = {}) {
   const status = document.querySelector("#brief-status");
-  const dates = new URLSearchParams(globalThis.location?.search).getAll("brief");
+  const params = new URLSearchParams(globalThis.location?.search);
+  const dates = params.getAll("brief");
   const date = dates.length > 1 ? "" : dates[0];
   const dated = date !== undefined;
   const calendar = document.querySelector("#edition-date");
@@ -249,6 +250,8 @@ export async function initLiveBrief(root, options = {}) {
       }
 
       const views = readingViews(view.boards);
+      const requested = dated ? params.get("board") : null;
+      activeBoard = Math.max(0, views.findIndex(board => board.platform === requested));
       const tabs = document.createElement("div");
       tabs.className = "brief-platforms";
       const list = document.createElement("ol");

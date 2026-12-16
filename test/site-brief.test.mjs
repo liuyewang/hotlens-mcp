@@ -542,3 +542,12 @@ test("ambiguous, impossible or post-generation capture times stay unknown", () =
     assert.equal(normalizeBrief(data).boards[0].items[0].captured, undefined, stamp);
   }
 });
+
+test("dated headline links select a board and missing boards fall back to the overview", async t => {
+  t.after(() => { delete globalThis.location; });
+  for (const [key, tab] of [["douyin", "Douyin"], ["unknown", "Quick read"]]) {
+    globalThis.location = new URL("https://hotlens.ai/?brief=2026-12-03&board=" + key + "#brief");
+    const { root } = await mountBrief(t, { fetchImpl: async () => Response.json(mixedBrief) });
+    assert.equal(root.find(el => el.tag === "button" && el.textContent === tab).attributes["aria-pressed"], "true");
+  }
+});

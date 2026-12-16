@@ -167,7 +167,8 @@ const FEED_CACHE_CONTROL = "public, max-age=900";
 
 async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   // The feed has no per-user state. Ignore query strings and credentials in its cache key.
-  const key = new Request("https://api.hotlens.ai/brief.xml?format=bilingual-v2");
+  const splitBoards = new URL(request.url).pathname === "/headlines.xml";
+  const key = new Request("https://api.hotlens.ai/" + (splitBoards ? "headlines" : "brief") + ".xml?format=bilingual-v2");
   const cache = globalThis.caches?.default;
   let response = await cache?.match(key).catch(() => undefined);
   if (!response) {
@@ -176,7 +177,7 @@ async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise
       const day = await loadBrief(env, date);
       return day?.date === date ? day : null;
     }));
-    const body = renderFeed(days.filter((day): day is BriefDay => day !== null));
+    const body = renderFeed(days.filter((day): day is BriefDay => day !== null), splitBoards);
     if (!body) return json({ error: true, msg: "No recent editions available." }, 503, { "cache-control": "no-store" });
     response = new Response(body, { headers: {
       ...CORS,
@@ -911,6 +912,7 @@ function landing(): Response {
       { endpoint: "GET /v1/catalogue", note: "Every board, one response." },
       { endpoint: "GET /v1/categories", note: "The curated set, grouped, for a first call." },
       { endpoint: "GET /brief", note: "Latest available English brief. Check the edition date." },
+      { endpoint: "GET /headlines.xml", note: "RSS with one item per board per edition for title filters." },
       { endpoint: "GET /brief.xml", note: "RSS previews of available editions from the last seven calendar days in China." },
     ],
     not_available: {
@@ -1115,7 +1117,7 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
       return handleTophubWebhook(request, env);
     }
 
-    if (url.pathname === "/brief.xml" && (request.method === "GET" || request.method === "HEAD")) {
+    if ((url.pathname === "/brief.xml" || url.pathname === "/headlines.xml") && (request.method === "GET" || request.method === "HEAD")) {
       return serveFeed(request, env, ctx);
     }
 
@@ -1167,7 +1169,7 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
           error: true,
           status: 501,
           msg: `This path exists on api.tophubdata.com but is not mirrored here. /nodes and /nodes/:hashid are served from our snapshot; search, hot aggregation and calendar are not, because they would bill per call.`,
-          available: ["/nodes", "/nodes/:hashid", "/v1/boards/:hashid", "/v1/snapshot/:category", "/v1/catalogue", "/v1/categories", "/brief", "/brief.xml"],
+          available: ["/nodes", "/nodes/:hashid", "/v1/boards/:hashid", "/v1/snapshot/:category", "/v1/catalogue", "/v1/categories", "/brief", "/brief.xml", "/headlines.xml"],
         },
         501,
       );

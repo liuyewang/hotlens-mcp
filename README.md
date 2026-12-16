@@ -309,7 +309,7 @@ for board in brief["boards"]:
         print("Board captured", item.get("source_fetched_at") or "unknown")
 ```
 
-To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotlens.ai/brief.xml). Each entry previews one headline per covered board. Its title highlights the first available story. The dated link identifies the full edition.
+To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotlens.ai/brief.xml). Each entry previews one headline per covered board. Its title highlights the first available story. The dated link identifies the full edition. For readers that filter by title, choose [headlines by board](https://api.hotlens.ai/headlines.xml) instead. This sends the same selections as separate entries, each linking to its board in that edition.
 
 ### Follow the brief in TrendRadar
 
@@ -318,10 +318,12 @@ If you already use [TrendRadar](https://github.com/sansan0/TrendRadar), enable R
 ```yaml
     - id: "hotlens"
       name: "HotLens"
-      url: "https://api.hotlens.ai/brief.xml"
+      url: "https://api.hotlens.ai/headlines.xml"
 ```
 
-After the next fetch, try searching RSS for `Douyin`. Each match opens a dated edition with original links. TrendRadar’s [parser](https://github.com/sansan0/TrendRadar/blob/c4dd6063814018585399bcbc3d1a3d06c02bc7aa/trendradar/crawler/rss/parser.py) limits summaries to 500 characters by default. A missing keyword can simply mean the preview ended early. For full coverage of the selected stories, use the [brief JSON](https://api.hotlens.ai/brief).
+After the next fetch, try the title keyword `Douyin`. The [keyword filter](https://github.com/sansan0/TrendRadar/blob/c4dd6063814018585399bcbc3d1a3d06c02bc7aa/trendradar/core/analyzer.py#L598) reads titles only. The [MCP search_rss tool](https://github.com/sansan0/TrendRadar/blob/c4dd6063814018585399bcbc3d1a3d06c02bc7aa/mcp_server/services/data_service.py#L756) also searches summaries, including the original Chinese. If you already subscribe to the daily brief, replace its URL to avoid duplicate stories.
+
+HotLens supplies English titles. Check TrendRadar’s translation and AI analysis settings before running it. Its own model calls may cost money or translate the headlines again. TrendRadar’s [parser](https://github.com/sansan0/TrendRadar/blob/c4dd6063814018585399bcbc3d1a3d06c02bc7aa/trendradar/crawler/rss/parser.py) limits summaries to 500 characters by default. A missing keyword can simply mean the preview ended early. For full coverage of the selected stories, use the [brief JSON](https://api.hotlens.ai/brief).
 
 ---
 

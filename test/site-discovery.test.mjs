@@ -40,12 +40,14 @@ test("returning readers cannot reuse the previous edition of the reader or board
 });
 
 test("readers and agents discover the same copyable RSS subscription URL", () => {
-  const url = "https://api.hotlens.ai/brief.xml";
   const guide = readFileSync(new URL("../site/llms.txt", import.meta.url), "utf8");
-  assert.ok(home.match(/<link rel="alternate" type="application\/rss\+xml"[^>]*>/)?.[0].includes('href="' + url + '"'));
-  assert.ok(home.includes('data-copy="' + url + '"'));
-  assert.ok(home.includes('<a href="' + url + '"'));
-  assert.ok(guide.includes(url));
+  for (const feed of ["brief", "headlines"]) {
+    const url = "https://api.hotlens.ai/" + feed + ".xml";
+    assert.ok(home.match(/<link rel="alternate" type="application\/rss\+xml"[^>]*>/g).some(tag => tag.includes('href="' + url + '"')));
+    assert.ok(home.includes('data-copy="' + url + '"'));
+    assert.ok(home.includes('<a href="' + url + '"'));
+    assert.ok(guide.includes(url));
+  }
 });
 
 test("readers can report a correction or share a real use through a public GitHub draft", () => {

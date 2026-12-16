@@ -113,3 +113,38 @@ test("the RSS preview pairs each English headline with its own safely encoded or
   assert.match(body, /&lt;\/p&gt;\s+&lt;p&gt;Zhihu #1/);
   assert.doesNotMatch(body, /undefined|<b>/);
 });
+
+test("headline feeds keep distinct board links and cache entries without changing daily subscriptions", async t => {
+  const cache = new Map<string,Response>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", { configurable: true, value: { default: {
+    match: async (key: Request) => cache.get(key.url)?.clone(),
+    put: async (key: Request, res: Response) => { cache.set(key.url, res); },
+  } } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "caches", original);
+    else Reflect.deleteProperty(globalThis, "caches");
+  });
+  const sample = edition(day(1));
+  sample.boards.push({ platform: "douyin", platform_en: "Douyin", items: [
+    { rank: 1, title_en: "Video", url: "https://example.org/video" },
+  ] });
+  const daily = await read({ [day(1)]: sample });
+  const run = (init?: RequestInit) => worker.fetch(
+    new Request("https://api.hotlens.ai/headlines.xml", init),
+    { BRIEFS: { get: async (key: string) => key === "brief:" + day(1) ? sample : null } } as any, { waitUntil() {} });
+  const response = await run({ headers: { "If-None-Match": daily.headers.get("etag")! } });
+  assert.equal(response.status, 200);
+  const xml = await response.text();
+  assert.equal(xml.match(/<item>/g)?.length, 2);
+  assert.ok(xml.includes('<atom:link href="https://api.hotlens.ai/headlines.xml"'));
+  for (const board of sample.boards) {
+    assert.ok(xml.includes(`<guid isPermaLink="true">https://hotlens.ai/?brief=${day(1)}&amp;board=${board.platform}#brief</guid>`));
+  }
+  assert.ok(xml.includes("<title>Douyin #1 · Video"));
+  assert.doesNotMatch(xml, /Next story/);
+  assert.equal((await run({ headers: { "If-None-Match": response.headers.get("etag")! } })).status, 304);
+  assert.equal(await (await run({ method: "HEAD" })).text(), "");
+  assert.equal(cache.size, 2);
+  assert.equal((await daily.text()).match(/<item>/g)?.length, 1);
+});

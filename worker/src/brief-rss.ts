@@ -2,6 +2,7 @@ interface Edition {
   date: string;
   generated_at: string;
   boards: Array<{
+    platform: string;
     platform_en: string;
     items: Array<{ rank: number; title?: string; title_en: string; url: string }>;
   }>;
@@ -12,10 +13,20 @@ function escapeText(text: string): string {
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
-export function renderFeed(editions: Edition[]): string | null {
-  const items = editions.map(day => {
+export function renderFeed(editions: Edition[], splitBoards = false): string | null {
+  const entries = splitBoards ? editions.flatMap(day => {
+    const seen = new Set<string>();
+    return (Array.isArray(day.boards) ? day.boards : []).flatMap(board => {
+      const id = board?.platform;
+      if (!id || !/^[a-z0-9_-]+$/i.test(id) || seen.has(id)) return [];
+      seen.add(id);
+      return [{ ...day, boards: [board] }];
+    });
+  }) : editions;
+  const items = entries.map(day => {
     if (!Number.isFinite(Date.parse(day.generated_at)) || !Array.isArray(day.boards)) return "";
-    const link = "https://hotlens.ai/?brief=" + day.date + "#brief";
+    const boardQuery = splitBoards ? "&board=" + day.boards[0].platform : "";
+    const link = escapeText("https://hotlens.ai/?brief=" + day.date + boardQuery + "#brief");
     let headline = "";
     const preview = day.boards.map(board => {
       if (!board?.platform_en || typeof board.platform_en !== "string" || !Array.isArray(board.items)) return "";
@@ -43,9 +54,9 @@ export function renderFeed(editions: Edition[]): string | null {
   if (!items.some(Boolean)) return null;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
-<title>HotLens · China trends in English</title>
+<title>HotLens · ${splitBoards ? "China headlines by board" : "China trends in English"}</title>
 <link>https://hotlens.ai/#brief</link>
-<atom:link href="https://api.hotlens.ai/brief.xml" rel="self" type="application/rss+xml"/>
+<atom:link href="https://api.hotlens.ai/${splitBoards ? "headlines" : "brief"}.xml" rel="self" type="application/rss+xml"/>
 <language>en</language>
 <description>One English headline per covered board, with original wording when available and links to the sources and the full daily brief.</description>
 ${items.join("\n")}

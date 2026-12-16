@@ -7,6 +7,7 @@
 <meta name="description" content="34 Chinese boards, a free English daily brief, and optional BYOK explanations. No account, no API key.">
 <link rel="canonical" href="https://hotlens.ai/">
 <link rel="alternate" type="application/rss+xml" title="HotLens daily brief" href="https://api.hotlens.ai/brief.xml">
+<link rel="alternate" type="application/rss+xml" title="HotLens headlines by board" href="https://api.hotlens.ai/headlines.xml">
 <link rel="alternate" type="application/json" title="Latest English brief" href="https://api.hotlens.ai/brief">
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
@@ -98,11 +99,16 @@
         <p>Read in English · <a href="/weibo-zhihu-power-banks">Weibo and Zhihu compared</a> or <a href="#douyin-history">one video across three Douyin rankings</a>.</p>
       </noscript>
       <details>
-        <summary>Subscribe to the daily brief via RSS</summary>
-        <p>Paste this <a href="https://api.hotlens.ai/brief.xml">feed link</a> into your reader. Each edition previews one story per board and links to the full brief.</p>
+        <summary>Subscribe via RSS</summary>
+        <p>Choose the <a href="https://api.hotlens.ai/brief.xml">daily brief</a> for one update per edition.</p>
         <div class="install-box">
           <code>https://api.hotlens.ai/brief.xml</code>
           <button type="button" class="button copy" data-copy="https://api.hotlens.ai/brief.xml">Copy</button>
+        </div>
+        <p>Choose <a href="https://api.hotlens.ai/headlines.xml">headlines by board</a> to filter by platform. Each board gets its own entry with one English headline.</p>
+        <div class="install-box">
+          <code>https://api.hotlens.ai/headlines.xml</code>
+          <button type="button" class="button copy" data-copy="https://api.hotlens.ai/headlines.xml">Copy</button>
         </div>
       </details>
       <details>
@@ -204,7 +210,7 @@
   <a href="https://www.npmjs.com/package/hotlens-mcp">npm</a>
 </footer>
 
-<script type="module" src="/brief.js?v=20261216-4"></script>
+<script type="module" src="/brief.js?v=20261216-5"></script>
 <script>
   const copyStatus = document.querySelector("#copy-status");
   for (const button of document.querySelectorAll("button[data-copy]")) {
