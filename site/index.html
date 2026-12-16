@@ -55,7 +55,7 @@
 }
 </script>
 <link rel="stylesheet" href="/base.css">
-<link rel="stylesheet" href="/home.css?v=471acc0cb46a">
+<link rel="stylesheet" href="/home.css?v=12b449a550e4">
 <link rel="preload" as="image" href="/river.svg">
 <link rel="preconnect" href="https://api.hotlens.ai" crossorigin>
 </head>
@@ -103,7 +103,11 @@
           <input type="search" id="brief-query" maxlength="120" autocomplete="off" name="query" placeholder="Try a name in English or Chinese…" enterkeyhint="search">
           <button class="button" type="button">Search</button>
         </div>
-        <p>Words can appear in any order. Two-letter English terms match whole words. Use quotes for an exact phrase or uppercase OR for alternatives, like AI OR OpenAI OR 人工智能. Choose an earlier date to search another seven days.</p>
+        <p>Words can appear in any order. Two-letter English terms match whole words. Use quotes for an exact phrase or uppercase OR for alternatives, like AI OR OpenAI OR 人工智能.</p>
+        <div id="search-weeks" role="group" aria-label="Search other editions" hidden>
+          <button id="search-older" type="button">← Earlier week</button>
+          <button id="search-newer" type="button">Later week →</button>
+        </div>
         <p role="status"></p>
         <ol></ol>
       </div>
@@ -281,7 +285,7 @@ Report the edition date and up to three Weibo stories. Include each rank, Chines
   <a href="https://www.npmjs.com/package/hotlens-mcp">npm</a>
 </footer>
 
-<script type="module" src="/brief.js?v=20261216-29"></script>
+<script type="module" src="/brief.js?v=20261216-30"></script>
 <script>
   const feeds = document.querySelector("#feed-options");
   if (feeds) {

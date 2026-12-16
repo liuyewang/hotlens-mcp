@@ -57,6 +57,10 @@
 #brief-search > div { display: flex; gap: 10px; margin: 10px 0; }
 #brief-query { flex: 1; min-width: 0; border: 1px solid #92a6be; border-radius: 12px; padding: 8px 14px; font-size: 16px; }
 #brief-search button:disabled { opacity: .6; cursor: wait; }
+#brief-search #search-weeks { justify-content: space-between; flex-wrap: wrap; margin: 0; }
+#search-weeks button { min-height: 44px; font-size: 14px; font-weight: 600; color: var(--blue); }
+#search-weeks button:disabled { color: var(--muted); opacity: 1; cursor: default; }
+#search-weeks button:enabled:hover { text-decoration: underline; }
 #brief-search p { font-size: 14px; color: var(--muted); margin: 6px 0; }
 #brief-search [role=status] { color: var(--ink); font-weight: 550; }
 #brief-search ol { max-height: 53vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }

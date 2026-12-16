@@ -51,9 +51,11 @@ export function appendStoryRecord(parent, { href, json }, title) {
   parent.append(record);
 }
 
+const shiftDay = (day, offset) => new Date(Date.parse(day) + offset * 86400000).toISOString().slice(0, 10);
+
 function datesThrough(end) {
   return Array.from({ length: 7 }, (_, i) =>
-    new Date(Date.parse(end) - i * 86400000).toISOString().slice(0, 10)
+    shiftDay(end, -i)
   ).filter(date => date >= "2026-12-02");
 }
 
@@ -78,9 +80,9 @@ function termMatcher(term, quoted) {
 // Only dates go over the network. Retain each ranking even when the same
 // source appeared in several editions. A failed request can be retried.
 export function createSearch(view, load) {
-  const days = datesThrough(view.date);
   const cache = new Map([[view.date, view.missing ? null : view]]);
-  return async query => {
+  return async (query, end = view.date) => {
+    const days = datesThrough(end);
     const groups = [[]];
     for (const token of query.normalize("NFKC").replace(/[“”]/g, '"').matchAll(/"([^"]*)"|[^"\s]+/g)) {
       if (token[0] === "OR") {
@@ -143,14 +145,33 @@ export function mountSearch(view, load, beijingTime, clipboard) {
   const submit = panel.querySelector("button");
   const status = panel.querySelector('[role="status"]');
   const list = panel.querySelector("ol");
-  const days = datesThrough(view.date);
+  const weeks = panel.querySelector("#search-weeks");
+  const older = panel.querySelector("#search-older");
+  const newer = panel.querySelector("#search-newer");
+  let end = view.date;
+  const hasEarlier = datesThrough(view.date).at(-1) !== "2026-12-02";
+  let days;
   const range = document.createElement("span");
-  range.textContent = `${days.at(-1)} to ${days[0]}`;
+  function updateRange() {
+    days = datesThrough(end);
+    range.textContent = days.length === 1 ? end : `${days.at(-1)} to ${end}`;
+    range.setAttribute("aria-live", "polite");
+    older.disabled = submit.disabled || days.at(-1) === "2026-12-02";
+    newer.disabled = submit.disabled || end === view.date;
+  }
+  function move(offset) {
+    end = shiftDay(end, offset);
+    return run();
+  }
+  older.onclick = () => move(-7);
+  newer.onclick = () => move(7);
+  weeks.hidden = true;
   panel.querySelector("label").replaceChildren("Search editions ", range);
   const search = createSearch(view, load);
   list.replaceChildren();
   status.textContent = "";
   submit.disabled = false;
+  updateRange();
   let revision = 0;
   toggle.hidden = false;
   // The reader's edition may differ from the result being reported.
@@ -169,6 +190,7 @@ export function mountSearch(view, load, beijingTime, clipboard) {
   toggle.onclick = () => show(panel.hidden);
   field.oninput = () => {
     revision++;
+    weeks.hidden = true;
     list.replaceChildren();
     status.textContent = "";
   };
@@ -186,11 +208,14 @@ export function mountSearch(view, load, beijingTime, clipboard) {
       return;
     }
     submit.disabled = true;
+    updateRange();
     status.textContent = "Searching available editions…";
-    const { results, missing, failed } = await search(query);
+    const { results, missing, failed } = await search(query, end);
     if (submit.onclick !== run) return;
     submit.disabled = false;
+    updateRange();
     if (current !== revision || field.value.trim() !== query) return;
+    weeks.hidden = !hasEarlier;
     const count = days.length - missing.length - failed.length;
     const shared = new Set(results.map(row => row.dates).filter(dates => dates?.size > 1)).size;
     status.textContent = [

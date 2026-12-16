@@ -1022,3 +1022,70 @@ test("search flags one capture across editions without merging citations or simi
     assert.doesNotMatch(elements['[role="status"]'].textContent, /multiple editions/);
   }
 });
+
+test("page through earlier search weeks without losing the query or refetching the latest week", async t => {
+  const { mountSearch } = await import("../site/js/brief-search.js");
+  const previous = globalThis.document;
+  t.after(() => { globalThis.document = previous; });
+  const doc = installFakeDocument();
+  const elements = {};
+  doc.querySelector = selector => elements[selector] ??= new FakeElement(selector);
+  doc.querySelector("#brief-search").querySelector = doc.querySelector;
+  const calls = [];
+  const view = { date: "2026-12-16", boards: [{items: []}] };
+  mountSearch(view, async date => {
+    calls.push(date);
+    const row = {title: "Old drama", gloss: "", url: "https://example.org/", rank: 1};
+    return { date, boards: [{platform: "weibo", label: "Weibo", items: date === "2026-12-02" ? [row] : []}] };
+  });
+  elements.input.value = "drama";
+  await elements.button.onclick();
+  assert.equal(calls.length, 6);
+  const older = elements["#search-older"], newer = elements["#search-newer"];
+  assert.ok(newer.disabled);
+  await older.onclick();
+  assert.equal(calls.length, 13);
+  assert.equal(newer.disabled, false);
+  await older.onclick();
+  assert.equal(older.disabled, true);
+  assert.equal(elements.ol.children.length, 1);
+  assert.match(elements.ol.children[0].children[0].href, /brief=2026-12-02/);
+  assert.equal(elements.input.value, "drama");
+  assert.equal(view.date, "2026-12-16");
+  await newer.onclick();
+  await newer.onclick();
+  assert.equal(newer.disabled, true);
+  assert.equal(elements.ol.children.length, 0);
+  assert.deepEqual(calls, Array.from({length:14}, (_,i) => "2026-12-" + String(15-i).padStart(2,"0")));
+});
+
+test("editing during a week change drops stale results and retries only failed dates", async t => {
+  const { mountSearch } = await import("../site/js/brief-search.js");
+  const previous = globalThis.document;
+  t.after(() => { globalThis.document = previous; });
+  const doc = installFakeDocument();
+  const elements = {};
+  doc.querySelector = selector => elements[selector] ??= new FakeElement(selector);
+  doc.querySelector("#brief-search").querySelector = doc.querySelector;
+  const calls = [];
+  mountSearch({ date: "2026-12-10", boards: [{items: []}] }, async date => {
+    calls.push(date);
+    if (date === "2026-12-02") throw Object.assign(new Error("missing"), {status:404});
+    if (date === "2026-12-03" && calls.length === 7) throw new Error("timeout");
+    return {date, boards: [{items: [{title:"Old result", gloss:"", url:"https://example.org/"}]}]};
+  });
+  elements.input.value = "old";
+  await elements.button.onclick();
+  const pending = elements["#search-older"].onclick();
+  assert.equal(elements["#search-newer"].disabled, true);
+  elements.input.value = "new";
+  elements.input.oninput();
+  await pending;
+  const status = elements['[role="status"]'];
+  assert.equal(status.textContent, "");
+  assert.equal(elements.ol.children.length, 0);
+  assert.equal(calls.length, 8);
+  await elements.button.onclick();
+  assert.deepEqual(calls.slice(8), ["2026-12-03"]);
+  assert.match(status.textContent, /0 matches.*No edition on 2026-12-02/);
+});
