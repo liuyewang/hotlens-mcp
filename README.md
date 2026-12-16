@@ -424,6 +424,8 @@ duckdb :memory: < examples/douyin-next-day.sql
 
 ### Read a sourced headline in Python
 
+This prints the first entry on each covered board. Keep any correction with the English text. The original URL may lead to changing search results, so cite the dated HotLens record alongside it.
+
 Use a descriptive application name in the request headers. The default Python client received HTTP 403 in our test. Treat a failed request as unavailable data.
 
 ```python
@@ -438,11 +440,18 @@ with urlopen(request, timeout=10) as response:
     brief = json.load(response)
 
 print("Edition", brief["date"], "generated", brief["generated_at"])
+edition_url = "https://api.hotlens.ai/brief/" + brief["date"]
 for board in brief["boards"]:
     for item in board["items"][:1]:
-        print(board["platform_en"], item["rank"], item["title_en"])
+        print(board["platform_en"], "rank", item["rank"])
+        print("HotLens AI translation:", item["title_en"])
+        if correction := item.get("correction"):
+            print("Correction", correction["date"], correction["note"])
         print(item["title"], item["url"])
         print("Board captured", item.get("source_fetched_at") or "unknown")
+        if item.get("story_url"):
+            print("Read", item["story_url"])
+        print("Verify", item.get("story_json_url") or edition_url)
 ```
 
 To follow new editions in a reader, subscribe to [the RSS feed](https://api.hotlens.ai/brief.xml). Each entry previews one headline per covered board. Its title highlights the first available story. The dated link identifies the full edition. For readers that filter by title, choose [headlines by board](https://api.hotlens.ai/headlines.xml) instead. This sends the same selections as separate entries, each linking to its board in that edition.
