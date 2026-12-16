@@ -41,6 +41,45 @@ Ask your MCP client to run these calls one at a time. None uses a language model
 
 In npm 0.10.2 the news filter skips WeChat Official Accounts because it checks only the primary category. Use the board ID above. This is a different ranking from the retired WeChat 24h list. If a client still asks for an aggregator key, check which server it launched against the [published package](https://www.npmjs.com/package/hotlens-mcp) and restart the client. If a board is unavailable, check the [public snapshots](https://hotlens.ai/boards) before retrying.
 
+<details>
+<summary>Check a Zhihu ranking with the official Python MCP SDK</summary>
+
+Use an empty directory without a `.env` file, a fresh Python 3.12 environment and Node.js 24 LTS or newer on your PATH. This example pins [Python SDK v2](https://pypi.org/project/mcp/2.3.0/) and the published HotLens server. It needs no model, account or API key.
+
+```bash
+python -m pip install mcp==2.3.0
+npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.10.2
+```
+
+Save this as `check_zhihu.py` in that directory and run `python check_zhihu.py`.
+
+```python
+import asyncio
+import json
+from mcp import Client, StdioServerParameters
+
+async def main():
+    server = StdioServerParameters(
+        command="node", args=["node_modules/hotlens-mcp/dist/index.js"]
+    )
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "list_hot_topics", {"board": "mproPpoq6O", "limit": 1}
+        )
+        if result.is_error:
+            raise RuntimeError("HotLens could not read the Zhihu board")
+        data = json.loads(result.content[0].text)
+        if not data.get("items"):
+            raise RuntimeError("No Zhihu ranking returned")
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+
+asyncio.run(main())
+```
+
+Check `warnings` and any stale flag before using the result. Keep the question URL as text so its long numeric ID survives. Cite the original Chinese `title`, `rank`, `url` and `source_fetched_at` in the first item. If the capture time is missing, record it as unknown. The server’s `responded_at` tells you when it answered. For English context, check the [public brief](https://api.hotlens.ai/brief) for the same capture, rank, title and URL.
+
+</details>
+
 ---
 
 ## Feedback
