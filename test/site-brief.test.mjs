@@ -800,3 +800,39 @@ test("Cite falls back to the dated edition when the API cannot distinguish ident
   ]);
   assert.ok(copied.includes(data.boards[0].items[0].url));
 });
+
+test("batch copies link each visible story to the same record as its Cite button", async t => {
+  let copied;
+  const { root } = await mountBrief(t, { clipboard: { writeText: async text => copied = text } });
+  root.find(el => el.className === "brief-copy").fire("click");
+  const excerpts = copied.split("\n\n").slice(4);
+  assert.equal(excerpts.length, 3);
+  const rows = root.find(el => el.className === "brief-list").children;
+  for (const [index, row] of [...rows].entries()) {
+    row.find(el => el.className === "cite-story").fire("click");
+    const link = copied.split("\n\n")[1];
+    assert.match(link, /&story=\w+#story$/);
+    assert.ok(excerpts[index].endsWith(link));
+  }
+});
+
+test("batch links skip ambiguous records and a one-row board copies both exact links", async t => {
+  const data = structuredClone(mixedBrief);
+  data.boards[0].items.push(item(1));
+  data.boards[1].items = [item(4)];
+  let copied;
+  const { root } = await mountBrief(t, {
+    fetchImpl: async () => Response.json(data),
+    clipboard: { writeText: async text => copied = text },
+  });
+  const copy = root.find(el => el.className === "brief-copy");
+  root.find(el => el.textContent === "Weibo").fire("click");
+  copy.fire("click");
+  assert.deepEqual(copied.split("\n\n").slice(4).map(part => part.includes("&story=")), [false, true, true, false]);
+  root.find(el => el.textContent === "Douyin").fire("click");
+  copy.fire("click");
+  const single = copied;
+  root.find(el => el.className === "cite-story").fire("click");
+  assert.equal(single, copied);
+  assert.ok(single.includes("/brief/2026-12-03/douyin/"));
+});

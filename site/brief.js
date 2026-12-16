@@ -1,4 +1,4 @@
-import { mountSearch, citationLinks } from "./js/brief-search.js?v=20261216-21";
+import { mountSearch, citationLinks } from "./js/brief-search.js?v=20261216-22";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -304,10 +304,21 @@ export async function initLiveBrief(root, options = {}) {
       manual.setAttribute("aria-label", "Stories and source links to copy");
       manual.readOnly = true;
       manual.rows = 8;
+      const linkers = new Map();
+      function linksFor(item) {
+        if (!linkers.has(item.platform)) {
+          const board = view.boards.find(b => b.platform === item.platform);
+          linkers.set(item.platform, citationLinks(view, board));
+        }
+        return linkers.get(item.platform)(item);
+      }
+      function storyUrl(item) {
+        const { href, json } = linksFor(item);
+        return json === jsonUrl ? null : "https://hotlens.ai" + href;
+      }
       async function cite(items, trigger) {
         const current = visibleItems;
-        const board = trigger && view.boards.find(b => b.platform === items[0].platform);
-        const links = board && citationLinks(view, board)(items[0]);
+        const links = items.length === 1 && linksFor(items[0]);
         const text = [
           `HotLens · ${view.date} · Generated ${generated.toISOString()}`,
           links ? "https://hotlens.ai" + links.href : webUrl,
@@ -318,6 +329,7 @@ export async function initLiveBrief(root, options = {}) {
             item.original && "Original: " + item.original,
             item.captured ? "Board captured: " + item.captured : "Board capture time unknown",
             sourceLabel(item), item.url,
+            !links && storyUrl(item),
           ].filter(Boolean).join("\n")),
         ].join("\n\n");
         try {
