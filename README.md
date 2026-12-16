@@ -194,9 +194,12 @@ By default this tool stays offline. Call it without arguments to list local date
 ```js
 get_history({ source: "public_brief", platform: "weibo", limit: 3 })
 get_history({ source: "public_brief", date: "2026-12-14", platform: "zhihu", limit: 5 })
+get_history({ source: "public_brief", story_url: "https://hotlens.ai/?brief=2026-12-16&board=douyin&story=1dlqmvc8zraq0#story" })
 ```
 
-Public mode works on a fresh installation. It makes one request to `api.hotlens.ai` for the latest available edition or the requested date. Platform and limit filters run locally. The response includes original Chinese headlines and AI-generated English, regardless of `lang`. No model key or local archive is needed.
+If the client lists `story_url`, paste a HotLens story link or its [single-story JSON URL](https://api.hotlens.ai/brief/2026-12-16/douyin/1dlqmvc8zraq0) to check one citation. In the example above, look for Douyin rank 4 and its correction. Keep the correction with the English text. The result has `scope: "story"` and its coverage describes only the requested entry. A missing or mismatched story returns an error.
+
+Public mode works on a fresh installation. It makes one request to `api.hotlens.ai` for the selected story, a dated edition or the latest available edition. Platform and limit filters run locally. The response includes original Chinese headlines and AI-generated English, regardless of `lang`. No model key or local archive is needed.
 
 The default limit of 30 applies across the selected boards in edition order. Check `truncated` and each board’s `available` and `returned` counts in `coverage`. A board with zero returned entries can still have stories in the edition. Filter by `platform` to read it. Use the item’s `platform_en` label when present to distinguish video rankings from search terms.
 

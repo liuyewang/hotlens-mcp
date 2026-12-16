@@ -11,6 +11,8 @@ export function registerGetHistory(server: McpServer): void {
     {
       source: z.enum(["local", "public_brief"]).default("local")
         .describe("Local reads stay offline. Public mode requests the latest or dated brief from api.hotlens.ai and always includes both languages."),
+      story_url: z.string().max(300).optional()
+        .describe('With source="public_brief", pass a HotLens story link or single-story JSON URL to read only that citation.'),
       date: z
         .string()
         .optional()
@@ -33,8 +35,11 @@ export function registerGetHistory(server: McpServer): void {
           'Local only. "en" reads a previously generated local brief. Public briefs are bilingual.',
         ),
     },
-    async ({ source, date, platform, limit, lang }) => {
-      if (source === "public_brief") return publicBrief(date, platform, limit);
+    async ({ source, date, platform, limit, lang, story_url }) => {
+      if (source === "public_brief") return publicBrief(date, platform, limit, story_url);
+      if (story_url !== undefined) {
+        return { isError: true as const, content: [{ type: "text" as const, text: 'Use source="public_brief" with story_url.' }] };
+      }
       const stats = archiveStats();
 
       if (!date) {

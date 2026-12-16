@@ -109,6 +109,7 @@ test("public MCP keeps the story link alongside the original and drops foreign c
   ] }));
   const result = await read({source: "public_brief", date});
   assert.equal(result.items[0].story_url, story_url);
+  assert.equal(result.items[0].story_json_url, "https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v");
   assert.equal(result.items[0].url, item.url);
   assert.equal(result.items[1].story_url, undefined);
   assert.deepEqual(result.items[0].correction, { date: "2026-12-16", note: "Updated." });
@@ -131,8 +132,63 @@ test("public JSON, RSS and MCP preserve Zhihu question IDs beyond integer precis
   t.mock.method(globalThis, "fetch", serve);
   const response = await read({ source: "public_brief", date: today, platform: "zhihu" });
   assert.equal(response.items[0].url, url);
+  const exact = await read({ source: "public_brief", story_url: response.items[0].story_url });
+  assert.deepEqual(exact.items, response.items);
+  assert.equal(exact.source_url, response.items[0].story_json_url);
   for (const feed of ["brief.xml", "headlines.xml"]) {
     const xml = await (await serve("https://api.hotlens.ai/" + feed)).text();
     assert.ok(xml.includes("href=&quot;" + url + "&quot;"));
   }
+});
+
+const readerLink = "https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story";
+const recordLink = "https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v";
+const cited = { ...item, story_url: readerLink, correction: { date, note: "Updated." } };
+const single = { ...brief, scope: "story", boards: [{ platform: "weibo", items: [cited] }] };
+
+test("a shared story reads one dated JSON record without requesting the homepage", async t => {
+  const read = await connect(t);
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    requests.push(url);
+    assert.equal(init.redirect, "error");
+    return Response.json(single);
+  });
+  for (const story_url of [readerLink, recordLink, readerLink.replace("#story", "")]) {
+    const result = await read({ source: "public_brief", story_url });
+    assert.equal(result.scope, "story");
+    assert.equal(result.source_url, recordLink);
+    assert.deepEqual(result.items, [{ ...cited, board: "weibo", story_json_url: recordLink }]);
+  }
+  assert.deepEqual(requests, [recordLink, recordLink, recordLink]);
+  assert.equal((await read({})).total_dates, 0);
+});
+
+test("invalid and conflicting citation requests cannot trigger a fetch", async t => {
+  const read = await connect(t);
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json(brief));
+  await assert.rejects(read({ story_url: readerLink }), /public_brief/);
+  for (const story_url of ["", readerLink.replace("hotlens.ai", "example.org"), recordLink + "?private=1",
+      readerLink.replace("weibo", "weibo&board=zhihu"), recordLink.replace(date, "2026-02-30"),
+      recordLink.replace("weibo", ".."), recordLink + "12345"]) {
+    await assert.rejects(read({ source: "public_brief", story_url }), /story_url/);
+  }
+  for (const extra of [{ date: "2026-12-13" }, { platform: "zhihu" }]) {
+    await assert.rejects(read({ source: "public_brief", story_url: readerLink, ...extra }), /conflict/i);
+  }
+  assert.equal(mock.mock.callCount(), 0);
+});
+
+test("a missing or mismatched citation never falls back to the edition", async t => {
+  const read = await connect(t);
+  const replies = [new Response(null,{status:404}), Response.json(brief),
+    Response.json({ ...single, date: "2026-12-13" }),
+    ...[[item], [cited, cited], [{ ...cited, story_url: readerLink.replace("4ruy", "5ruy") }]]
+      .map(items => Response.json({ ...single, boards: [{ platform: "weibo", items }] }))];
+  const total = replies.length;
+  const mock = t.mock.method(globalThis, "fetch", async () => replies.shift());
+  for (let i=0; i<total; i++) {
+    await assert.rejects(read({ source: "public_brief", story_url: recordLink }), /404|mismatch/i);
+  }
+  assert.equal(mock.mock.callCount(), total);
 });

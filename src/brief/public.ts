@@ -6,6 +6,7 @@ const timestamp = z.string().datetime({ offset: true });
 const edition = z.object({
   date,
   generated_at: timestamp,
+  scope: z.literal("story").optional(),
   boards: z.array(z.object({
     platform: z.string().min(1),
     platform_en: z.string().trim().min(1).optional(),
@@ -25,13 +26,32 @@ const edition = z.object({
 
 const error = (text: string) => ({ isError: true as const, content: [{ type: "text" as const, text }] });
 
-/** Only the requested date goes on the wire. Filter the public response locally. */
-export async function publicBrief(requested: string | undefined, platform: string | undefined, limit: number) {
+const briefBase = HOTLENS_FREE_BASE + "/brief";
+function citation(day: string, board: string, key: string) {
+  return {
+    day, board,
+    story_url: `https://hotlens.ai/?brief=${day}&board=${board}&story=${key}#story`,
+    story_json_url: `${briefBase}/${day}/${board}/${key}`,
+  };
+}
+
+// Accept only the two forms HotLens publishes. Never fetch a caller-supplied URL.
+function parseStory(value: string) {
+  const match = /^https:\/\/hotlens\.ai\/\?brief=([0-9-]{10})&board=([a-z0-9_-]{1,64})&story=([a-z0-9]{1,13})(?:#story)?$/.exec(value)
+    ?? /^https:\/\/api\.hotlens\.ai\/brief\/([0-9-]{10})\/([a-z0-9_-]{1,64})\/([a-z0-9]{1,13})$/.exec(value);
+  if (match && date.safeParse(match[1]).success) return citation(match[1], match[2], match[3]);
+}
+
+export async function publicBrief(requested: string | undefined, platform: string | undefined, limit: number, storyUrl?: string) {
   if (requested !== undefined && !date.safeParse(requested).success) {
     return error("Provide a valid YYYY-MM-DD date or omit it for the latest public brief.");
   }
-  const base = HOTLENS_FREE_BASE + "/brief";
-  const url = requested ? base + "/" + requested : base;
+  const story = storyUrl === undefined ? undefined : parseStory(storyUrl);
+  if (storyUrl !== undefined && !story) return error("Invalid story_url. Use a HotLens story link or single-story JSON URL.");
+  if (story && ((requested && story.day !== requested) || (platform && story.board !== platform.toLowerCase()))) {
+    return error("The date or platform conflicts with story_url.");
+  }
+  const url = story?.story_json_url ?? (requested ? briefBase + "/" + requested : briefBase);
   try {
     const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(8000), headers: { accept: "application/json" } });
     if (!res.ok) return error(`Public brief unavailable (HTTP ${res.status}) at ${url}.`);
@@ -39,6 +59,13 @@ export async function publicBrief(requested: string | undefined, platform: strin
     if (!parsed.success) return error("Invalid public brief at " + url);
     const day = parsed.data;
     if (requested && day.date !== requested) return error("Public brief date mismatch at " + url);
+    if (story) {
+      const [board] = day.boards;
+      if (day.scope !== "story" || day.date !== story.day || day.boards.length !== 1 ||
+          board.platform !== story.board || board.items.length !== 1 || board.items[0].story_url !== story.story_url) {
+        return error("Public story mismatch at " + url);
+      }
+    } else if (day.scope === "story") return error("Expected a full public edition at " + url);
     const boards = day.boards.filter(b => !platform || b.platform === platform.toLowerCase());
     if (!boards.length) return error(`No matching platform in the ${day.date} public brief. Available: ${day.boards.map(b => b.platform).join(", ")}.`);
     // The limit spans all selected boards in edition order. A later board may get no rows.
@@ -50,12 +77,14 @@ export async function publicBrief(requested: string | undefined, platform: strin
     });
     const items = boards.flatMap((b, i) => b.items.slice(0, coverage[i].returned)
       .map(({ story_url, ...item }) => {
-        const prefix = `https://hotlens.ai/?brief=${day.date}&board=${encodeURIComponent(b.platform)}&story=`;
-        const valid = story_url?.startsWith(prefix) && /^[a-z0-9]+#story$/.test(story_url.slice(prefix.length));
-        return { board: b.platform, platform_en: b.platform_en, ...item, ...(valid ? { story_url } : {}) };
+        const link = story_url && parseStory(story_url);
+        const valid = link && link.day === day.date && link.board === b.platform && link.story_url === story_url;
+        return { board: b.platform, platform_en: b.platform_en, ...item,
+          ...(valid ? { story_url, story_json_url: link.story_json_url } : {}) };
       }));
     const payload = {
-      source: "public_brief", source_url: base + "/" + day.date,
+      source: "public_brief", source_url: story?.story_json_url ?? briefBase + "/" + day.date,
+      ...(story ? { scope: "story" } : {}),
       date: day.date, generated_at: day.generated_at,
       note: "Selected stories with AI-generated English context. Check the edition date. A null source_fetched_at means the ranking time is unknown.",
       coverage, truncated: coverage.some(b => b.returned < b.available),
