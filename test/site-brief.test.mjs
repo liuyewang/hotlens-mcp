@@ -572,12 +572,23 @@ test("a citation opens the exact bilingual story beyond the preview even with du
   globalThis.location = new URL(copied.split("\n\n")[1]);
   assert.equal(location.searchParams.get("board"), "weibo");
   assert.equal(copied.split("\n\n")[2], "https://api.hotlens.ai/brief/2026-12-03/weibo/" + location.searchParams.get("story"));
+  location.searchParams.set("private", "omit");
   const opened = (await mount()).root;
   const row = opened.find(el => el.attributes["aria-current"] === "true");
   assert.equal(row.find(el => el.tag === "a").textContent, "Story 6");
   assert.equal(row.find(el => el.className === "brief-original").textContent, "星光大赏阵容");
+  const report = row.find(el => el.className === "story-correction");
+  assert.equal(report.rel, "noreferrer");
+  const draft = new URL(report.href);
+  assert.equal(draft.origin + draft.pathname, "https://github.com/liuyewang/hotlens-mcp/issues/new");
+  assert.deepEqual([...draft.searchParams], [
+    ["template", "correction.md"], ["title", "[Correction] " + copied.split("\n\n")[2]],
+  ]);
+  opened.find(el => el.textContent === "Douyin").fire("click");
+  assert.equal(opened.find(el => el.className === "story-correction"), null);
   data.boards[0].items.pop();
   const changed = (await mount()).root;
+  assert.equal(changed.find(el => el.className === "story-correction"), null);
   assert.equal(changed.find(el => el.attributes["aria-current"] === "true"), null);
   assert.ok(changed.find(el => el.textContent.includes("Story unavailable")));
 });

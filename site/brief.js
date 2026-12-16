@@ -1,4 +1,4 @@
-import { mountSearch } from "./js/brief-search.js?v=20261216-18";
+import { mountSearch } from "./js/brief-search.js?v=20261216-19";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -385,6 +385,17 @@ export async function initLiveBrief(root, options = {}) {
           citeStory.setAttribute("aria-label", "Copy citation for " + entry.title);
           citeStory.addEventListener("click", () => cite([entry], citeStory));
           row.append(source, citeStory);
+          if (entry === target) {
+            const report = document.createElement("a");
+            report.className = "story-correction";
+            report.textContent = "Suggest a correction on GitHub (public)";
+            report.rel = "noreferrer";
+            const draft = new URL("https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md");
+            const record = `${jsonUrl}/${encodeURIComponent(entry.platform)}/${storyKey(entry)}`;
+            draft.searchParams.set("title", "[Correction] " + record);
+            report.href = draft.href;
+            row.append(report);
+          }
           list.append(row);
         }
       };
