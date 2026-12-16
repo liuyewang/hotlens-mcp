@@ -3,7 +3,7 @@ name: Healthcheck
 # 每周一体检：这个项目最贵的成本不是代码，是"文档和线上悄悄不一致"。
 # 榜数、垂类、版本、索引规模，任何一处改了没同步，外面看到的就是错的。
 #
-# 只读，不改任何东西。红了就在 Actions 页看到，也可以手动触发。
+# 自检失败沿用原有 issue 流程。公开数据检查只影响 Actions 结果。
 on:
   schedule:
     - cron: "0 1 * * 1" # 每周一 01:00 UTC = 北京 09:00
@@ -48,15 +48,15 @@ jobs:
       - name: 摘要
         if: always()
         run: |
-          node -e '
+          node - >> "$GITHUB_STEP_SUMMARY" <<'JS'
             const r = require("./selfcheck.json");
             const bad = r.checks.filter(c => c.status === "fail");
-            console.log("### " + (r.ok ? "全部通过" : bad.length + " 项需要处理"));
+            console.log("### 项目自检 · " + (r.ok ? "全部通过" : bad.length + " 项需要处理"));
             for (const c of r.checks) {
               const m = c.status === "pass" ? "✅" : c.status === "skip" ? "⏭️" : "❌";
               console.log(`- ${m} **${c.name}** ${c.detail ?? ""}`);
             }
-          ' >> $GITHUB_STEP_SUMMARY
+          JS
 
       - name: 失败时开 issue（同标题不重复开）
         if: steps.check.outcome == 'failure'
@@ -74,3 +74,14 @@ jobs:
 
           修复顺序建议：先跑 `npm run check:boards:fix` 处理纯数字，再人工看平台名与垂类变化。
           BODY
+
+      - name: 核对公开简报和榜单时效
+        if: "!cancelled() && (steps.check.outcome == 'success' || steps.check.outcome == 'failure')"
+        shell: bash
+        run: |
+          echo "### 公开简报和榜单时效" >> "$GITHUB_STEP_SUMMARY"
+          node scripts/check-public-data.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: 保留自检失败状态
+        if: always() && steps.check.outcome == 'failure'
+        run: exit 1
