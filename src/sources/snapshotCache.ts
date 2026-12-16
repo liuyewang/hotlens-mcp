@@ -5,7 +5,7 @@ import { join } from "node:path";
 interface SnapshotShape {
   category: string;
   generated_at: string;
-  boards: unknown[];
+  boards: { hashid: string; error?: unknown; items: unknown[] }[];
 }
 
 function cacheDirectory(): string {
@@ -17,13 +17,24 @@ function cachePath(category: string): string | null {
   return join(cacheDirectory(), `${category}.json`);
 }
 
+/** Shared by network reads and disk reads, including copies from older clients. */
+export function hasSnapshotBoards(boards: unknown): boards is SnapshotShape["boards"] {
+  return Array.isArray(boards) && boards.every(board =>
+    typeof board?.hashid === "string" && board.hashid.trim() &&
+    Array.isArray(board.items) && board.items.every((item: { title?: unknown; url?: unknown; rank?: unknown }) =>
+      typeof item?.title === "string" && item.title.trim() &&
+      typeof item.url === "string" && item.url.trim() && Number.isFinite(item.rank)));
+}
+
 function validSnapshot(value: unknown, category: string): value is SnapshotShape {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<SnapshotShape>;
   return candidate.category === category
     && typeof candidate.generated_at === "string"
     && Number.isFinite(Date.parse(candidate.generated_at))
-    && Array.isArray(candidate.boards);
+    && hasSnapshotBoards(candidate.boards)
+    // Empty live responses are meaningful, but cannot serve an offline ranking.
+    && candidate.boards.some(board => !board.error && board.items.length > 0);
 }
 
 export function readSnapshotCache<T extends SnapshotShape>(category: string): T | null {

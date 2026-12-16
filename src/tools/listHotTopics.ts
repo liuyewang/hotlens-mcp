@@ -169,6 +169,7 @@ export function registerListHotTopics(server: McpServer): void {
                   platform: board.domain,
                   board_hashid: board.hashid,
                   ...board.times,
+                  ...(snap.stale === true ? { stale: true } : {}),
                 });
               }
             }
@@ -283,6 +284,11 @@ export function registerListHotTopics(server: McpServer): void {
           return errorContent(err.userMessage);
         }
 
+        // A platform archive cannot answer a named board or category request.
+        if (category || board) {
+          return errorContent(err instanceof Error ? err.message : String(err));
+        }
+
         // Every live source failed. A stale answer beats no answer, as long as
         // it says plainly that it is stale.
         const fallback = findLatestBefore(todayLocal());
@@ -290,7 +296,8 @@ export function registerListHotTopics(server: McpServer): void {
           const keys = platform
             ? Object.keys(fallback.platforms).filter((k) => k === platform)
             : Object.keys(fallback.platforms);
-          const items = keys.flatMap((k) => fallback.platforms[k]).slice(0, limit);
+          const items = keys.flatMap((k) => fallback.platforms[k]).slice(0, limit)
+            .map(item => ({ ...item, stale: true }));
           if (items.length > 0) {
             return jsonContent({
               ...responseTimes(items),

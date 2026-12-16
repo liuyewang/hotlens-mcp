@@ -186,6 +186,7 @@ test("a local archive fallback cites the captured item, not when the file was la
   });
   const archived = await call({ platform: "zhihu", limit: 1 });
   assert.equal(archived.stale, true);
+  assert.equal(archived.items[0].stale, true);
   assert.equal(archived.archived_date, "2025-12-15");
   assert.equal(archived.fetched_at, captured);
   assert.equal(archived.items[0].fetched_at, captured);
@@ -245,6 +246,7 @@ test("a wider category reaches the service and a narrower cached copy is disclos
   offline = true;
   const fallback = await call(request);
   assert.equal(fallback.stale, true);
+  assert.ok(fallback.items.length > 0 && fallback.items.every((item: HotItem) => item.stale === true));
   assert.equal(fallback.boards_read.length, 3);
   assert.match(fallback.warnings.join(" "), /cached snapshot contains 3/i);
 });
@@ -271,4 +273,57 @@ test("a fresh English request explains the public option without making an extra
   }
   assert.equal((await call({ platform: "weibo" })).brief_note, undefined);
   assert.equal(paths.some(path => path.includes("brief") || path.includes("chat")), false);
+});
+
+test("an empty live category stays empty without destroying the last usable offline copy", async t => {
+  let mode = "empty";
+  const call = await connect(t, () => {
+    if (mode === "offline") throw Error("offline");
+    const items = mode === "empty" ? [] : mode === "recovered" ? stories.slice(1) : stories;
+    return { data: { category: "news", generated_at: generated, attempted: 1, ok: items.length ? 1 : 0,
+      boards: [{ ...board, source_fetched_at: captured, items }] } };
+  });
+  const read = () => call({ category: "news", limit: 2 });
+  await assert.rejects(read, /No items/);
+  mode = "offline";
+  await assert.rejects(read, /No current or cached/);
+  mode = "normal";
+  assert.equal((await read()).items.length, 2);
+  mode = "empty";
+  await assert.rejects(read, /No items/);
+  mode = "offline";
+  const cached = await read();
+  assert.equal(cached.items.length, 2);
+  assert.ok(cached.items.every((item: HotItem) => item.stale && item.fetched_at === captured));
+  mode = "recovered";
+  const recovered = await read();
+  assert.equal(recovered.stale, false);
+  assert.equal(recovered.items[0].stale, undefined);
+  mode = "offline";
+  const latest = await read();
+  assert.deepEqual(latest.items.map((item: HotItem) => item.title), [stories[1].title]);
+  assert.equal(latest.items[0].stale, true);
+});
+
+test("malformed category data never substitutes an unrelated archive or poisons the disk copy", async t => {
+  let boards: unknown[] = [null];
+  const call = await connect(t, () => ({
+    data: { category: "news", generated_at: generated, attempted: 1, ok: 1, boards },
+  }));
+  const { saveDay } = await import("../src/archive/store.js");
+  saveDay({
+    date: "2025-12-15", captured_at: generated,
+    platforms: { douyin: [{ ...stories[1], platform: "douyin", fetched_at: captured }] },
+  });
+  const read = () => call({ category: "news", limit: 1 });
+  await assert.rejects(read, /No current or cached.*news/);
+  boards = [{ ...board, source_fetched_at: captured, items: stories }];
+  assert.equal((await read()).snapshot_source, "network");
+  for (boards of [[null], [{ ...board, items: [null] }], [{ ...board, items: [{}] }]]) {
+    const result = await read();
+    assert.equal(result.snapshot_source, "disk");
+    assert.equal(result.items[0].board_hashid, board.hashid);
+    assert.equal(result.items[0].stale, true);
+    assert.match(result.warnings.join(" "), /unexpected shape/);
+  }
 });

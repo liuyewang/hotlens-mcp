@@ -1,7 +1,7 @@
 // GENERATED FROM registry/boards.json by scripts/sync-registry.mjs.
 // Do not edit by hand. Run npm run sync:registry after changing the registry.
 
-import { readSnapshotCache, writeSnapshotCache } from "./snapshotCache.js";
+import { hasSnapshotBoards, readSnapshotCache, writeSnapshotCache } from "./snapshotCache.js";
 
 export const HOTLENS_FREE_BASE = "https://api.hotlens.ai";
 
@@ -510,7 +510,7 @@ export async function fetchCategorySnapshot(category: string, timeoutMs = 12000,
     });
     if (!res.ok) throw new Error(`free snapshot returned HTTP ${res.status}`);
     const body = (await res.json()) as { data?: CategorySnapshot };
-    if (!Array.isArray(body.data?.boards) || body.data.category !== category) throw new Error("free snapshot returned an unexpected shape");
+    if (!hasSnapshotBoards(body.data?.boards) || body.data.category !== category) throw new Error("free snapshot returned an unexpected shape");
     writeSnapshotCache(category, body.data);
     return { ...body.data, source: "network" };
   } catch (error) {

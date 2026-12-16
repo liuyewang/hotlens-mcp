@@ -40,7 +40,10 @@ test("MCP snapshot reads fall back to the last successful disk copy with explici
     generated_at: "2026-12-03T01:00:00.000Z",
     attempted: 1,
     ok: 1,
-    boards: [],
+    boards: [{
+      hashid: "KqndgxeLl9", name: "微博", display: "热搜", domain: "weibo.com",
+      items: [{ rank: 1, title: "热点", url: "https://example.com/one" }],
+    }],
   };
   globalThis.fetch = async () => new Response(JSON.stringify({ data: snapshot }), {
     status: 200,

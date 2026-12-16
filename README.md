@@ -122,6 +122,8 @@ For a quick scan, start with `limit: 1`. The limit applies **per platform**. Wit
 
 Items include `title`, `url`, `platform` and `fetched_at`, with rank and heat where available. Check `warnings` and `stale` before reporting results.
 
+When saving a single ranking, keep the response's freshness flags with it. In 0.10.2 an offline fallback can mark only the whole response as stale. The repository build marks each fallback item too. An empty live category still reports no items. If a later request fails, the last usable copy of that same category can be returned with `snapshot_source: "disk"` and `stale: true`. Treat it as historical evidence only.
+
 With `lang: "en"`, platform and category queries can add `title_en` and `gloss` from the latest **local** brief without a model call. A named `board` query skips this step.
 
 **Version 0.10.2** matches by platform and title alone. Before citing English context, verify the URL, rank and source capture time against the corresponding `https://api.hotlens.ai/brief/YYYY-MM-DD` edition. The repository build checks all five fields and omits the English text when the capture time is unknown. Direct platform reads may therefore return only the original titles.
