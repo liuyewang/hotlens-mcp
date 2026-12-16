@@ -148,3 +148,49 @@ test("headline feeds keep distinct board links and cache entries without changin
   assert.equal(cache.size, 2);
   assert.equal((await daily.text()).match(/<item>/g)?.length, 1);
 });
+
+test("a brief read failure cannot become a missing edition, stale fallback or partial cached feed", async t => {
+  let writes = 0;
+  const original = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", { configurable: true, value: { default: {
+    match: async () => undefined, put: async () => { writes++; },
+  } } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "caches", original);
+    else Reflect.deleteProperty(globalThis, "caches");
+  });
+  const latest = day(0), previous = day(1);
+  const call = (path: string, get?: (key: string) => Promise<unknown>, method = "GET") =>
+    worker.fetch(new Request("https://api.hotlens.ai/" + path, { method }),
+      (get ? { BRIEFS: { get } } : {}) as any, { waitUntil() {} });
+  const failed = async (key: string) => {
+    if (key === "brief:" + latest) throw Error("private storage detail");
+    return key === "brief:" + previous ? edition(previous) : null;
+  };
+  for (const path of ["brief/" + latest, "brief", "brief.xml", "headlines.xml", "brief/" + latest + "/weibo/abc"]) {
+    for (const get of [failed, undefined, async () => edition(day(8))]) {
+      const response = await call(path, get);
+      assert.equal(response.status, 503, path);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.doesNotMatch(await response.text(), /private storage detail/);
+    }
+  }
+  for (const path of ["brief.xml","headlines.xml"]) {
+    const head = await call(path, failed, "HEAD");
+    assert.equal(head.status, 503);
+    assert.equal(await head.text(), "");
+  }
+  assert.equal(writes, 0);
+  const gap = async (key: string) => key === "brief:" + previous ? edition(previous) : null;
+  assert.equal((await call("brief/" + latest, gap)).status, 404);
+  const fallback = await (await call("brief", gap)).json() as any;
+  assert.equal(fallback.date, previous);
+  assert.equal(fallback.age_days, 1);
+  const recovered = async (key: string) => key === "brief:" + latest ? edition(latest) : gap(key);
+  for (const path of ["brief.xml","headlines.xml"]) {
+    const response = await call(path, recovered);
+    assert.equal(response.status, 200);
+    assert.equal((await response.text()).match(/<item>/g)?.length, 2);
+  }
+  assert.equal(writes, 2);
+});

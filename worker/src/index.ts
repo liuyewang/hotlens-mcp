@@ -158,10 +158,23 @@ interface BriefDay {
   boards: BriefBoard[];
 }
 
+// Only an absent key is a publication gap. A failed read must never authorize
+// fallback to yesterday or allow a partial feed into the shared cache.
+async function readStoredBrief(env: Env, date: string): Promise<BriefDay | null> {
+  if (!env.BRIEFS) throw new Error("Brief storage unavailable");
+  return await env.BRIEFS.get(`brief:${date}`, "json") as BriefDay | null;
+}
+
 async function loadBrief(env: Env, date: string): Promise<BriefDay | null> {
-  if (!env.BRIEFS) return null;
-  const raw = await env.BRIEFS.get(`brief:${date}`, "json").catch(() => null);
-  return (raw as BriefDay) ?? null;
+  const day = await readStoredBrief(env, date);
+  if (day && day.date !== date) throw new Error("Brief date mismatch");
+  return day;
+}
+
+function briefUnavailable(request: Request): Response {
+  const response = json({ error: true, status: 503, msg: "Cannot verify the brief right now. Retry later." },
+    503, { "cache-control": "no-store" });
+  return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
 const FEED_CACHE_CONTROL = "public, max-age=900";
@@ -175,11 +188,11 @@ async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise
   if (!response) {
     const dates = Array.from({ length: 7 }, (_, age) => daysAgoShanghai(age));
     const days = await Promise.all(dates.map(async date => {
-      const day = await loadBrief(env, date);
+      const day = await readStoredBrief(env, date);
       return day?.date === date ? day : null;
     }));
     const body = renderFeed(days.filter((day): day is BriefDay => day !== null), splitBoards);
-    if (!body) return json({ error: true, msg: "No recent editions available." }, 503, { "cache-control": "no-store" });
+    if (!body) return briefUnavailable(request);
     response = new Response(body, { headers: {
       ...CORS,
       "content-type": "application/rss+xml; charset=utf-8",
@@ -244,6 +257,48 @@ function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Respon
     200,
     { "cache-control": "public, max-age=1800" },
   );
+}
+
+async function serveBrief(pathname: string, env: Env): Promise<Response> {
+  if (pathname === "/brief") {
+    const found = await latestBrief(env);
+    if (!found) {
+      return json(
+        { error: true, status: 404, msg: "No brief yet. The first one is written shortly after 09:10 China time." },
+        404,
+      );
+    }
+    return publicBrief(found.day, found.age > 0 ? { age_days: found.age } : {});
+  }
+
+  const requested = pathname.slice("/brief/".length);
+  const story = /^(\d{4}-\d{2}-\d{2})\/([a-z0-9_-]{1,64})\/([a-z0-9]{1,13})$/.exec(requested);
+  if (story) {
+    const [, date, platform, key] = story;
+    const day = await loadBrief(env, date);
+    const boards = day?.boards.filter(board => board.platform === platform) ?? [];
+    const items = boards.length === 1 ? boards[0].items.filter(item => briefStoryKey(item) === key) : [];
+    if (!day || items.length !== 1) {
+      return json({ error: true, status: 404, msg: "No unique story matches this citation." }, 404);
+    }
+    return publicBrief({ ...day, boards: [{ ...boards[0], items }] }, { scope: "story" });
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(requested)) {
+    return json({ error: true, status: 400, msg: "Date must be YYYY-MM-DD." }, 400);
+  }
+  const day = await loadBrief(env, requested);
+  if (!day) {
+    return json(
+      {
+        error: true,
+        status: 404,
+        msg: `No brief for ${requested}. It is written once a day and cannot be backfilled.`,
+        available_hint: "GET /brief returns the newest one.",
+      },
+      404,
+    );
+  }
+  return publicBrief(day);
 }
 
 // --- free tier -------------------------------------------------------------
@@ -1137,7 +1192,7 @@ async function handleRequest(request: Request, env: Env, ctx: { waitUntil(p: Pro
     }
 
     if ((url.pathname === "/brief.xml" || url.pathname === "/headlines.xml") && (request.method === "GET" || request.method === "HEAD")) {
-      return serveFeed(request, env, ctx);
+      return serveFeed(request, env, ctx).catch(() => briefUnavailable(request));
     }
 
     if (request.method !== "GET") {
@@ -1282,52 +1337,7 @@ const freeMatch = url.pathname.match(/^\/v1\/boards\/([A-Za-z0-9]{6,14})$/);
 
     // --- English brief ------------------------------------------------------
     if (url.pathname === "/brief" || url.pathname.startsWith("/brief/")) {
-      if (url.pathname === "/brief") {
-        const found = await latestBrief(env);
-        if (!found) {
-          return json(
-            { error: true, status: 404, msg: "No brief yet. The first one is written shortly after 09:10 China time." },
-            404,
-          );
-        }
-        return publicBrief(found.day, found.age > 0 ? { age_days: found.age } : {});
-      }
-
-      const requested = url.pathname.slice("/brief/".length);
-      const story = /^(\d{4}-\d{2}-\d{2})\/([a-z0-9_-]{1,64})\/([a-z0-9]{1,13})$/.exec(requested);
-      if (story) {
-        const [, date, platform, key] = story;
-        const unavailable = () => json({ error: true, status: 503, msg: "Cannot verify this edition right now." }, 503);
-        try {
-          if (!env.BRIEFS) return unavailable();
-          const day = await env.BRIEFS.get(`brief:${date}`, "json") as BriefDay | null;
-          if (day && day.date !== date) return unavailable();
-          const boards = day?.boards.filter(board => board.platform === platform) ?? [];
-          const items = boards.length === 1 ? boards[0].items.filter(item => briefStoryKey(item) === key) : [];
-          if (!day || items.length !== 1) {
-            return json({ error: true, status: 404, msg: "No unique story matches this citation." }, 404);
-          }
-          return publicBrief({ ...day, boards: [{ ...boards[0], items }] }, { scope: "story" });
-        } catch {
-          return unavailable();
-        }
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(requested)) {
-        return json({ error: true, status: 400, msg: "Date must be YYYY-MM-DD." }, 400);
-      }
-      const day = await loadBrief(env, requested);
-      if (!day) {
-        return json(
-          {
-            error: true,
-            status: 404,
-            msg: `No brief for ${requested}. It is written once a day and cannot be backfilled.`,
-            available_hint: "GET /brief returns the newest one.",
-          },
-          404,
-        );
-      }
-      return publicBrief(day);
+      return serveBrief(url.pathname, env).catch(() => briefUnavailable(request));
     }
 
     // --- nothing else --------------------------------------------------------
