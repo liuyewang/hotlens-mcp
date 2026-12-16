@@ -347,6 +347,12 @@ python3 -m examples.trend_pulse_weibo
 
 This command selects only `hotlens_weibo` for this run. The score is computed from rank alone. Read `metadata.source_fetched_at` for the observation time and `metadata.story_url` for a dated citation when present. We tested this adapter locally with recorded public responses. It is maintained here and leaves the other project's default sources unchanged.
 
+### Why two Weibo sources can show different ranks
+
+On December 9, 2026, [HotLens recorded 云初令 at #1](https://api.hotlens.ai/brief/2026-12-10/weibo/wl9vpv5nnvq3) at 14:00:10 UTC. [okdata’s China Hot Search Daily](https://huggingface.co/datasets/okdataapi/china-hot-search-daily/blob/3678ea2cce40a8e6a9695a158adea55c3bb8e4d1/data/weibo/2026-12-09.csv) recorded it at #7 at 14:10:35 UTC. Both the provider and the time changed, so these observations alone cannot establish a six-place drop.
+
+Across nine paired snapshots taken December 5–13, the two top 20s shared **93 of 180** Chinese titles when matched exactly within each day. Only **17** also matched on rank. To reproduce the comparison, take the Weibo rows from HotLens editions December 6–14, pair each capture with the [okdata CSV](https://huggingface.co/datasets/okdataapi/china-hot-search-daily/tree/3678ea2cce40a8e6a9695a158adea55c3bb8e4d1/data/weibo) for the same UTC capture date, and compare `title` with `name` at ranks 1–20. The readings were about 2–12 minutes apart. Count each day separately and keep the provider and timestamp with every rank.
+
 ### Did a ranking appear twice, or was it measured twice?
 
 The [December 11](https://api.hotlens.ai/brief/2026-12-11) and [December 12](https://api.hotlens.ai/brief/2026-12-12) editions both used the Bilibili capture from `2026-12-10T14:00:27.021Z`. Their 40 entries represent **20 distinct ranking observations**. Two publication dates alone cannot establish that a video held its position overnight.
