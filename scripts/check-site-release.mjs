@@ -35,7 +35,10 @@ export async function verifyRelease(files, get = fetch, log = console.log, waits
       const expected = files.get(url);
       const prefix = `attempt=${attempt + 1} ${url}`;
       try {
-        const res = await get(url, { redirect: "error", signal: AbortSignal.timeout(12000) });
+        const res = await get(url, {
+          redirect: "error", signal: AbortSignal.timeout(12000),
+          headers: { "User-Agent": "HotLens-Public-Check/1.0" },
+        });
         const bytes = Buffer.from(await res.arrayBuffer());
         const ok = res.status === 200 && expected.equals(bytes);
         const state = ok ? "ok" : `mismatch expected=${fingerprint(expected)}`;

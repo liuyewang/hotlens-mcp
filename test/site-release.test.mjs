@@ -37,3 +37,12 @@ test("wrong bytes, HTTP errors and rejected requests stay failed after bounded r
     assert.equal(calls, 2);
   }
 });
+
+test("site checks label every request, including a retry of an old asset", async () => {
+  const agents = [];
+  await verifyRelease(files, async (_, options) => {
+    agents.push(new Headers(options.headers).get("user-agent"));
+    return new Response(agents.length === 1 ? "old" : "current");
+  }, () => {}, [0]);
+  assert.deepEqual(agents, ["HotLens-Public-Check/1.0", "HotLens-Public-Check/1.0"]);
+});

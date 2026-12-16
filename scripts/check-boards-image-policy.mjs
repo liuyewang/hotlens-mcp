@@ -51,7 +51,7 @@ async function fetchSnapshotBoards() {
   const all = [];
   for (const category of CATEGORIES) {
     const response = await fetch(`${API}/${encodeURIComponent(category)}?boards=50`, {
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", "User-Agent": "HotLens-Public-Check/1.0" },
     });
     if (!response.ok) throw new Error(`Snapshot request failed: HTTP ${response.status} (${category})`);
     const body = await response.json();

@@ -52,7 +52,7 @@ async function prepareBrief() {
   if (existing.length > 0) return;
 
   const res = await fetch(`${API_BASE}/brief`, {
-    headers: { accept: "application/json" },
+    headers: { accept: "application/json", "User-Agent": "HotLens-Public-Check/1.0" },
     signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) throw new Error(`GET /brief returned HTTP ${res.status}`);
