@@ -146,3 +146,26 @@ test("repeat captures reuse only complete readings of the same source and model 
   await next(unknown, noStamp);
   assert.equal(calls.length, n + 8);
 });
+
+test("Zhihu asks for the actual question, separate from any premise", async t => {
+  const prompts: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    prompts.push(JSON.parse(String(init.body)).messages[0].content);
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ items: [
+      { i: 1, en: "Can a parents’ committee spend class funds on gifts?", gloss: "The post says the school stopped the plan." },
+      { i: 2, en: "An update", gloss: "A headline without a question." },
+    ] }) } }] });
+  });
+  for (const platform of ["zhihu", "weibo"] as const) {
+    const rows = ["家委会有权动用班费送礼吗？", "一则更新"].map((title, i) => ({
+      platform, rank: i + 1, title, url: "https://example.org/" + i, fetched_at: "2026-12-16T00:00:00Z",
+    }));
+    const result = await briefBoard(platform, platform, rows, "2026-12-16",
+      { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+    assert.equal(result.items.length, 2);
+    assert.match(result.items[0].title_en, /funds on gifts\?$/);
+    assert.equal(result.items[1].title_en, "An update");
+  }
+  assert.match(prompts[0], /preserve the actual question/i);
+  assert.doesNotMatch(prompts[1], /Zhihu/);
+});

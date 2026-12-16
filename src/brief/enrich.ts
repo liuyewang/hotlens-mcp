@@ -159,8 +159,11 @@ export async function briefBoard(
     && items.every(item => item.platform === platform && item.source_fetched_at === stamp && observationKey(item));
   const when = known ? `Board captured: ${stamp}` : `Edition date: ${date}`;
   const prompt = `Board: ${label}\n${when}\nHeadlines:\n${JSON.stringify(payload)}`;
+  const system = platform === "zhihu"
+    ? SYSTEM_PROMPT + "\nFor Zhihu questions, preserve the actual question in en or gloss, even after a long premise. Attribute unverified premises to the post. Do not answer the question or turn a statement into one."
+    : SYSTEM_PROMPT;
   const hash = known ? createHash("sha256")
-    .update(JSON.stringify([config.baseUrl, config.model, SYSTEM_PROMPT, prompt, groundedReading.toString()])).digest("hex") : undefined;
+    .update(JSON.stringify([config.baseUrl, config.model, system, prompt, groundedReading.toString()])).digest("hex") : undefined;
   if (hash && previous?.input_hash === hash && !previous.missing &&
       previous.model === config.model && previous.platform === platform && previous.platform_en === label &&
       Date.parse(previous.generated_at) >= captured && Date.parse(previous.generated_at) <= Date.now() &&
@@ -174,7 +177,7 @@ export async function briefBoard(
   const reply = await chatJson(
     config,
     [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: system },
       { role: "user", content: prompt },
     ],
     45000,
