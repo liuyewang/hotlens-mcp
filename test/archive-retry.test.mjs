@@ -38,6 +38,7 @@ test("same-day source and translation failures cannot replace a complete edition
       if (url.endsWith("/chat/completions")) {
         const prompt = JSON.parse(init.body).messages[1].content;
         const items = [1, 2].map(i => ({i, en:"Headline", gloss:"Context."}));
+        if (mode === "initial" && prompt.startsWith("Board: Weibo")) items[0].en = "14万元 e-bike mod";
         if (prompt.startsWith("Board: Weibo")) {
           if (mode === "model") throw new Error("offline");
           if (mode === "partial") items.pop();
@@ -67,7 +68,8 @@ test("same-day source and translation failures cannot replace a complete edition
   assert.ok(!day.boards.some(b => b.platform === "weibo"));
   const initial = await run("initial");
   assert.match(initial.stderr, /review zhihu.*question=#1 .*attribution=#1$/m);
-  assert.doesNotMatch(initial.stderr, /伪造证据|example.org/);
+  assert.match(initial.stderr, /review weibo.*currency=#1$/m);
+  assert.doesNotMatch(initial.stderr, /伪造证据|example.org|14万元/);
   const snapshot = () => ["published", ".hotlens/archive/" + day.date + ".json",
     ".hotlens/briefs/" + day.date + ".json"].map(file => readFileSync(join(root, file), "utf8"));
   const original = snapshot();

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { reviewZhihu } from "../brief/review.js";
+import { reviewAmounts, reviewZhihu } from "../brief/review.js";
 import { publishBrief } from "./publish.js";
 import { loadDotEnv } from "../env.js";
 import { availablePlatforms, fetchFromPlatforms } from "../sources/registry.js";
@@ -176,9 +176,13 @@ async function main(): Promise<void> {
         model: config.llm.model,
         boards,
       };
+      const ranks = (values: number[]) => values.map(n => "#" + n).join(",") || "-";
+      for (const board of boards) {
+        const amounts = reviewAmounts(board.items);
+        if (amounts.length) console.warn(`[hotlens brief] review ${board.platform} ${date} currency=${ranks(amounts)}`);
+      }
       const flags = reviewZhihu(boards.find(b => b.platform === "zhihu")?.items ?? []);
       if (flags.question.length || flags.attribution.length) {
-        const ranks = (values: number[]) => values.map(n => "#" + n).join(",") || "-";
         console.warn(`[hotlens brief] review zhihu ${date} question=${ranks(flags.question)} attribution=${ranks(flags.attribution)}`);
       }
       const briefPath = saveBriefs(day);

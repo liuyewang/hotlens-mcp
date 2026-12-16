@@ -20,3 +20,11 @@ export function reviewZhihu(items: Pick<BriefItem, "rank" | "title" | "title_en"
   }
   return review;
 }
+
+// An untranslated price may refer to a component or a service. Review the
+// wording against the caption instead of guessing what the figure describes.
+export function reviewAmounts(items: Pick<BriefItem, "rank" | "title_en" | "gloss">[]) {
+  const currency = /\d\s*(?:万亿|万|亿)?\s*(?:人民币|美元|欧元|日元|港元|元)/;
+  return items.filter(row => [row.title_en, row.gloss].some(text => currency.test(text.normalize("NFKC"))))
+    .map(row => row.rank);
+}

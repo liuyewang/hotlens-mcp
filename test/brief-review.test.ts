@@ -17,3 +17,17 @@ test("Zhihu review checks each independently quoted English field and does not c
   assert.deepEqual(reviewZhihu(rows), {question:[13,15], attribution:[12,13]});
   assert.equal(JSON.stringify(rows), snapshot);
 });
+
+test("amount review flags copied currency in either English field once per ranking", async () => {
+  const { reviewAmounts } = await import("../src/brief/review.js");
+  const rows = [
+    {rank:1, title_en:"14万元 e-bike mod", gloss:"The work cost 14 万元."},
+    {rank:2, title_en:"A price change", gloss:"New fee of ３０元."},
+    {rank:3, title_en:"A $100 million deal", gloss:"The quote says 100 million yuan."},
+    {rank:4, title_en:"How to read 万物", gloss:"The creator asks for 5000万 likes."},
+    {rank:5, title_en:"US$1.5 亿美元", gloss:"An estimate."},
+  ];
+  const original = structuredClone(rows);
+  assert.deepEqual(reviewAmounts(rows), [1, 2, 5]);
+  assert.deepEqual(rows, original);
+});
