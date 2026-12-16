@@ -6,7 +6,7 @@ function datesThrough(end) {
   ).filter(date => date >= "2026-12-02");
 }
 
-const fold = text => text.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+const fold = text => text.normalize("NFKC").toLowerCase().replace(/[‘’]/g, "'").trim().replace(/\s+/g, " ");
 
 // Only dates go over the network. Retain each ranking even when the same
 // source appeared in several editions. A failed request can be retried.

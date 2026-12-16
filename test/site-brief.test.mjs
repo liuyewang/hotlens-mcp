@@ -640,3 +640,17 @@ test("archive keywords stay within a story and quoted phrases preserve word orde
     assert.equal((await search(query)).results.length, 0, query);
   }
 });
+
+test("archive searches match straight and curly apostrophes in official English titles", async () => {
+  const { createSearch } = await import("../site/js/brief-search.js");
+  const view = normalizeBrief({ ...flatBrief, date: "2026-12-02", boards: [{
+    platform: "weibo", items: [{ ...item(1), title: "云初令", title_en: "Yun Chu Ling",
+      gloss: "The drama is called Yunchu's Vengeance." }]
+  }] });
+  const search = createSearch(view, () => assert.fail("no earlier edition"));
+  for (const query of ["Yunchu’s Vengeance", '"Yunchu’s Vengeance"', "Yun Chu Ling", "云初令"]) {
+    const { results } = await search(query);
+    assert.equal(results.length, 1, query);
+    assert.equal(results[0].showGloss, query.includes("Vengeance"));
+  }
+});
