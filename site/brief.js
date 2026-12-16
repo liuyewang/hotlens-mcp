@@ -1,4 +1,4 @@
-import { mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-27";
+import { platformLinkType, mountSearch, citationLinks, appendStoryRecord } from "./js/brief-search.js?v=20261216-28";
 import { storyKey } from "./js/story-key.js";
 
 /**
@@ -175,7 +175,7 @@ function shortLabel(label) {
 
 function sourceLabel(item) {
   const rank = Number.isInteger(item.rank) && item.rank > 0 ? `#${item.rank} · ` : "";
-  return `${item.source} · ${rank}${new URL(item.url).hostname}`;
+  return [item.source, rank + new URL(item.url).hostname, platformLinkType(item.url)].filter(Boolean).join(" · ");
 }
 
 function editionLink(url) {
@@ -255,7 +255,7 @@ export async function initLiveBrief(root, options = {}) {
 
       const meta = document.createElement("p");
       meta.className = "brief-meta";
-      meta.textContent = "AI-generated English context. Open a headline to check the original source.";
+      meta.textContent = "AI-generated English context. Headlines open platform links. Search results can change.";
       meta.title = `Generated ${generated.toISOString()}`;
       root.append(meta);
 
@@ -398,7 +398,7 @@ export async function initLiveBrief(root, options = {}) {
           const origin = document.createElement("p");
           origin.className = "story-byline";
           const rank = Number.isInteger(entry.rank) && entry.rank > 0 ? " #" + entry.rank : "";
-          origin.textContent = shortLabel(entry.source) + rank;
+          origin.textContent = [shortLabel(entry.source) + rank, platformLinkType(entry.url)].filter(Boolean).join(" · ");
           const stamp = document.createElement("span");
           stamp.textContent = capture;
           origin.append(stamp);

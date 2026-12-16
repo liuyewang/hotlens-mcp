@@ -768,7 +768,7 @@ test("search citations keep the board capture distinct from the edition and surv
   const entry = { title: "Concert cancelled", original: "演唱会取消", gloss: "", rank: 6,
     captured: "2026-12-01T14:00:00Z", revision: "Correction (2026-12-03) · Updated title", url: "https://example.com/6" };
   const view = { date: "2026-12-02", boards: [{ platform: "weibo", label: "Weibo Hot Search",
-    items: [entry, {...entry, rank: 17, captured: undefined, revision: undefined}] }] };
+    items: [entry, {...entry, rank: 17, captured: undefined, revision: undefined, url: "https://s.weibo.com/weibo?q=concert"}] }] };
   let text;
   mountSearch(view, null, {format: d => d.toISOString()}, {writeText: async value => { text = value; }});
   elements.input.value = "concert";
@@ -790,7 +790,8 @@ test("search citations keep the board capture distinct from the edition and surv
   await row.find(el => el.tag === "button").onclick();
   const manual = row.find(el => el.tag === "textarea");
   assert.ok(manual.selected && manual.value.includes("Capture time unknown"));
-  assert.ok(manual.value.includes("Source: " + entry.url));
+  assert.match(manual.value, /#17 · Search results/);
+  assert.ok(manual.value.includes("Source: https://s.weibo.com/weibo?q=concert"));
   assert.ok(manual.value.includes("https://api.hotlens.ai/brief/2026-12-02/weibo/"));
   assert.ok(manual.value.endsWith("https://hotlens.ai" + second.children[0].href));
   assert.doesNotMatch(manual.value, /Correction/);
@@ -941,4 +942,35 @@ test("short English terms and quoted phrases use word boundaries without requiri
   assert.deepEqual(await ranks("power bank"), [6]);
   assert.deepEqual(await ranks('"C++"'), [8]);
   assert.deepEqual(await ranks('"[.*"'), []);
+});
+
+test("platform links distinguish searches, questions, topics and videos without guessing redirects", async () => {
+  const { platformLinkType } = await import("../site/js/brief-search.js");
+  for (const [path, label] of [
+    ["s.weibo.com/weibo?q=example", "Search results"],
+    ["www.baidu.com/s?wd=example", "Search results"],
+    ["www.zhihu.com/question/123", "Question"],
+    ["www.zhihu.com/pin/2112570692633993370", "Post"],
+    ["www.douyin.com/hot/123", "Topic"],
+    ["www.douyin.com/video/123", "Video"],
+    ["www.bilibili.com/video/av123/", "Video"],
+    ["b23.tv/BV1oa1SzYESK", "Short link"],
+    ["www.zhihu.com/question/123/answer/456", ""],
+    ["s.weibo.com.example.org/weibo?q=example", ""],
+    ["www.douyin.com/video/", ""],
+    ["s.weibo.com/weibo", ""],
+  ]) assert.equal(platformLinkType("https://" + path), label, path);
+});
+
+test("the reader and copied citation identify a changing search page", async t => {
+  const data = structuredClone(flatBrief);
+  const url = "https://s.weibo.com/weibo?q=example";
+  data.boards[0].items[0].url = url;
+  let text;
+  const { root } = await mountBrief(t, { fetchImpl: async () => Response.json(data),
+    clipboard: { writeText: async value => text = value } });
+  assert.match(root.find(el => el.className === "brief-source").textContent, /Search results/);
+  root.find(el => el.className === "cite-story").fire("click");
+  assert.ok(text.includes("Search results"));
+  assert.ok(text.includes(url));
 });

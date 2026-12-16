@@ -1,5 +1,19 @@
 import { storyKey } from "./story-key.js";
 
+// Describe the URL shape only. Do not follow redirects or infer a post author.
+export function platformLinkType(url) {
+  const { hostname, pathname, searchParams } = new URL(url);
+  if (hostname === "s.weibo.com" && pathname === "/weibo" && searchParams.get("q")) return "Search results";
+  if (hostname === "www.baidu.com" && pathname === "/s" && searchParams.get("wd")) return "Search results";
+  if (hostname === "www.zhihu.com" && /^\/question\/\d+\/?$/.test(pathname)) return "Question";
+  if (hostname === "www.zhihu.com" && /^\/pin\/\d+\/?$/.test(pathname)) return "Post";
+  if (hostname === "www.douyin.com" && /^\/hot\/\d+\/?$/.test(pathname)) return "Topic";
+  if (hostname === "www.douyin.com" && /^\/video\/\d+\/?$/.test(pathname)) return "Video";
+  if (hostname === "www.bilibili.com" && /^\/video\/(?:av\d+|BV\w+)\/?$/.test(pathname)) return "Video";
+  if (hostname === "b23.tv" && /^\/[\w-]+\/?$/.test(pathname)) return "Short link";
+  return "";
+}
+
 // Match the public API's uniqueness rule before handing a reader a permalink.
 // Index the entire board, including entries hidden by the current query.
 export function citationLinks(edition, board) {
@@ -177,7 +191,7 @@ export function mountSearch(view, load, beijingTime, clipboard) {
       const link = document.createElement("a");
       link.href = href;
       const source = document.createElement("small");
-      source.textContent = [date, label, item.rank && "#" + item.rank].filter(Boolean).join(" · ");
+      source.textContent = [date, label, item.rank && "#" + item.rank, platformLinkType(item.url)].filter(Boolean).join(" · ");
       const title = document.createElement("strong");
       title.textContent = item.title;
       link.append(source, title);
