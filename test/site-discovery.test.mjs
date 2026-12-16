@@ -171,3 +171,22 @@ test("Douyin dataset page matches the public CSV, including the two kinds of gap
     assert.ok(page.includes("<li>" + day + expected + "</li>"));
   }
 });
+
+test("direct visitors can report use and corrections without forwarding searches or private details", () => {
+  for (const [page, subject] of [
+    ["boards", "Boards"],
+    ["weibo-zhihu-power-banks", "Power bank comparison"],
+    ["douyin-rankings-dec-2026", "Douyin dataset Dec 2026"],
+  ]) {
+    const html = readFileSync(new URL("../site/" + page + ".html", import.meta.url), "utf8");
+    assert.match(html, /GitHub issues are public/);
+    const drafts = [...html.matchAll(/<a href="([^"]+issues\/new\?[^"]+)" rel="noreferrer">/g)];
+    assert.equal(drafts.length, 2, page);
+    const links = drafts.map(([, href]) => new URL(href.replaceAll("&amp;", "&")));
+    for (const [template, label] of [["usage.md", "Use case"], ["correction.md", "Correction"]]) {
+      const link = links.find(u => u.searchParams.get("template") === template);
+      assert.equal(link.origin + link.pathname, "https://github.com/liuyewang/hotlens-mcp/issues/new");
+      assert.deepEqual([...link.searchParams], [["template", template], ["title", "[" + label + "] " + subject]]);
+    }
+  }
+});
