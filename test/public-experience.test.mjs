@@ -234,6 +234,11 @@ test("the no-install Weibo prompt matches the README and selects the full text i
   const prompt = html.match(/<code>([^<]+)<\/code>/)[1];
   assert.equal(prompt, read("README.md").split("```text\n")[1].split("```")[0].trim());
   assert.match(prompt, /https:\/\/api\.hotlens\.ai\/brief/);
+  const latest = '<a href="https://api.hotlens.ai/brief">Latest brief (JSON)</a>';
+  assert.ok(html.includes(latest), "the named link must remain after the reader replaces its placeholder");
+  assert.ok(prompt.includes("https://hotlens.ai/") && prompt.includes("Latest brief (JSON)"));
+  assert.match(prompt, /archive example/i);
+  assert.match(prompt, /paste a HotLens citation/);
   assert.match(prompt, /source_fetched_at/);
   assert.match(prompt, /correction date and note/);
   assert.match(prompt, /story_json_url/);
