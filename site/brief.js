@@ -283,12 +283,14 @@ export async function initLiveBrief(root, options = {}) {
       manual.rows = 8;
       async function cite(items, trigger) {
         const current = visibleItems;
+        const board = trigger && encodeURIComponent(items[0].platform);
+        const key = trigger && storyKey(items[0]);
         const text = [
           `HotLens · ${view.date} · Generated ${generated.toISOString()}`,
           trigger
-            ? `https://hotlens.ai/?brief=${view.date}&board=${encodeURIComponent(items[0].platform)}&story=${storyKey(items[0])}#story`
+            ? `https://hotlens.ai/?brief=${view.date}&board=${board}&story=${key}#story`
             : webUrl,
-          jsonUrl,
+          trigger ? `${jsonUrl}/${board}/${key}` : jsonUrl,
           `AI-generated English context. Verify the sources.${stale ? " This brief may be stale." : ""}`,
           ...items.map(item => [
             item.title, item.gloss.trim(),

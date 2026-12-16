@@ -565,6 +565,7 @@ test("a citation opens the exact bilingual story beyond the preview even with du
   root.find(el => el.tag === "ol").children[5].find(el => el.className === "cite-story").fire("click");
   globalThis.location = new URL(copied.split("\n\n")[1]);
   assert.equal(location.searchParams.get("board"), "weibo");
+  assert.equal(copied.split("\n\n")[2], "https://api.hotlens.ai/brief/2026-12-03/weibo/" + location.searchParams.get("story"));
   const opened = (await mount()).root;
   const row = opened.find(el => el.attributes["aria-current"] === "true");
   assert.equal(row.find(el => el.tag === "a").textContent, "Story 6");

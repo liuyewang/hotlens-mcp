@@ -937,3 +937,32 @@ test("latest and dated API link to the same individual story as a browser citati
   day.boards[0].items.push(item);
   assert.equal((await read(""))[0].story_url, undefined);
 });
+
+test("single-story JSON returns one source and never silently substitutes a different story or edition", async () => {
+  const worker = await loadWorker();
+  const date = "2026-12-10";
+  const title = "星光大赏阵容";
+  const item = { rank: 11, title, url: "https://s.weibo.com/weibo?q=" + encodeURIComponent(title),
+    title_en: "Starlight Awards lineup", gloss: "Context", private_field: "not public" };
+  const day = { date, generated_at: date + "T01:10:00Z", boards: [
+    { platform: "weibo", platform_en: "Weibo", items: [item, { ...item, rank: 12 }] },
+  ] };
+  const path = date + "/weibo/19hj3vukir47r";
+  const read = (suffix: string, get = async () => day) => worker.fetch(
+    new Request("https://api.hotlens.ai/brief/" + suffix), { BRIEFS: { get } }, { waitUntil() {} });
+  const full = await (await read(date)).json();
+  const r = await read(path);
+  assert.equal(r.status, 200);
+  const result = await r.json();
+  assert.deepEqual(result.boards, [{ ...full.boards[0], items: [full.boards[0].items[0]] }]);
+  assert.equal(result.date, date);
+  assert.equal(result.generated_at, day.generated_at);
+  assert.equal(result.boards[0].items[0].private_field, undefined);
+  assert.equal((await read(path.replace("weibo","zhihu"))).status, 404);
+  assert.equal((await read(path + "x")).status, 400);
+  assert.equal((await read(path.slice(0,-1))).status, 404);
+  assert.equal((await read(path, async () => { throw Error("read unavailable"); })).status, 503);
+  assert.equal((await read(path, async () => ({...day,date:"2026-12-09"}))).status, 503);
+  day.boards[0].items.push(item);
+  assert.equal((await read(path)).status, 404);
+});

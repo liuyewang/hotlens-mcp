@@ -246,6 +246,8 @@ curl 'https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=3'
 
 Check `date` and `age_days` on the brief. To read another board, replace `KqndgxeLl9` with its `hashid` from the catalogue. Keep the original URL and platform with any English summary.
 
+**Verify one citation without JavaScript.** The reader’s Cite button copies both a [web link](https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story) and [single-story JSON](https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v). The JSON path uses the web link’s `brief`, `board` and `story` values in that order. Check `scope: "story"` and read `boards[0].items[0]`. A 404 means the record could not be uniquely located. Retry a 503 later.
+
 The public JSON includes `story_url` for individual entries that can be uniquely identified. It opens the bilingual story in its dated edition. Keep `url` as the platform source, which may be a changing search results page. If `story_url` is missing, link to the dated edition. The repository build of MCP passes this field through in public brief mode.
 
 A morning edition can use the previous evening’s rankings. For example, the [December 14 brief](https://api.hotlens.ai/brief/2026-12-14) was generated at 09:10 in Shanghai using a Weibo board captured at 22:00 on December 13. Cite the edition by `date` and the ranking by `source_fetched_at`. If that field is null, the capture time is unknown.

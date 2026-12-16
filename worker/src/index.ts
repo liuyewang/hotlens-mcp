@@ -202,12 +202,16 @@ async function serveFeed(request: Request, env: Env, ctx: { waitUntil(p: Promise
   return new Response(request.method === "HEAD" ? null : response.body, { headers });
 }
 
-function publicItems(date: string, board: BriefBoard) {
-  const keys = board.items.map(item => storyKey({
+function briefStoryKey(item: BriefBoard["items"][number]): string {
+  return storyKey({
     rank: item.rank,
     original: item.title?.trim().replace(/\s+/g, " ") || undefined,
     url: item.url.trim(),
-  }));
+  });
+}
+
+function publicItems(date: string, board: BriefBoard) {
+  const keys = board.items.map(briefStoryKey);
   const counts = new Map<string, number>();
   for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
   const base = `https://hotlens.ai/?brief=${date}&board=${encodeURIComponent(board.platform)}&story=`;
@@ -926,6 +930,7 @@ function landing(): Response {
       { endpoint: "GET /v1/catalogue", note: "Every board, one response." },
       { endpoint: "GET /v1/categories", note: "The curated set, grouped, for a first call." },
       { endpoint: "GET /brief", note: "Latest available English brief. Check the edition date." },
+      { endpoint: "GET /brief/:date/:board/:story", note: "A cited bilingual story. Use the dated JSON URL from Cite." },
       { endpoint: "GET /headlines.xml", note: "RSS with one item per board per edition for title filters." },
       { endpoint: "GET /brief.xml", note: "RSS previews of available editions from the last seven calendar days in China." },
     ],
@@ -1289,6 +1294,24 @@ const freeMatch = url.pathname.match(/^\/v1\/boards\/([A-Za-z0-9]{6,14})$/);
       }
 
       const requested = url.pathname.slice("/brief/".length);
+      const story = /^(\d{4}-\d{2}-\d{2})\/([a-z0-9_-]{1,64})\/([a-z0-9]{1,13})$/.exec(requested);
+      if (story) {
+        const [, date, platform, key] = story;
+        const unavailable = () => json({ error: true, status: 503, msg: "Cannot verify this edition right now." }, 503);
+        try {
+          if (!env.BRIEFS) return unavailable();
+          const day = await env.BRIEFS.get(`brief:${date}`, "json") as BriefDay | null;
+          if (day && day.date !== date) return unavailable();
+          const boards = day?.boards.filter(board => board.platform === platform) ?? [];
+          const items = boards.length === 1 ? boards[0].items.filter(item => briefStoryKey(item) === key) : [];
+          if (!day || items.length !== 1) {
+            return json({ error: true, status: 404, msg: "No unique story matches this citation." }, 404);
+          }
+          return publicBrief({ ...day, boards: [{ ...boards[0], items }] }, { scope: "story" });
+        } catch {
+          return unavailable();
+        }
+      }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(requested)) {
         return json({ error: true, status: 400, msg: "Date must be YYYY-MM-DD." }, 400);
       }
