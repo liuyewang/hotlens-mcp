@@ -266,6 +266,24 @@ A morning edition can use the previous evening’s rankings. For example, the [D
 
 When joining a brief to a board, match platform, capture time, rank, original title and URL. A matching search link alone can refer to a different ranking.
 
+### Weibo Hot Search in Python
+
+To save up to 20 ranked headlines, run the [Python example](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/weibo_snapshot.py) from a checkout with Python 3.10 or later. It uses only the standard library and needs no key.
+
+```bash
+python3 examples/weibo_snapshot.py > weibo.jsonl
+```
+
+Each JSON line includes the original title, search URL, rank, platform text (`extra`) and capture time. The script reads a scheduled snapshot from HotLens and checks the latest English brief. It adds English and citation fields only for a unique match on platform, capture time, rank, title and URL. A new capture may have no translations yet. Check the exit code before consuming the file. A stale, degraded or unavailable board, a future timestamp or a capture over 26 hours old stops the export.
+
+Already using [trend-pulse](https://github.com/claude-world/trend-pulse)? In an environment with version 2.1.0 installed, run the [standalone adapter](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/trend_pulse_weibo.py) from the HotLens repository root.
+
+```bash
+python3 -m examples.trend_pulse_weibo
+```
+
+This command selects only `hotlens_weibo` for this run. The score is computed from rank alone. Read `metadata.source_fetched_at` for the observation time and `metadata.story_url` for a dated citation when present. We tested this adapter locally with recorded public responses. It is maintained here and leaves the other project's default sources unchanged.
+
 ### Did a ranking appear twice, or was it measured twice?
 
 The [December 11](https://api.hotlens.ai/brief/2026-12-11) and [December 12](https://api.hotlens.ai/brief/2026-12-12) editions both used the Bilibili capture from `2026-12-10T14:00:27.021Z`. Their 40 entries represent **20 distinct ranking observations**. Two publication dates alone cannot establish that a video held its position overnight.
