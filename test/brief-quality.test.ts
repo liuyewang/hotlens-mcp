@@ -199,3 +199,33 @@ test("standalone 曝 and copied Chinese quantities retain evidence when quoted s
   expected[7][0] = "Sales hit 150 million units";
   assert.deepEqual(result.items.map(x => [x.title_en, x.gloss]), expected);
 });
+
+test("video briefs distinguish captions from footage and Bilibili 三连 from sharing", async t => {
+  const requests: string[][] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    requests.push(JSON.parse(String(init.body)).messages.map((m: {content:string}) => m.content));
+    const items = [1, 2, 3, 4].map(i => ({ i, en: "Example", gloss: i === 4 ? "Viewers like and share." : "The creator asks viewers to like and share." }));
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ items }) } }] });
+  });
+  const config = { apiKey: "fixture", model: "fixture", baseUrl: "https://example.invalid" };
+  const stamp = "2025-12-13T14:00:00Z";
+  const row = { rank: 1, title: "示例", summary: "喜欢请来个三连啊 谢谢啦！", fetched_at: stamp,
+    platform: "bilibili", url: "https://www.bilibili.com/video/av1/" };
+  const board = await briefBoard("bilibili", "Bilibili", [row,
+    { ...row, rank: 2, summary: "点赞分享，三连支持" },
+    { ...row, rank: 3, summary: "比赛三连胜" },
+    { ...row, rank: 4 }], "2025-12-14", config);
+  assert.match(board.items[0].gloss, /like.*coin.*favorite/i);
+  assert.doesNotMatch(board.items[0].gloss, /share/i);
+  assert.match(board.items[1].gloss, /like and share/);
+  assert.match(board.items[2].gloss, /like and share/);
+  assert.equal(board.items[3].gloss, "Viewers like and share.");
+  assert.match(requests[0][0], /三连/);
+  const video = { ...row, platform: "douyin", summary: "CreatorName", url: "https://www.douyin.com/video/123" };
+  await briefBoard("douyin", "Douyin", [video], "2025-12-14", config);
+  assert.doesNotMatch(requests[1][1], /CreatorName/);
+  assert.match(requests[1][0], /caption/i);
+  await briefBoard("douyin", "Douyin", [{ ...video, url: "https://www.douyin.com/hot/123" }], "2025-12-14", config);
+  assert.match(requests[2][1], /CreatorName/);
+  assert.doesNotMatch(requests[2][0], /三连/);
+});

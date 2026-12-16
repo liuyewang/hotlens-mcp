@@ -89,6 +89,11 @@ function groundedReading(item: HotItem, en: string, gloss: string) {
     return { en: title, gloss: "The source lists only this label and gives no further context." };
   }
   const source = title + " " + (item.summary?.slice(0, 120) ?? "");
+  // A creator's 三连 request is distinct from sharing or a three-game streak.
+  if (item.platform === "bilibili" && /(?:一键|来个|记得|请|求)三连(?!胜|败|冠)/.test(source)
+      && !/分享|转发|不用|不要|别|无需|不求/.test(source)) {
+    gloss = gloss.replace(/\b(ask(?:s|ing)? (?:viewers|fans|users) to )like and share(?: the video)?(?=[.!?]?$)/i, "$1like the video, give a virtual coin and add it to favorites");
+  }
   // Correct a copied coefficient only for a single explicit device count.
   // Leave mixed quantities, currency, and other measures alone.
   const count = source.match(/(?<![\d.,])(\d{1,6}(?:\.\d{1,2})?)\s*(万|亿)台/);
@@ -125,8 +130,10 @@ function groundedReading(item: HotItem, en: string, gloss: string) {
 }
 
 // The archive and the direct search adapter share a platform ID but rank different things.
+const douyinVideo = /^https:\/\/www\.douyin\.com\/video\/\d+$/;
+
 export function douyinBriefLabel(items: readonly { url: string }[]): string {
-  if (items.length && items.every(item => /^https:\/\/www\.douyin\.com\/video\/\d+$/.test(item.url))) {
+  if (items.length && items.every(item => douyinVideo.test(item.url))) {
     return "Douyin Video Rankings";
   }
   if (items.length && items.every(item => /^https:\/\/www\.douyin\.com\/hot\/\d+$/.test(item.url))) {
@@ -161,7 +168,11 @@ export async function briefBoard(
     };
   }
 
-  const payload = items.map((item, index) => ({
+  // On the video board the summary slot can hold just the account name.
+  // Don't feed it to the model or to the checks that rely on textual evidence.
+  const evidence = items.map(item => platform === "douyin" && douyinVideo.test(item.url)
+    ? { ...item, summary: undefined } : item);
+  const payload = evidence.map((item, index) => ({
     i: index + 1,
     t: item.title,
     ...(item.summary ? { d: item.summary.slice(0, 120) } : {}),
@@ -175,9 +186,15 @@ export async function briefBoard(
     && items.every(item => item.platform === platform && item.source_fetched_at === stamp && observationKey(item));
   const when = known ? `Board captured: ${stamp}` : `Edition date: ${date}`;
   const prompt = `Board: ${label}\n${when}\nHeadlines:\n${JSON.stringify(payload)}`;
-  const system = platform === "zhihu"
+  let system = platform === "zhihu"
     ? SYSTEM_PROMPT + "\nFor Zhihu questions, preserve the actual question in en or gloss, even after a long premise. Attribute unverified premises to the post. Do not answer the question or turn a statement into one."
     : SYSTEM_PROMPT;
+  if (platform === "bilibili" || label === "Douyin Video Rankings") {
+    system += "\nYou have only the caption and any supplied description. Attribute claims to the text, preserve who did what, and never imply you watched footage.";
+  }
+  if (platform === "bilibili") {
+    system += "\nIn a Bilibili creator's request for engagement, 三连 means to like the video, give a virtual coin and add it to favorites. Sharing is a separate action.";
+  }
   const hash = known ? createHash("sha256")
     .update(JSON.stringify([config.baseUrl, config.model, system, prompt, groundedReading.toString()])).digest("hex") : undefined;
   if (hash && previous?.input_hash === hash && !previous.missing &&
@@ -218,7 +235,7 @@ export async function briefBoard(
     if (typeof row.en !== "string" || typeof row.gloss !== "string") continue;
     const en = row.en.trim();
     const gloss = row.gloss.trim();
-    if (en && gloss) byIndex.set(i, groundedReading(items[i - 1], en, gloss));
+    if (en && gloss) byIndex.set(i, groundedReading(evidence[i - 1], en, gloss));
   }
 
   const briefItems: BriefItem[] = [];
