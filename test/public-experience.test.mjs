@@ -11,7 +11,7 @@ test("public onboarding is complete and does not promise universal English", () 
   const pkg = JSON.parse(read("package.json"));
   const registry = JSON.parse(read("server.json"));
   assert.match(readme, /"mcpServers"/);
-  assert.match(readme, /Node\.js 18 or newer/);
+  assert.match(readme, /For English on a new installation[^\n]*Node\.js 18 or newer/);
   assert.match(readme, /Use HotLens to list the top 5 current Weibo topics/);
   assert.match(readme, /34 Chinese boards, a free English daily brief, and optional BYOK explanations/i);
   assert.match(site, /"mcpServers"/);
@@ -195,4 +195,15 @@ test("copy failure without a sibling code stays on screen and includes the copie
   assert.equal(selection.ranges.length, 0);
   assert.match(status.textContent, /npx -y hotlens-mcp/);
   assert.match(status.textContent, /Copy this manually/i);
+});
+
+test("MCP installation advice separates the recommended LTS from the package minimum", () => {
+  const pkg = JSON.parse(read("package.json"));
+  assert.equal(JSON.parse(read("package-lock.json")).packages[""].engines.node, pkg.engines.node);
+  const setup = read("site/index.html").split("Install the MCP server</h3>")[1].split("</p>")[0];
+  const recommended = setup.match(/Node\.js \d+ LTS/)?.[0];
+  assert.ok(recommended);
+  const instructions = read("README.md").split("**For live rankings**")[1].split("Add this to")[0];
+  assert.ok(instructions.includes(recommended));
+  assert.match(instructions, /EBADENGINE[^\n]+lockfile/);
 });

@@ -53,7 +53,9 @@ node -e 'fetch("https://api.hotlens.ai/brief").then(async r => {
 })'
 ```
 
-**For live rankings**, use the MCP configuration below with Node.js 18 or newer. Restart your MCP client after saving the configuration.
+**For live rankings**, we recommend [Node.js 24 LTS](https://nodejs.org/en/download) for the MCP configuration below. Restart your MCP client after saving the configuration.
+
+If npm reports `EBADENGINE` for `@hono/node-server`, run `node -v` in the environment that starts your MCP client. A fresh npm install on Node.js 18 can select a compatible dependency. A lockfile created on a newer runtime may pin a version requiring Node.js 20 or newer. Use a supported LTS runtime that satisfies the lockfile. For immediate access without installing Node.js, open the [English brief](https://hotlens.ai/#brief) or its [JSON](https://api.hotlens.ai/brief).
 
 Add this to your MCP client config:
 
