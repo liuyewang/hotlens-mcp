@@ -124,6 +124,22 @@ Add this to your MCP client config:
 }
 ```
 
+<details>
+<summary>First connection timed out? Install once and start HotLens directly</summary>
+
+On a first run, `npx` may still be downloading dependencies when the client stops waiting. If the timeout happens during startup, install the published server in an empty directory you can keep. With Node.js 24 LTS on your PATH, run these commands in that directory in macOS Terminal or a Linux shell.
+
+```bash
+npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.10.2
+node -p 'JSON.stringify({mcpServers:{hotlens:{command:process.execPath,args:[require.resolve("hotlens-mcp")]}}},null,2)'
+```
+
+The second command prints JSON with absolute paths for this computer. In clients that use `mcpServers`, replace only the `hotlens` entry and restart the client. Keep the directory in place. Rerun the second command if you move it or change Node installations. This pins version 0.10.2 until you update it. To return to automatic startup through `npx`, restore the configuration above.
+
+Check that five tools appear. This setup skips npm during startup. Fetching rankings still requires internet access. If tools are already visible and only the ranking request times out, check [board availability](https://hotlens.ai/boards) first.
+
+</details>
+
 Try this in your MCP client.
 
 ```text
