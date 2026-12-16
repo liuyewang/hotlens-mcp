@@ -623,3 +623,24 @@ test("a capture time has a human-readable date and explicit time zone", () => {
   const card = renderBoard(new FakeDocument(), richBoard(), richItem(), 0);
   assert.match(card.querySelector(".board-meta").textContent, /Dec 3, 2026.*10:00 Beijing time/);
 });
+
+test("source values remain visible without a description and retain Chinese units", () => {
+  for (const [extra, expected] of [["60万", "Source value 60万 (600,000)"],
+    ["790.44万", "Source value 790.44万 (7,904,400)"],
+    ["1.2亿", "Source value 1.2亿 (120,000,000)"],
+    ["1160 万热度", "Heat 1160 万热度 (11,600,000)"],
+    ["第01版 : 要闻", "第01版 : 要闻"], ["<svg onload=x>", "<svg onload=x>"]]) {
+    const card = renderBoard(new FakeDocument(), richBoard(), richItem({ extra, description: "" }));
+    assert.ok(card.querySelector(".board-meta").textContent.includes(expected));
+    assert.equal(card.querySelector("svg"), null);
+    assert.equal(card.querySelector(".board-expand"), null);
+  }
+});
+
+test("expanded notes and real interactions do not repeat source values", () => {
+  const draw = extra => renderBoard(new FakeDocument(), richBoard(), richItem({ extra }));
+  assert.equal(draw("1131万").textContent.split("1131万").length, 2);
+  assert.equal(draw("1160 万热度").textContent.split("1160 万热度").length, 2);
+  assert.ok(draw("1160 万热度").querySelector(".board-meta").textContent.includes("11,600,000"));
+  assert.ok(draw("Author").querySelector(".board-desc").textContent.includes("Author"));
+});

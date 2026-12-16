@@ -8,7 +8,7 @@
  * placeholders.
  */
 
-import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=20261216-9";
+import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=20261216-10";
 
 const localTime = new Intl.DateTimeFormat("en-US", {
   year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
@@ -54,6 +54,17 @@ function formatDuration(seconds) {
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
   return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+}
+
+// Preserve the source's precision and label. A bare number has no known metric.
+function sourceMagnitude(value) {
+  const match = /^(\d+)(?:\.(\d+))?\s*([万亿])(热度)?$/.exec(value);
+  if (!match) return;
+  const [, whole, fraction = "", unit, heat] = match;
+  const places = unit === "万" ? 4 : 8;
+  if (fraction.length > places || whole.length > 12) return;
+  const expanded = BigInt(whole + fraction.padEnd(places, "0")).toLocaleString("en-US");
+  return `${heat ? "Heat" : "Source value"} ${value} (${expanded})`;
 }
 
 function realInteractions(item) {
@@ -111,7 +122,12 @@ export function renderBoard(documentImpl, board, item, index = 0, actions) {
   const meta = documentImpl.createElement("div");
   meta.className = "board-meta";
 
+  const interactions = realInteractions(item);
+  const extra = interactions.some(([, value]) => value.trim() === item.extra) ? undefined : item.extra;
+  const magnitude = extra && sourceMagnitude(extra);
   const metaParts = [];
+  if (magnitude) metaParts.push(magnitude);
+  else if (extra && !item.description) metaParts.push(extra);
   if (isSourceHomepage(item.url)) metaParts.push("Source homepage");
   if (item.platform) metaParts.push(item.platform);
   if (item.publishedAt) metaParts.push(`Published ${item.publishedAt}`);
@@ -121,7 +137,6 @@ export function renderBoard(documentImpl, board, item, index = 0, actions) {
   meta.appendChild(renderStatus(documentImpl, board.status));
   body.appendChild(meta);
 
-  const interactions = realInteractions(item);
   if (interactions.length > 0) {
     const list = documentImpl.createElement("ul");
     list.className = "board-interactions";
@@ -148,8 +163,8 @@ export function renderBoard(documentImpl, board, item, index = 0, actions) {
     panel.id = panelId;
     panel.hidden = true;
     panel.textContent = item.description;
-    if (item.extra) {
-      panel.appendChild(setText(documentImpl, "p", "board-extra", item.extra));
+    if (extra && !magnitude) {
+      panel.appendChild(setText(documentImpl, "p", "board-extra", extra));
     }
 
     const expand = documentImpl.createElement("button");
