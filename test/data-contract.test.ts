@@ -237,6 +237,15 @@ test("service archive preserves source time and refuses to invent a collection t
     data: { source_fetched_at: "2026-12-03T01:00:00.000Z", items: raw },
   });
   assert.equal(source[0]?.fetched_at, "2026-12-03T01:00:00.000Z");
+  const future = "2999-01-01T00:00:00Z";
+  assert.throws(() => parseServiceBoard("weibo", {
+    generated_at: future, data: { source_fetched_at: future, items: raw },
+  }), /no valid source collection time/);
+  const fallback = parseServiceBoard("weibo", {
+    generated_at: "2026-12-03T02:00:00.000Z", data: { source_fetched_at: future, items: raw },
+  });
+  assert.equal(fallback[0].source_fetched_at, null);
+  assert.equal(fallback[0].fetched_at, "2026-12-03T02:00:00.000Z");
   const legacy = parseServiceBoard("weibo", {
     generated_at: "2026-12-03T02:00:00.000Z",
     data: { items: raw },

@@ -966,3 +966,41 @@ test("single-story JSON returns one source and never silently substitutes a diff
   day.boards[0].items.push(item);
   assert.equal((await read(path)).status, 404);
 });
+
+test("a lone push or snapshot reports the same freshness on board and category reads", async t => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-16T01:00:00Z"));
+  const worker = await loadWorker();
+  const id = board.hashid;
+  for (const source of ["webhook", "snapshot"]) {
+    for (const [time, status, age] of [
+      ["2026-12-16T00:59:00Z", "fresh", 60],
+      ["2026-12-01T01:00:00Z", "stale", 15 * 86400],
+      ["2999-01-01T00:00:00Z", "stale", null],
+      ["invalid", "stale", null],
+    ] as const) {
+      const push = pushedBoard(id, board.name, time, "Stored headline");
+      const saved = { ...board, items: push.items, source_fetched_at: time, last_success_at: time };
+      const env = { SNAPSHOTS: r2({
+        "v2/sources/watch/current.json": { generated_at: "2026-12-16T01:00:00Z", boards: source === "snapshot" ? [saved] : [{ ...board, items: [] }] },
+        "v2/sources/rebang/current.json": { boards: [] },
+        ...(source === "webhook" ? { ["v2/webhook/boards/" + id + "/current.json"]: push } : {}),
+      }) };
+      const read = async (path: string) => (await worker.fetch(new Request("https://api.hotlens.ai/v1/" + path), env, { waitUntil() {} })).json();
+      const one = await read("boards/" + id);
+      assert.equal(one.source, source);
+      assert.equal(one.availability?.status, status, source + " " + time);
+      assert.equal(one.availability.age_seconds, age);
+      assert.equal(one.data.source_fetched_at, age === null ? null : time);
+      if (age === null) assert.equal(one.availability.last_success_at, null);
+      assert.equal(one.snapshot_age_minutes, age === null ? null : age / 60);
+      assert.equal(one.data.stale, status === "stale");
+      const group = await read("snapshot/news?boards=10");
+      const row = group.data.boards.find((x: any) => x.hashid === id);
+      assert.equal(row.stale, one.data.stale);
+      assert.equal(row.availability.status, status);
+      assert.equal(row.availability.age_seconds, age);
+      assert.equal(row.source_fetched_at, one.data.source_fetched_at);
+      assert.equal(group.data.generated_at, "2026-12-16T01:00:00.000Z");
+    }
+  }
+});

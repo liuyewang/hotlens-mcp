@@ -1,3 +1,4 @@
+import { validCaptureTime } from "../sources/tophub.js";
 import type { HotItem } from "../types.js";
 import { makeItem } from "../sources/types.js";
 
@@ -19,20 +20,12 @@ export interface ServiceBoardResponse {
   };
 }
 
-function validIso(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
 /** Convert one Worker response without substituting archive arrival time. */
 export function parseServiceBoard(platform: string, payload: ServiceBoardResponse): HotItem[] {
   const raw = payload.data?.items;
   if (payload.error || !raw?.length) throw new Error(payload.msg ?? "no items");
-  const sourceTime = payload.data?.source_fetched_at;
-  const collectionTime = validIso(sourceTime)
-    ? sourceTime
-    : validIso(payload.generated_at)
-      ? payload.generated_at
-      : null;
+  const sourceTime = validCaptureTime(payload.data?.source_fetched_at);
+  const collectionTime = sourceTime ?? validCaptureTime(payload.generated_at);
   if (!collectionTime) throw new Error("board has items but no valid source collection time; refusing to archive it as fresh");
 
   return raw.map((item, index) => ({
@@ -46,6 +39,6 @@ export function parseServiceBoard(platform: string, payload: ServiceBoardRespons
       typeof item.thumbnail === "string" ? item.thumbnail : undefined,
     ),
     fetched_at: collectionTime,
-    source_fetched_at: validIso(sourceTime) ? sourceTime : null,
+    source_fetched_at: sourceTime,
   }));
 }

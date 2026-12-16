@@ -716,16 +716,20 @@ async function handleTophubWebhook(
   return json({ ok: true, stored: true, hashid, content_hash: payload.content_hash });
 }
 
+function knownTime(value: string | null | undefined): string | null {
+  return value && comparableSourceTime(value) ? value : null;
+}
+
 function boardAvailability(board: SnapshotBoard, freshAfterMinutes: number) {
-  const parsed = board.source_fetched_at ? Date.parse(board.source_fetched_at) : NaN;
-  const ageSeconds = Number.isFinite(parsed) ? Math.max(0, Math.floor((Date.now() - parsed) / 1000)) : null;
+  const parsed = comparableSourceTime(board.source_fetched_at);
+  const ageSeconds = parsed ? Math.floor((Date.now() - parsed) / 1000) : null;
   const hasData = Array.isArray(board.items) && board.items.length > 0;
   const stale = !hasData || board.stale === true || ageSeconds === null || ageSeconds > freshAfterMinutes * 60;
   return {
     status: !hasData ? "unavailable" : stale ? "stale" : "fresh",
     degraded: board.degraded === true,
     age_seconds: ageSeconds,
-    last_success_at: board.last_success_at ?? board.source_fetched_at ?? null,
+    last_success_at: knownTime(board.last_success_at) ?? knownTime(board.source_fetched_at),
     last_attempt_at: board.last_attempt_at ?? null,
     ...(board.last_error ? { reason: board.last_error } : {}),
   };
@@ -772,17 +776,21 @@ async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promi
   if (selected?.source === "webhook") {
     const live = selected.board;
     const items = live.items.slice(0, limit);
+    const availability = boardAvailability({ ...live, source_fetched_at: live.received_at }, registered.fresh_after_minutes);
     return json({
       data: {
         ...live,
         category: registered.primary_category,
         groups: [...registered.categories],
-        source_fetched_at: live.received_at ?? null,
+        source_fetched_at: knownTime(live.received_at),
+        stale: availability.status !== "fresh",
+        degraded: availability.degraded,
         items,
       },
       source: "webhook",
-      generated_at: live.received_at ?? null,
-      snapshot_age_minutes: live.received_at ? Math.max(0, Math.round((Date.now() - Date.parse(live.received_at)) / 60_000)) : null,
+      generated_at: knownTime(live.received_at),
+      snapshot_age_minutes: availability.age_seconds === null ? null : Math.floor(availability.age_seconds / 60),
+      availability,
       count: items.length,
     });
   }
@@ -804,7 +812,7 @@ async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promi
         domain: registered.domain,
         category: registered.primary_category,
         groups: [...registered.categories],
-        source_fetched_at: board.source_fetched_at ?? null,
+        source_fetched_at: knownTime(board.source_fetched_at),
         last_attempt_at: board.last_attempt_at ?? null,
         degraded: board.degraded === true,
         stale: availability.status !== "fresh",
@@ -813,7 +821,7 @@ async function serveFromSnapshot(env: Env, hashid: string, limit: number): Promi
         items,
       },
       source: "snapshot",
-      generated_at: shard.generated_at,
+      generated_at: knownTime(shard.generated_at),
       snapshot_age_minutes: availability.age_seconds === null ? null : Math.floor(availability.age_seconds / 60),
       availability,
       count: items.length,
@@ -845,9 +853,7 @@ function snapshotTimestamp(shards: Array<ShardPayload | null>, boards: SnapshotB
     ...shards.map((shard) => shard?.generated_at),
     ...boards.map((board) => board.source_fetched_at),
   ];
-  const valid = values
-    .filter((value): value is string => typeof value === "string" && Number.isFinite(Date.parse(value)))
-    .map((value) => Date.parse(value));
+  const valid = values.map(comparableSourceTime).filter(time => time > 0);
   return valid.length ? new Date(Math.max(...valid)).toISOString() : null;
 }
 
@@ -878,15 +884,19 @@ async function serveCategorySnapshot(env: Env, category: string, maxBoards: numb
       stale: true,
       error: "no snapshot is available",
     };
+    const availability = boardAvailability(base, registeredBoard.fresh_after_minutes);
     return {
       ...base,
+      source_fetched_at: knownTime(base.source_fetched_at),
+      last_success_at: availability.last_success_at ?? undefined,
+      stale: availability.status !== "fresh",
       name: registeredBoard.name,
       display: registeredBoard.display,
       domain: registeredBoard.domain,
       group: registeredBoard.primary_category,
       groups: [...registeredBoard.categories],
       source: selection?.source ?? "none",
-      availability: boardAvailability(base, registeredBoard.fresh_after_minutes),
+      availability,
     };
   }))).sort((a, b) => Number(b.items.length > 0) - Number(a.items.length > 0));
   const served = pool.filter((board) => board.items.length > 0).length;
