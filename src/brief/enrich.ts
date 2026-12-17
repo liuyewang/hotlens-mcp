@@ -143,8 +143,9 @@ function groundedReading(item: HotItem, en: string, gloss: string) {
   }
   // A search label can circulate without its gloss, including in RSS readers.
   // Keep denials and questions inside the translated search term.
-  if (item.platform === "weibo" && !item.summary?.trim() &&
-      /去世|逝世|身亡|遇难|病逝|猝死|死亡(?!率|次数|搁浅)/.test(title)) {
+  const deathClaim = /去世|逝世|身亡|遇难|病逝|猝死|死亡(?!率|次数|搁浅)/.test(title);
+  const buyerRegret = /悔买|买早了.{0,6}后悔|买完.{0,6}后悔/.test(title);
+  if (item.platform === "weibo" && !item.summary?.trim() && (deathClaim || buyerRegret)) {
     if (!/^(?:a |the )?Weibo search(?:es)?\b/i.test(en)) en = `Weibo search term “${en}”`;
     if (!/^(?:this |the |a )?(?:Weibo )?(?:search term|query)\b/i.test(gloss)) {
       gloss = "The ranking records a Weibo search term. It does not verify the underlying claim.";
