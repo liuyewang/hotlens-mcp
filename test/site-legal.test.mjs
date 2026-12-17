@@ -23,7 +23,9 @@ test("legal documents have separate canonical URLs, contact, scope and working s
     const html = read(path + ".html");
     assert.ok(html.includes('<link rel="canonical" href="https://hotlens.ai/' + path + '">'));
     assert.ok(html.includes("<h1>" + title + "</h1>"));
-    assert.ok(html.includes("mailto:support@hotlens.ai"));
+    // Keep the public address readable without Cloudflare's email decoding script.
+    assert.ok(html.includes('<a href="mailto:support&#64;hotlens.ai">support&#64;hotlens.ai</a>'));
+    assert.doesNotMatch(html, /support@hotlens\.ai/);
     assert.match(html, /individual/i);
     assert.match(html, /Waffo Pancake/);
     assert.doesNotMatch(html, /\[.*?\]|TODO|example\.com|\{\{|<script/i);
