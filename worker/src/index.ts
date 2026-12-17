@@ -1089,6 +1089,11 @@ async function handleWebhookStatsRebuild(request: Request, env: Env, date: strin
   if (request.method !== "POST") {
     return json({ error: true, status: 405, msg: "Stats rebuild accepts POST only." }, 405);
   }
+  return rebuildWebhookStats(env, date);
+}
+
+async function rebuildWebhookStats(env: Env, date: string): Promise<Response> {
+  if (!env.SNAPSHOTS) throw new Error("Missing webhook storage");
   if (!validStatsDate(date) || date < new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)) {
     return json({ error: true, status: 400, msg: "Rebuilds require today or one of the preceding six UTC dates." }, 400);
   }
@@ -1147,6 +1152,29 @@ async function handleWebhookStatsRebuild(request: Request, env: Env, date: strin
       "Daily aggregate rebuilt from immutable R2 deliveries; not a real-time counter.",
     ),
   });
+}
+
+// Separate from collection. This slot must never reserve or dispatch a board.
+async function rebuildRecentStats(env: Env, scheduledTime: number) {
+  if (!env.SNAPSHOTS) throw new Error("Missing webhook storage");
+  const failures: string[] = [];
+  const totals: Record<string, number> = {};
+  for (let offset = 0; offset < 7; offset++) {
+    const date = new Date(scheduledTime - offset * 86400000).toISOString().slice(0, 10);
+    const result = await rebuildWebhookStats(env, date);
+    if (!result.ok) failures.push(date + "/" + result.status);
+    else totals[date] = (await result.json() as { total: number }).total;
+  }
+  // A later manual rebuild can replace the public ledger. Keep independent evidence.
+  const scheduled_at = new Date(scheduledTime).toISOString();
+  const receipt = await env.SNAPSHOTS.put(
+    "v2/webhook/runs/" + scheduled_at.slice(0, 10) + ".json",
+    JSON.stringify({ scheduled_at, finished_at: new Date().toISOString(), totals, failures }),
+    { httpMetadata: { contentType: "application/json" } },
+  );
+  if (!receipt) throw new Error("Missing webhook run receipt");
+  if (failures.length) throw new Error("Webhook ledger failures: " + failures.join(", "));
+  console.info("HotLens webhook stats rebuilt", new Date(scheduledTime).toISOString());
 }
 
 async function readiness(env: Env): Promise<Response> {
@@ -1398,8 +1426,11 @@ export default {
     ctx: { waitUntil(p: Promise<unknown>): void },
   ): Promise<void> {
     ctx.waitUntil((async () => {
-      if (!env.TASK_DO || !env.SNAPSHOTS) throw new Error("Missing collection bindings");
       const now = controller.scheduledTime ?? Date.now();
+      if (new Date(now).toISOString().slice(11, 16) === "15:00") {
+        return rebuildRecentStats(env, now);
+      }
+      if (!env.TASK_DO || !env.SNAPSHOTS) throw new Error("Missing collection bindings");
       const slot = deriveRunSlot(now);
       if (!await reserveSlot(env.TASK_DO, slot)) return;
       const report = await dispatchScheduled(

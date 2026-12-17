@@ -33,12 +33,12 @@ class_name = "HotlensTaskDO"
 tag = "hotlens-v1"
 new_sqlite_classes = [ "HotlensTaskDO" ]
 
-# Cloud cron: two UTC slots per day. The worker does not catch up missed slots.
+# UTC 00/12 collect boards. UTC 15 only rebuilds webhook stats.
 [triggers]
-crons = [ "0 0,12 * * *" ]
+crons = [ "0 0,12,15 * * *" ]
 
 # Optional future real-time metrics. The supported public ledger is rebuilt
-# from immutable R2 deliveries by ops/webhook-stats.mjs, not from this binding.
+# from immutable R2 deliveries by the scheduled handler or ops/webhook-stats.mjs.
 # [[analytics_engine_datasets]]
 # binding = "WH_METRICS"
 # dataset = "hotlens_webhook"

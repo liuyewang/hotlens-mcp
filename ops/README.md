@@ -22,7 +22,7 @@
 | `watchlist-candidates.mjs` | 按 webhook 推送量排序，找出「经常更新但还没订阅」的榜 | 手动，想加榜时 |
 | `watchlist-daily.sh` | launchd 入口：北京 21:00/22:00，判断纽约 09:00 才真跑 | `ai.hotlens.watchlist` |
 | `rebang-daily.sh` | launchd 入口：07:10 / 13:10 / 19:10 / 23:50 | `ai.hotlens.rebang` |
-| `webhook-daily.sh` | 归档当日 webhook 计数 | `ai.hotlens.webhookstats` |
+| `webhook-daily.sh` | 23:50 兜底重建七日统计并归档，供核对云端结果 | `ai.hotlens.webhookstats` |
 
 ## 部署
 
