@@ -61,8 +61,15 @@ test("the bilingual comparison is discoverable and readable without JavaScript",
   assert.ok(article.includes('<link rel="canonical" href="https://hotlens.ai' + slug + '">'));
   assert.ok(read("sitemap.xml").includes("<loc>https://hotlens.ai" + slug + "</loc>"));
   assert.ok(read("llms.txt").includes("https://hotlens.ai" + slug));
+  assert.ok(article.includes('id="dec-17"'));
+  assert.ok(article.includes('id="documents"'));
+  assert.ok(read("llms.txt").includes(slug + "#documents"));
+  for (const file of ["t20151105_11173.html", "t20261211_232202.html", "P020261211592297363556.pdf"]) {
+    assert.ok([...article.matchAll(/href="(https:\/\/www\.caac\.gov\.cn\/[^"]+)"/g)].some(([, href]) => new URL(href).pathname.endsWith("/" + file)), file);
+  }
+  assert.match(article, /2027.{0,80}month and day/);
   const records = [...article.matchAll(/(<div class="label">[\s\S]*?<p class="links">.*?<\/p>)/g)];
-  assert.equal(records.length, 4);
+  assert.equal(records.length, 6);
   for (const [, section] of records) {
     const [, board, rank, day] = section.match(/(Weibo|Zhihu) Hot .*?#(\d+) · Dec (\d+) edition/);
     const original = section.match(/lang="zh-Hans">(.+?)<\/p>/)[1].replaceAll(/<\/?mark>/g, "");
@@ -74,12 +81,12 @@ test("the bilingual comparison is discoverable and readable without JavaScript",
   assert.ok(article.replaceAll("<mark>", "").replaceAll("</mark>", "").includes("仅3C认证的充电宝或不能登机"));
   assert.doesNotMatch(article, /lack exact collection times|On December 14, power banks/i);
   const captures = [...article.matchAll(/Captured <time datetime="([^"]+)">([^<]+)<\/time>/g)];
-  assert.equal(captures.length, 4);
+  assert.equal(captures.length, 6);
   for (const [, iso, label] of captures) {
     const local = new Date(Date.parse(iso) + 8 * 3600_000).toISOString();
     assert.equal(label, "Dec " + local.slice(8, 10) + ", " + local.slice(11, 19) + " Shanghai");
   }
-  assert.equal(article.match(/<p lang="zh-Hans"/g)?.length, 4);
+  assert.equal(article.match(/<p lang="zh-Hans"/g)?.length, 6);
   assert.doesNotMatch(article, /<script\b(?![^>]*application\/ld\+json)/i);
 });
 

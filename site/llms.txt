@@ -36,7 +36,7 @@ For a single story, link to `story_url` when present and retain `url` as the ori
 
 - [Three Weibo expressions in context](https://hotlens.ai/weibo-phrases). Chinese originals, pinyin, English readings and dated ranking links for 头都大了, 变味 and 人间富贵花. The examples illustrate language use.
 - The Wandering Earth 3 (流浪地球3), December 10 edition. Compare [the clip question](https://api.hotlens.ai/brief/2026-12-10/zhihu/1xatgegmp0hn3), [the naming question](https://api.hotlens.ai/brief/2026-12-10/zhihu/2hbdg40cn2bil) and [the video](https://api.hotlens.ai/brief/2026-12-10/bilibili/2zxn10o8nh772). The boards were captured about 19 seconds apart. A shared film title does not make the ranks measures of the same audience response.
-- [Compare Weibo and Zhihu headlines in English](https://hotlens.ai/weibo-zhihu-power-banks). Four dated examples with original Chinese text, board ranks and source links. This case study concerns wording, not current flight rules.
+- [Compare Weibo and Zhihu headlines in English](https://hotlens.ai/weibo-zhihu-power-banks). Six dated examples with original Chinese text, board ranks and source links. [Check the aviation documents](https://hotlens.ai/weibo-zhihu-power-banks#documents) for the difference between a 2014 notice and a December 2026 draft. Do not infer an effective date from the December 17 rankings.
 
 - [Browse Chinese boards](https://hotlens.ai/boards) for original headlines and capture times.
 - [Board catalogue by category](https://api.hotlens.ai/v1/categories) for board identifiers. Count each `hashid` once across categories.
