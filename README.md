@@ -142,7 +142,7 @@ The example checks the first item’s story link, when present, against the Engl
 
 ## Feedback
 
-Need to compare a topic across dates or platforms? [Request a China trends analysis](https://github.com/liuyewang/hotlens-mcp/issues/new?template=research.md). Tell us what you tried and which evidence was missing. Requests are public and require a GitHub account. Keep client details private. No payment is required.
+Need to compare a topic across dates or platforms? Email [support@hotlens.ai](mailto:support@hotlens.ai?subject=Research%20-%20China%20trends) or [request a China trends analysis](https://github.com/liuyewang/hotlens-mcp/issues/new?template=research.md). Tell us what you tried and which evidence was missing. GitHub requests are public and require an account. Keep client details private. No payment is required.
 
 [Suggest a correction](https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md) with a story link or the edition date, platform, rank and original headline. If you tried HotLens in an article, a class or an automated workflow, [share what happened](https://github.com/liuyewang/hotlens-mcp/issues/new?template=usage.md). An unfinished task is useful feedback too. GitHub issues are public. Leave out credentials and private details.
 

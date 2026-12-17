@@ -437,3 +437,17 @@ test("research requests ask about a real task without inviting private briefs or
   assert.match(form, /no payment/i);
   assert.ok(read("README.md").includes("](https://github.com/liuyewang/hotlens-mcp/issues/new?template=research.md)"));
 });
+
+test("readers can ask for research by email without posting client details on GitHub", () => {
+  for (const [page, topic] of [["index", "China trends"], ["boards", "Board comparison"], ["douyin-rankings-dec-2026", "Douyin rankings"]]) {
+    const html = readFileSync(new URL("../site/" + page + ".html", import.meta.url), "utf8")
+      .replaceAll("&#58;", ":").replaceAll("&#64;", "@");
+    const request = html.match(/<p[^>]*>[^<]*<a href="(mailto:[^"]+)">support@hotlens.ai<\/a>[^<]*<\/p>/);
+    assert.ok(request, page);
+    const link = new URL(request[1]);
+    assert.equal(link.pathname, "support@hotlens.ai");
+    assert.equal(link.search, "?subject=" + encodeURIComponent("Research - " + topic));
+    assert.match(request[0], /no charge to ask/i);
+    assert.match(request[0], /private details/i);
+  }
+});
