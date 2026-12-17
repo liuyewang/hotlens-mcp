@@ -1,10 +1,10 @@
-# Cloud ↔ Mac 运维与凭证手册（Task 7）
+# 云端与 Mac 运维手册
 
 > 本手册进 git，只记录变量名、落点与处置口径；**不写任何 secret 真值**，也不读取或回显本机 `cf.env`、`~/.zprofile` 中的值。
 
 ## 1. 范围
 
-覆盖云端 Worker 定时调度、本机 launchd 消费者轮询、领取和回执，并列出定时简报的发布凭据。既有公开阅读层级（`/brief`、`/boards`、manifest）与 Webhook 读取仲裁边界不在本文修订范围内。
+先看[当前进度](08-项目总览与运维手册.md)。本文用于定位采集故障、核查凭证和判断能否切换。第 8–10 节列出本机任务、存储和公开数据排障方法。
 
 ## 2. 凭证矩阵
 
@@ -60,10 +60,12 @@
 
 ## 6. 回滚与退役边界
 
+> 2026-12-17 第四轮未通过。原采集恢复没有改变这轮结果，以下切换步骤暂缓，详见[自然轮次记录](reports/hotlens-cloud-mac-verification-2026-12-09.md)。
+
 **2026-12-16 已批准，尚未启用**。保持早晚各 31 榜，最早在北京时间 12 月 18 日 16:48 满 72 小时、6/6 自然轮次通过且核对费用后切换。任一条件未满足则继续双跑并查原因。
 
-1. 在 Worker 配置中设置 `HOTLENS_EVENING_SCOPE = "brief"` 并发布，08:00 仍采 31 榜，20:00 只采微博、抖音、知乎和哔哩哔哩。核验部署版本和配置后仅停用 Mac 的 `ai.hotlens.watchlist`，保留 plist。保留 rebang 每天四次、ego-consumer、归档与 Webhook 入口。
-2. 按自然轮次核验晚间 4 榜、其余 27 榜原时间和内容、3 个 rebang 任务及次晨全量恢复。检查失败榜降级与补采，不主动触发付费请求。
+1. 在 Worker 配置中设置 `HOTLENS_EVENING_SCOPE = "brief"` 并发布，08:00 仍采全部 31 个付费榜单，20:00 只采微博、抖音、知乎和哔哩哔哩。核验部署版本和配置后仅停用 Mac 的 `ai.hotlens.watchlist`，保留 plist。保留 rebang 每天四次、ego-consumer、归档与 Webhook 入口。
+2. 按自然轮次核验晚间 4 个简报榜单的更新、其余 27 个付费榜单保留的时间和内容、3 个 rebang 任务及次晨全量恢复。检查失败榜降级与补采，不主动触发付费请求。
 3. 如有遗漏或过期，移除该变量重新部署，按原 plist 恢复 watchlist，复核下一自然轮次。下文关闭全部调度的流程仅用于整体回滚。
 
 **切换前按来源核对最长采集间隔（2026-12-16）**。按 [注册表](../registry/boards.json) 的 `fresh_after_minutes` 对照首尾跨午夜的相邻成功时间，含任务等待及发布延迟。当前三张 rebang 榜阈值 540 分钟。若只保留 08:00 和 20:00 两次云端派单，且无其他来源，准点成功仍会每天超时两段，每段约 3 小时。保留旧 Mac rebang 四次采集，计划最长间隔从 23:50 至次日 07:10 为 440 分钟。调整付费 watch 时单独验证免费榜。检查时核对各榜 `source_fetched_at`、`stale`、`degraded`，不能只看最新任务成功。
@@ -83,3 +85,65 @@
 ### Ego Lite 默认标签异常（2026-12-17）
 
 若旧采集和消费者同时出现 Not allowed，先分清是全新任务的内部标签报错，还是外部站点访问失败。参考 [Ego Lite 问题 948](https://github.com/citrolabs/ego-lite/issues/948)。仅前一种且满足 `ops/lib/ego-page.mjs` 的限制时使用同空间空白标签。安装时先同步此依赖，再同步 `ego/fetch-rebang.js` 和 `ego/consumer-fetch.js`。回滚时先恢复两份入口再移除新增依赖。不改变权限、不自动重置已失败的任务。恢复后分别核对公开数据与下一轮任务结果。
+
+
+## 8. 本机任务与英文归档
+
+| Label | 时间 | 干什么 | 成本 |
+| --- | --- | --- | --- |
+| `ai.hotlens.ego-consumer` | 每 300 秒 | 逐个领取 rebang 任务并回写，无任务直接退出 | 不调付费上游 |
+| `ai.hotlens.watchlist` | 北京 21:00 与 22:00（脚本判断纽约 09:00 才真跑） | 31 个 tophub 榜主动快照，写 R2 | ¥0.31/次，每天实际 1 次 |
+| `ai.hotlens.rebang` | 07:10 / 13:10 / 19:10 / 23:50 | 小红书、拼多多、微信公众号，写 R2 | ¥0 |
+| `ai.hotlens.archive` | 09:10 | 生成英文简报（`--from-api`，读服务） | ¥0（模型费另计） |
+| `ai.hotlens.webhookstats` | 23:50 | 重建最近 7 个 UTC 日的 R2 聚合；更早日期只归档 legacy KV | ¥0 |
+
+```bash
+launchctl list | grep hotlens          # 看是否加载
+launchctl print "gui/$(id -u)/ai.hotlens.ego-consumer"
+tail -50 ~/.hotlens/watchlist-cron.log # 看跑得怎么样
+```
+
+归档后用 `grep 'review zhihu' ~/.hotlens/archive.log | tail -5` 核对日期和排名。归档在沿用已有更正后、发布前提示。先看 `attribution`，逐条对照原题和摘要，确认英文标题与解释单独引用时仍区分指控和事实。再看 `question`，确认译文保留原题实际所问。两项可重叠。已有更正的条目跳过归属提示。日志只列匹配的期次，旧记录不代表本期异常。规则只做初筛，可能漏报或误报，不改译文、不阻止发布、不额外调用模型。
+
+纽约 09:00 对应 UTC+8 夏令时 21:00、冬令时 22:00。两次本地触发，由脚本按纽约时间筛选，只执行一次。简报用 `--from-api` 读取已有快照，避免重复付费。
+
+## 9. R2 存储与回调账本
+
+```
+云端 08:00 / 20:00 → 按 watchlist 主动请求 31 个 tophub 榜单 → R2 watch
+                     → 分配 3 个 rebang 任务 → Mac 每 5 分钟查任务 → Ego → R2 rebang
+旧 Mac 定时任务     → 每日一次 watch、四次 rebang → 认证写入相同的 R2 来源
+Webhook 接收入口   → R2 delivery + 单榜 current（入口保留，12 月 16 日查到订阅为 0）
+```
+
+响应里的 `source` 标明 `webhook` 或 `snapshot`；`source_fetched_at` / `generated_at` 来自数据本身，不能用上传时间伪造新鲜度。单榜和分类接口使用**同一套逐榜仲裁**，不再固定 webhook 优先。时间相同保留 webhook；某来源失败时另一来源仍可作为 last-good。
+
+R2 关键路径：
+
+- `v2/sources/{watch|rebang}/current.json`：主动采集 current。
+- `v2/snapshots/{source}/{run_id}.json`：不可变采集快照，保留 90 天。
+- `v2/webhook/boards/{hashid}/current.json`：webhook 单榜 current。
+- `v2/webhook/deliveries/{delivery_id}.json`：不可变投递，保留 7 天。
+- `v2/webhook/stats/{date}.json`：每日聚合账本，从投递记录离线重建。
+
+Cache API 只剩可选加速，不是数据源；旧 KV 保留英文简报和迁移前历史账，不再承担 webhook 主写入。
+
+`ops/webhook-stats.mjs` 对 2026-12-03 起的日期调用认证重建接口，从不可变 R2 delivery 离线聚合；对更早日期只读取旧 KV。公开响应包含：
+
+- `storage: r2-daily-aggregate`：来自 R2 每日聚合，`generated_at` 是重建时间。
+- `storage: legacy-kv`：迁移前历史账，不再更新。
+- `live: false`：两种都不是实时计数器。`cost_yuan` 是每条记录按 ¥0.01 换算的估计值。
+- 日期按 UTC 计算。日期无效或未来日期返回 400。无保存记录返回 404，存储异常或聚合损坏返回 503，以上均以 null 表示未知数量及估算金额。已保存的空聚合仍返回 200 和 0。认证重建仅允许今天及前六日，已有榜的记录数减少或并发写入冲突时返回 409。
+
+R2 delivery 只保留 7 天，所以漏跑补建窗口也是 7 天；更早历史读取已保存的 R2 聚合、本机 JSONL 或迁移前的旧 KV。新账本统计“已注册且成功存储”的投递，不等同上游财务发票；若未来订阅 registry 外节点，需另行核算。`watchlist-candidates.mjs` 仅保留为历史辅助，不能再依靠新账本发现未注册投递。
+
+## 10. 公开数据排障
+
+| 现象 | 先看什么 |
+| --- | --- |
+| 某榜 404 | 在 `registry/boards.json` 吗？`/v1/catalogue` 有它吗？ |
+| 某榜 degraded / unavailable | 看对应 run 的 `error`、last-good 和 `source_fetched_at`；采集失败不应覆盖旧 items |
+| 数据是旧的 | 同时比较 webhook 与 R2 current 的有效采集时间；较新者才应获胜，不要固定 purge webhook |
+| 分类与单榜来源不一致 | 用同一 hashid 对比两个端点；分类也必须逐榜执行双源仲裁 |
+| `/wh/stats` 不是实时变化 | 先看 `storage` 和 `generated_at`；R2 是每日聚合，legacy KV 已停更 |
+| 改了代码没生效 | 核对 Worker Version 与部署日志，不要连续重复发布 |

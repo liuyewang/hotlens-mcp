@@ -3,27 +3,7 @@
 `api.hotlens.ai` — a curated, snapshot-backed view of China's trending boards,
 free to call, no key required.
 
-## What this is now
-
-It started as a thin proxy onto `api.tophubdata.com`: same paths, same fields,
-you bring your own key and pay per call. Two things changed.
-
-**It stopped being free for us to be generous.** Serving all 3,993 upstream
-boards twice a day cost about ¥1,055/month for data nobody read. The catalogue
-covers 34 boards. See the [operating guide](../docs/08-项目总览与运维手册.md) for cost assumptions.
-
-**Public requests read stored data.** Only scheduled collection uses the upstream
-secret. Browser-only boards are assigned to the authenticated Mac consumer.
-
-What survived is the shape: `/nodes` and `/nodes/:hashid` still answer with
-upstream's field names, so code written against
-[the upstream docs](https://www.tophubdata.com/documentation.md) works after
-changing one string.
-
-```diff
-- https://api.tophubdata.com/nodes?p=1
-+ https://api.hotlens.ai/nodes?p=1
-```
+Public requests read existing snapshots. Only scheduled collection uses the upstream secret. See the [operating guide](../docs/08-项目总览与运维手册.md) for costs and the [public API guide](../docs/04-接口兼容层.md) for examples.
 
 ## Endpoints
 
@@ -44,8 +24,8 @@ counts it once. Adding up the per-vertical counts gives 38, not 34.
 
 | Path | Notes |
 |---|---|
-| `GET /nodes?p=N` | The full upstream catalogue, 100 per page. Free, upstream-shaped. |
-| `GET /nodes/:hashid` | One board, upstream field names. `?lang=en` adds an `en` block. |
+| `GET /nodes?p=N` | The HotLens catalogue, up to 100 boards per page. |
+| `GET /nodes/:hashid` | One board, upstream field names. Check body error and status even on HTTP 200. `?lang=en` adds an `en` block. |
 
 `/search`, `/hot`, `/calendar/*` and `/nodes/:hashid/historys` return **501**
 with a list of alternatives — not 404, because the path exists and we chose not
@@ -53,18 +33,9 @@ to serve it. Those are the endpoints upstream bills for.
 
 ### English
 
-`GET /brief` and `GET /brief/:date` — the morning reading of up to five boards
-(Weibo, Douyin, Baidu, Zhihu, Bilibili), twenty items each, with `title_en` and
-a one-sentence `gloss`. Written once a day at 09:10 China time by a local job;
-the Worker only reads KV and never calls a model. Translating on demand would
-put an uncappable bill behind a public endpoint.
+Use `GET /brief` for the latest available edition or `GET /brief/:date` for a specific day. Compare `date` with the requested day, even when `age_days` is absent. Each board can have a different capture time. Missing capture times remain unknown.
 
-`/brief` without a date returns the **newest** brief, not today's, and says how
-old it is in `age_days`. Asking for today would 404 for the nine hours when an
-American reader is awake.
-
-A board that failed to fetch that morning is simply absent — five is a maximum,
-not a promise. On 2026-12-03 it returned four.
+Use the returned `story_json_url` to cite a single record with its original title, translation and any correction. See the [OpenAPI description](../site/openapi.json). Subscribe via `/brief.xml` for editions or `/headlines.xml` for board previews. The Worker reads precomputed translations from KV.
 
 ### Housekeeping
 
@@ -72,7 +43,7 @@ not a promise. On 2026-12-03 it returned four.
 |---|---|
 | `GET /` | Human-readable endpoint list. |
 | `GET /health` | Liveness. Points at `/v1/categories` rather than hardcoding a board count. |
-| `GET /wh/stats` | Webhook push counts and spend per day. |
+| `GET /wh/stats` | Daily stored delivery counts and estimated costs. |
 | `POST /wh/:secret` | Webhook receiver. |
 
 ## How data gets here
@@ -85,8 +56,10 @@ valid source per board. See the [runbook](../docs/ops-cloud-mac-runbook.md).
 
 ## Develop
 
+Run these commands from the repository root. Start the server in a separate terminal.
+
 ```bash
-npx wrangler dev --port 8787 --local
+npx wrangler dev --config worker/wrangler.toml --port 8787 --local
 curl 'http://localhost:8787/v1/categories'
 ```
 
@@ -98,8 +71,7 @@ npx wrangler deploy
 ```
 
 Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment.
-Deployment takes effect in 3–5 seconds; KV has regional read caching, so a fresh
-write may not be visible immediately — wait, do not retry.
+Verify the deployment ID and public response. KV reads may briefly return an earlier version. Check the write receipt before retrying.
 
 ## What this layer deliberately does not do
 
@@ -108,5 +80,4 @@ write may not be visible immediately — wait, do not retry.
   would be inventing a judgement the platform did not make.
 - **Translate on request.** Only the morning brief is translated, and it is
   pre-computed.
-- **Serve fresh data for boards outside the 34.** Those return 404. A stale
-  answer would be worse than none.
+- **Serve fresh data for boards outside the 34.** Unknown IDs return a native 404 or an error in the compatibility response.

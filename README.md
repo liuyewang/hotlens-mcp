@@ -645,6 +645,10 @@ HotLens supplies English titles. Check TrendRadar’s translation and AI analysi
 - **Individual ranking** · Link the original item and dated edition. Include the platform, rank and capture time when known. Identify any AI translation you quote.
 - **Software** · Use [CITATION.cff](https://github.com/liuyewang/hotlens-mcp/blob/main/CITATION.cff) and add the package version or commit you ran.
 
+## Maintaining HotLens
+
+[Documentation map (中文)](https://github.com/liuyewang/hotlens-mcp/tree/main/docs) · [API worker](https://github.com/liuyewang/hotlens-mcp/tree/main/worker) · [Collection jobs](https://github.com/liuyewang/hotlens-mcp/tree/main/ops)
+
 ## License
 
 The MCP software is MIT-licensed. The software license does not grant rights to third-party content.

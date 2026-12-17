@@ -140,12 +140,14 @@ if (OFFLINE) {
     }
   }
 
-  const orphans = srcFiles
+  // Ambient .d.ts files participate in type checking without a runtime import.
+  const runtimeFiles = srcFiles.filter(file => !file.endsWith(".d.ts"));
+  const orphans = runtimeFiles
     .filter((f) => !entries.has(f) && !imported.has(f))
     .map((f) => f.slice(join(ROOT, "src").length + 1));
 
   if (orphans.length) record("死代码", "fail", orphans.join(", "), "确认后删除，或补 import");
-  else record("死代码", "pass", `${srcFiles.length} 个模块都有引用`);
+  else record("死代码", "pass", `${runtimeFiles.length} 个运行模块均有引用或入口`);
 }
 
 // ── 6. 线上结构与文案声称的一致 ────────────────────────────────────────────

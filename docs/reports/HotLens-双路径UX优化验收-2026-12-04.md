@@ -195,6 +195,6 @@
 
 ## 11. 规格与计划链接
 
-- 实施计划：[`../superpowers/plans/2026-12-04-hotlens-trustworthy-first-run.md`](../superpowers/plans/2026-12-04-hotlens-trustworthy-first-run.md)
-- 设计规格：[`../superpowers/specs/2026-12-04-hotlens-trustworthy-first-run-design.md`](../superpowers/specs/2026-12-04-hotlens-trustworthy-first-run-design.md)
+- 实施计划：[`../archive/superpowers/plans/2026-12-04-hotlens-trustworthy-first-run.md`](../archive/superpowers/plans/2026-12-04-hotlens-trustworthy-first-run.md)
+- 设计规格：[`../archive/superpowers/specs/2026-12-04-hotlens-trustworthy-first-run-design.md`](../archive/superpowers/specs/2026-12-04-hotlens-trustworthy-first-run-design.md)
 - Task 6 过程报告（含 §9–10 hotfix 与三轮 smoke 实测）：`../../.superpowers/sdd/2026-12-04-hotlens-trustworthy-first-run/task-6-report.md`（本地过程留档，不对外发布）
