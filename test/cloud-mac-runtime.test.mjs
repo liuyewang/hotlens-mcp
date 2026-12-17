@@ -47,7 +47,7 @@ test("Worker routes authenticated task reads to the SQLite Durable Object", asyn
 test("scheduled time selects the slot even on late delivery and queues exactly the three Mac boards", async t => {
   const mf = await runtime(t);
   const worker = await mf.getWorker();
-  const slot = { scheduledTime: Date.parse("2026-12-09T12:00:00Z"), cron: "0 0,12,15 * * *" };
+  const slot = { scheduledTime: Date.parse("2026-12-09T12:00:00Z"), cron: "0 0,1,2,3,7,8,9,12,13,14,15,16,19,20,21 * * *" };
   const result = await worker.scheduled(slot);
   assert.equal(result.outcome, "ok");
   const res = await mf.dispatchFetch(base + "/internal/tasks?source=rebang", {
@@ -66,7 +66,7 @@ test("Mac claims and acknowledges three tasks, all 34 boards are publicly readab
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const mf = await runtime(t);
   const worker = await mf.getWorker();
-  const slot = { scheduledTime: Date.parse("2026-12-09T00:00:00Z"), cron: "0 0,12,15 * * *" };
+  const slot = { scheduledTime: Date.parse("2026-12-09T00:00:00Z"), cron: "0 0,1,2,3,7,8,9,12,13,14,15,16,19,20,21 * * *" };
   assert.equal((await worker.scheduled(slot)).outcome, "ok");
   const acked = [];
   const result = await runConsumer({
@@ -102,7 +102,7 @@ test("simultaneous duplicate slots cannot spend twice or leave paid failures in 
     return !req.url.endsWith("/KqndgxeLl9");
   });
   const worker = await mf.getWorker();
-  const slot = { scheduledTime: Date.parse("2026-12-09T00:00:00Z"), cron: "0 0,12,15 * * *" };
+  const slot = { scheduledTime: Date.parse("2026-12-09T00:00:00Z"), cron: "0 0,1,2,3,7,8,9,12,13,14,15,16,19,20,21 * * *" };
   const events = await Promise.all([worker.scheduled(slot), worker.scheduled(slot)]);
   assert.deepEqual(events.map(r => r.outcome), ["ok", "ok"]);
   assert.equal(calls, 31);
@@ -122,7 +122,7 @@ test("23:00 rebuilds seven UTC ledgers with no paid calls or Mac jobs", async t 
     hashid: "KqndgxeLl9", name: "Weibo", received_at: now.toISOString(),
   }));
   const worker = await mf.getWorker();
-  const slot = { scheduledTime: Date.parse(day(0) + "T15:00:00Z"), cron: "0 0,12,15 * * *" };
+  const slot = { scheduledTime: Date.parse(day(0) + "T15:00:00Z"), cron: "0 0,1,2,3,7,8,9,12,13,14,15,16,19,20,21 * * *" };
   for (let i = 0; i < 2; i++) {
     assert.equal((await worker.scheduled(slot)).outcome, "ok");
     for (let offset = 0; offset < 7; offset++) {
@@ -153,7 +153,7 @@ test("a broken ledger is preserved and reported without skipping older dates", a
   const key = "v2/webhook/stats/" + date + ".json";
   await bucket.put(key, "invalid");
   const worker = await mf.getWorker();
-  const slot = { scheduledTime: Date.parse(date + "T15:00:00Z"), cron: "0 0,12,15 * * *" };
+  const slot = { scheduledTime: Date.parse(date + "T15:00:00Z"), cron: "0 0,1,2,3,7,8,9,12,13,14,15,16,19,20,21 * * *" };
   assert.equal((await worker.scheduled(slot)).outcome, "exception");
   const receipt = await (await bucket.get("v2/webhook/runs/" + date + ".json")).json();
   assert.deepEqual(receipt.failures, [date + "/503"]);

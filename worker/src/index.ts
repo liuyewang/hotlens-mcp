@@ -14,6 +14,7 @@ import { storyKey } from "../../site/js/story-key.js";
 import { publicCorrection } from "./brief-metadata";
 import { renderFeed } from "./brief-rss";
 import { BOARD_REGISTRY, REGISTRY_BY_ID } from "./registry";
+import { browserTarget, collectBrowserBoard, type BrowserRun } from "./browser-boards";
 import { reserveSlot, routeTaskRequest, schedulerTasks, type TaskNamespace } from "./task-binding";
 import { deriveRunSlot, dispatchScheduled, liveUpstreamFetch } from "./tasks-dispatcher";
 import { mergePublishedShard, updateCurrent, type MergeBoard, type MergeCurrentPayload, type SnapshotBucket } from "./source-current-merge";
@@ -71,6 +72,7 @@ interface R2BucketLike extends SnapshotBucket {
 }
 
 interface Env {
+  BROWSER?: BrowserRun;
   BRIEFS?: {
     get(key: string, type: "json"): Promise<unknown>;
     get(key: string, type: "text"): Promise<string | null>;
@@ -1429,6 +1431,13 @@ export default {
       const now = controller.scheduledTime ?? Date.now();
       if (new Date(now).toISOString().slice(11, 16) === "15:00") {
         return rebuildRecentStats(env, now);
+      }
+      const target = browserTarget(now);
+      if (target) {
+        if (!env.SNAPSHOTS || !env.BROWSER) throw new Error("Missing browser bindings");
+        await collectBrowserBoard(target, now, env.SNAPSHOTS, env.BROWSER);
+        shardMemo.delete("snapshot:rebang:0");
+        return;
       }
       if (!env.TASK_DO || !env.SNAPSHOTS) throw new Error("Missing collection bindings");
       const slot = deriveRunSlot(now);

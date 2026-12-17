@@ -33,9 +33,12 @@ class_name = "HotlensTaskDO"
 tag = "hotlens-v1"
 new_sqlite_classes = [ "HotlensTaskDO" ]
 
-# UTC 00/12 collect boards. UTC 15 only rebuilds webhook stats.
+[browser]
+binding = "BROWSER"
+
+# UTC 00/12 paid, 15 stats, remaining slots one free browser board each.
 [triggers]
-crons = [ "0 0,12,15 * * *" ]
+crons = [ "0 0,1,2,3,7,8,9,12,13,14,15,16,19,20,21 * * *" ]
 
 # Optional future real-time metrics. The supported public ledger is rebuilt
 # from immutable R2 deliveries by the scheduled handler or ops/webhook-stats.mjs.
