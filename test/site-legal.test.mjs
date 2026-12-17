@@ -35,3 +35,18 @@ test("legal documents have separate canonical URLs, contact, scope and working s
   assert.match(read("terms.html"), /id="refunds"/);
   assert.match(read("terms.html"), /Full refund within 7 days of purchase/);
 });
+
+test("the individual publisher is identified consistently and the preview cannot take payment", () => {
+  const [privacy, terms] = pages.map(([path]) => read(path + ".html"));
+  for (const html of [privacy, terms]) assert.match(html, /Guan Hualin[^.]*China/);
+  assert.match(terms, /laws of the People’s Republic of China, subject to mandatory protections/);
+  const sample = read("index.html").match(/<article id="story-pack"[^>]*>([^]*?)<\/article>/)?.[1];
+  assert.ok(sample);
+  assert.match(sample, /US\$9/);
+  assert.match(sample, /No payment/i);
+  assert.match(sample, /href="\/terms#refunds"/);
+  assert.match(sample, /mailto&#58;support&#64;hotlens.ai\?subject=Story%20pack/);
+  assert.match(sample, /2026-12-17\/weibo\/3qfmw42n4m6qj/);
+  assert.match(sample, /www.dzwww.com\/news\/yw\/202612\/t20261216_18394022.htm/);
+  assert.doesNotMatch(sample, /<form|checkout\.|buy now/i);
+});
