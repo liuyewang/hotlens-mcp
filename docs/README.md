@@ -6,6 +6,7 @@
 
 | 我想做什么 | 从哪里开始 |
 |---|---|
+| 了解谁会买、为什么买、怎样验证 | [美国市场与选题报告](08-项目总览与运维手册.md#美国市场与选题报告) · [免费试读](https://hotlens.ai/#story-pack) |
 | 看今天的简报、引用一条排名 | [英文阅读页](https://hotlens.ai/#brief) · [引用方法](../README.md#how-to-cite-hotlens) |
 | 调用 API、看时间和异常状态 | [公开接口](04-接口兼容层.md) · [Worker](../worker/README.md) |
 | 核对费用或 Webhook | [上游计费](06-上游数据源-计费与Webhook.md) · [双跑成本](08-项目总览与运维手册.md#采集与成本) |

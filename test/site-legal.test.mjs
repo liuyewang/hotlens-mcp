@@ -11,6 +11,7 @@ test("all static pages, including 404 and legal pages, have public legal links w
     const html = read(name).replace(/<!--[^]*?-->|<script\b[^]*?<\/script>/g, "");
     const footer = html.match(/<footer\b[^>]*>[^]*?<\/footer>/g)?.at(-1);
     assert.ok(footer, name);
+    assert.ok(footer.includes('<a href="mailto&#58;support&#64;hotlens.ai">support&#64;hotlens.ai</a>'), name + " support");
     for (const [path, title] of pages) {
       assert.ok(footer.includes('<a href="/' + path + '">' + title + '</a>'), name + " " + path);
     }
