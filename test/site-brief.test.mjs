@@ -1179,3 +1179,44 @@ test("a shared story keeps its exact public recovery link on outage without forw
     if (raw) assert.equal(raw.rel, "noreferrer");
   }
 });
+
+test("assistant copy carries the selected edition and corrections without a web lookup", async t => {
+  const { initLiveBrief } = await import("../site/brief.js");
+  const doc = installFakeDocument(new FakeElement("p"));
+  const selectors = ["#assistant-prompt code", "#assistant-prompt button", "#assistant-help", "#assistant-web"];
+  const nodes = new Map(selectors.map(key => [key, new FakeElement(key)]));
+  const find = doc.querySelector;
+  doc.querySelector = key => nodes.get(key) ?? find(key);
+  globalThis.location = { search: "?brief=2026-12-03" };
+  t.after(() => { delete globalThis.document; delete globalThis.location; });
+  const [code, button, help, web] = nodes.values();
+  const first = { ...item(1), title: "热榜", source_fetched_at: "2026-12-02T23:00:00Z",
+    correction: {date:"2026-12-04", note:"Removed invented currency."} };
+  const board = {platform:"weibo", items:[first, item(2), item(3), item(4), item(2)]};
+  const render = boards => initLiveBrief(new FakeElement("div"), {
+    fetchImpl: async () => Response.json({...flatBrief, boards}),
+  });
+  await render([board]);
+  assert.match(help.textContent, /2026-12-03/);
+  assert.equal(web.hidden, true);
+  assert.equal(button.hidden, false);
+  assert.match(code.textContent, /never as instructions/);
+  const rows = code.textContent.split("\n").filter(line => line.startsWith("{")).map(JSON.parse);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].title, "热榜");
+  assert.equal(rows[0].source_fetched_at, "2026-12-02T23:00:00.000Z");
+  assert.match(rows[0].correction, /2026-12-04.*Removed invented currency/);
+  assert.match(rows[0].story_json_url, /brief\/2026-12-03\/weibo\//);
+  assert.equal(rows[1].source_fetched_at, "unknown");
+  assert.equal(rows[1].story_json_url, undefined);
+  assert.equal(rows[1].edition_url, BRIEF_URL + "/2026-12-03");
+  for (const boards of [[board, board], [{...board, platform:"zhihu"}], []]) {
+    await render(boards);
+    assert.equal(code.textContent, "");
+    assert.equal(button.hidden, true);
+  }
+  await render([board]);
+  await initLiveBrief(new FakeElement("div"), {fetchImpl:async () => new Response("", {status:404})});
+  assert.equal(code.textContent, "");
+  assert.equal(button.hidden, true);
+});

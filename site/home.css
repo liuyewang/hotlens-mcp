@@ -171,7 +171,7 @@
 summary { width: fit-content; padding: 12px 0; font-weight: 550; color: var(--blue); }
 summary:hover { text-decoration: underline; }
 #assistant-prompt { max-width: 68ch; line-height: 1.55; }
-#assistant-prompt code { display: block; margin-bottom: 12px; padding: 16px; background: var(--pale); border-radius: 12px; font: inherit; overflow-wrap: anywhere; }
+#assistant-prompt code { display: block; max-height: min(36vh, 18rem); overflow: auto; white-space: pre-wrap; margin-bottom: 12px; padding: 16px; background: var(--pale); border-radius: 12px; font: inherit; overflow-wrap: anywhere; }
 #assistant-prompt [role=status] { color: var(--muted); font-size: 14px; }
 #install { background: var(--pale); padding: clamp(32px, 5vw, 70px) 0; }
 .install-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9%; }

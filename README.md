@@ -27,10 +27,14 @@ Use **Browse** to compare the original headlines and capture times across boards
 
 **Looking for Weibo Hot Search?** [Open the latest five Chinese search terms](https://api.hotlens.ai/v1/boards/KqndgxeLl9?limit=5) or [export a snapshot with Python](https://hotlens.ai/weibo-hot-search-api#python). Check the capture time and skip stale or degraded snapshots for current rankings. The English brief may cover an earlier capture.
 
-For a citable English summary, give a web-enabled assistant this prompt.
+For a summary without web access, [copy the Weibo prompt with sources](https://hotlens.ai/#assistant-prompt) and paste it into your chat. Choose a date in the reader first for a past edition.
+
+For a web-enabled assistant, use this prompt.
 
 ```text
 Read https://api.hotlens.ai/brief and report the edition date.
+If the date differs from today in Beijing, flag the mismatch.
+Never present an older capture as current.
 If that fails, open https://hotlens.ai/ and follow “Latest brief (JSON)”.
 Ignore the archive example. If the JSON is still unavailable, stop
 and ask me to paste a HotLens citation.

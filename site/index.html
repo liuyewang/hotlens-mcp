@@ -55,7 +55,7 @@
 }
 </script>
 <link rel="stylesheet" href="/base.css?v=81b6f8ee4fc5">
-<link rel="stylesheet" href="/home.css?v=2485036b9b45">
+<link rel="stylesheet" href="/home.css?v=fe6db7431b4e">
 <link rel="preload" as="image" href="/river.svg">
 <link rel="preconnect" href="https://api.hotlens.ai" crossorigin>
 </head>
@@ -152,8 +152,10 @@
       </details>
       <details id="assistant-prompt">
         <summary>Ask an AI assistant about Weibo</summary>
-        <p>Paste this into an assistant with web access. It uses the <a href="https://api.hotlens.ai/brief">Latest brief (JSON)</a> without MCP setup.</p>
+        <p id="assistant-help">Paste this into an assistant with web access. It uses the <a href="https://api.hotlens.ai/brief">Latest brief (JSON)</a> without MCP setup.</p>
         <code>Read https://api.hotlens.ai/brief and report the edition date.
+If the date differs from today in Beijing, flag the mismatch.
+Never present an older capture as current.
 If that fails, open https://hotlens.ai/ and follow “Latest brief (JSON)”.
 Ignore the archive example. If the JSON is still unavailable, stop
 and ask me to paste a HotLens citation.
@@ -165,7 +167,7 @@ Keep any correction date and note. If a story link is missing, cite
 the dated edition. A ranking alone cannot verify a headline’s claims.</code>
         <button type="button" class="button copy" data-copy="" aria-label="Copy Weibo prompt">Copy</button>
         <span role="status"></span>
-        <p>If your assistant can’t open the link, use <strong>Cite</strong> beside a story above and paste the result into your chat.</p>
+        <p id="assistant-web">If your assistant can’t open the link, use <strong>Cite</strong> beside a story above and paste the result into your chat.</p>
       </details>
       <details>
         <summary>Read the brief via API</summary>
@@ -288,7 +290,7 @@ Report the edition date and up to three Weibo stories. Include each rank, Chines
   <nav class="legal-links" aria-label="Legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a></nav>
 </footer>
 
-<script type="module" src="/brief.js?v=f8d38affde13"></script>
+<script type="module" src="/brief.js?v=192dd097f284"></script>
 <script>
   const feeds = document.querySelector("#feed-options");
   if (feeds) {
