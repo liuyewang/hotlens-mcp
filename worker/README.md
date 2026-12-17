@@ -81,3 +81,8 @@ Verify the deployment ID and public response. KV reads may briefly return an ear
 - **Translate on request.** Only the morning brief is translated, and it is
   pre-computed.
 - **Serve fresh data for boards outside the 34.** Unknown IDs return a native 404 or an error in the compatibility response.
+
+
+### Daily English edition
+
+The separate [scheduled publisher](src/daily-brief.ts) uses [its own configuration](wrangler.brief.toml). It reads the archived morning capture at 01:10 UTC, stages a complete candidate in R2 and publishes the dated edition to KV. The public API has no model secret. Check the [publisher runbook](../docs/ops-cloud-mac-runbook.md#英文简报独立运行) before changing schedules.

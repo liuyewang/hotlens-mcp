@@ -10,7 +10,7 @@ routes = [
   { pattern = "api.hotlens.ai", custom_domain = true }
 ]
 
-# Holds the daily English brief, written by `node dist/archive/cli.js` on a
+# Holds the daily English brief, written by hotlens-daily-brief on a
 # schedule. Read by /brief and by the ?lang=en enhancement on /nodes/:hashid.
 [[kv_namespaces]]
 binding = "BRIEFS"
@@ -35,7 +35,7 @@ new_sqlite_classes = [ "HotlensTaskDO" ]
 
 # Cloud cron: two UTC slots per day. The worker does not catch up missed slots.
 [triggers]
-crons = [ "0 0 * * *", "0 12 * * *" ]
+crons = [ "0 0,12 * * *" ]
 
 # Optional future real-time metrics. The supported public ledger is rebuilt
 # from immutable R2 deliveries by ops/webhook-stats.mjs, not from this binding.

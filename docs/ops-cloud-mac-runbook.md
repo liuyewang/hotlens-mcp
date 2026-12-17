@@ -14,7 +14,7 @@
 | `HOTLENS_POLL_SECRET` | Mac → Worker：`GET /internal/tasks`、`GET /internal/tasks/:job_id`、`POST /internal/claims` 认证 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
 | `HOTLENS_INGEST_SECRET` | Mac → Worker 结果写：`POST /internal/acks` 认证；与 POLL 角色独立、互不复用 | 本机 `~/.hotlens/cf.env`（0600）；Worker 侧同名 secret | 否 |
 | `HOTLENS_INGEST_URL` | 消费者访问 Worker 的 base URL（非密钥） | 本机 `~/.hotlens/cf.env` | 否 |
-| `CF_TOKEN` | 每日简报发布到 KV、原采集脚本及授权部署 | 本机 `~/.hotlens/cf.env`（0600） | 否 |
+| `CF_TOKEN` | 人工更正、原采集脚本及授权部署 | 本机 `~/.hotlens/cf.env`（0600） | 否 |
 | `CLOUDFLARE_ACCOUNT_ID` | 与本机 `CF_TOKEN` 成对指定发布账号 | 本机 `~/.hotlens/cf.env`（0600），不在项目 `.env` 重复保留 | 否 |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare 部署与 API 调用 token；本机 `~/.zprofile` 注入，launchd 不读 `.zprofile`，脚本需显式 source | 本机环境，不进仓库 | 否 |
 | `HOTLENS_WEBHOOK_SECRET` / `HOTLENS_WEBHOOK_URL_SECRET` | 上游 Webhook 校验；属退役阶段待移除项，当前链路尚未停用 | Worker 侧 secret | 否 |
@@ -94,7 +94,7 @@
 | `ai.hotlens.ego-consumer` | 每 300 秒 | 逐个领取 rebang 任务并回写，无任务直接退出 | 不调付费上游 |
 | `ai.hotlens.watchlist` | 北京 21:00 与 22:00（脚本判断纽约 09:00 才真跑） | 31 个 tophub 榜主动快照，写 R2 | ¥0.31/次，每天实际 1 次 |
 | `ai.hotlens.rebang` | 07:10 / 13:10 / 19:10 / 23:50 | 小红书、拼多多、微信公众号，写 R2 | ¥0 |
-| `ai.hotlens.archive` | 09:10 | 生成英文简报（`--from-api`，读服务） | ¥0（模型费另计） |
+| `ai.hotlens.archive` | 09:10 | 已禁用，仅回退时用 `--from-api` | ¥0（模型费另计） |
 | `ai.hotlens.webhookstats` | 23:50 | 重建最近 7 个 UTC 日的 R2 聚合；更早日期只归档 legacy KV | ¥0 |
 
 ```bash
@@ -103,9 +103,9 @@ launchctl print "gui/$(id -u)/ai.hotlens.ego-consumer"
 tail -50 ~/.hotlens/watchlist-cron.log # 看跑得怎么样
 ```
 
-归档后用 `grep 'review zhihu' ~/.hotlens/archive.log | tail -5` 核对日期和排名。归档在沿用已有更正后、发布前提示。先看 `attribution`，逐条对照原题和摘要，确认英文标题与解释单独引用时仍区分指控和事实。再看 `question`，确认译文保留原题实际所问。两项可重叠。已有更正的条目跳过归属提示。日志只列匹配的期次，旧记录不代表本期异常。规则只做初筛，可能漏报或误报，不改译文、不阻止发布、不额外调用模型。
+云端用独立 Worker 的 Brief review 日志，以下只适用于旧本机记录。归档后用 `grep 'review zhihu' ~/.hotlens/archive.log | tail -5` 核对日期和排名。归档在沿用已有更正后、发布前提示。先看 `attribution`，逐条对照原题和摘要，确认英文标题与解释单独引用时仍区分指控和事实。再看 `question`，确认译文保留原题实际所问。两项可重叠。已有更正的条目跳过归属提示。日志只列匹配的期次，旧记录不代表本期异常。规则只做初筛，可能漏报或误报，不改译文、不阻止发布、不额外调用模型。
 
-纽约 09:00 对应 UTC+8 夏令时 21:00、冬令时 22:00。两次本地触发，由脚本按纽约时间筛选，只执行一次。简报用 `--from-api` 读取已有快照，避免重复付费。
+纽约 09:00 对应 UTC+8 夏令时 21:00、冬令时 22:00。两次本地触发，由脚本按纽约时间筛选，只执行一次。本机回退简报用 `--from-api` 读取已有快照，避免重复付费。
 
 ## 9. R2 存储与回调账本
 
@@ -160,9 +160,16 @@ R2 delivery 只保留 7 天，所以漏跑补建窗口也是 7 天；更早历�
 |---|---|---|
 | 官网、API、31 榜 | Pages 与 Worker 在线。生产定时 00:00、12:00 UTC，绑定 R2、KV、任务对象。Mac 旧采集并行 | 六轮验收已出现失败，保留回退。单独检查每榜新鲜度、历史归档和重复计费 |
 | 另 3 榜 | 小红书、拼多多和公众号仍须 Mac。普通 HTTP 抽样分别见 10、10、0 张卡片，公众号未见文章链接。浏览器曾各取到 20 条 | 先核查允许的结构化来源。必要时另验云端浏览器的可达性、内容一致性及耗时。当前无浏览器绑定。每日两次不满足 9 小时阈值 |
-| 英文简报 | Mac 负责归档、调用模型和写入 KV。[本地 Worker 测试](../test/brief-worker-runtime.test.mjs)用模拟模型跑通四榜 80 条、拒绝旧数据、模型失败不写入和同批复用 | 云端按原始采集时间读快照，先写隔离结果，验证缺榜、更正保留、跨日、并发去重和失败回退。切换时只留一个付费模型调用方。不得把用户自带密钥迁到云端 |
-| 历史和统计 | 线上已有 R2 快照，本机仍有英文归档、回调统计和人工排障脚本 | 对照历史保留、恢复及统计口径，迁移必需的定时工作。个人 MCP 客户端、开发工具和人工编辑无需常驻服务器 |
+| 英文简报 | 12 月 17 日已将 09:10 发布切到独立 Worker。已关闭本机同名时段的归档任务，保留 plist | 12 月 18 日查首次自然触发、模型结果、发布时间及下游读取。四榜成功条数按各榜实际前 20 条核对 |
+| 历史和统计 | 线上已有 R2 快照，本机保留既有英文历史、回调统计和人工排障脚本 | 对照历史保留、恢复及统计口径，迁移必需的定时工作。个人 MCP 客户端、开发工具和人工编辑无需常驻服务器 |
 
-按[浏览器官方价格](https://developers.cloudflare.com/browser-rendering/pricing/)，免费方案每日含 10 分钟，付费方案每月含 10 小时，另有并发计费规则。以每天四次、每次串行三页估算，若免费额度全部可用，平均每轮预算 150 秒，包含启动和重试。账户余量、[Worker 执行限制](https://developers.cloudflare.com/workers/platform/limits/)及实际耗时均需另核。生产尚未启用新绑定、迁移模型凭据或增加调度。
+按[浏览器官方价格](https://developers.cloudflare.com/browser-rendering/pricing/)，免费方案每日含 10 分钟，付费方案每月含 10 小时，另有并发计费规则。以每天四次、每次串行三页估算，若免费额度全部可用，平均每轮预算 150 秒，包含启动和重试。账户余量、[Worker 执行限制](https://developers.cloudflare.com/workers/platform/limits/)及实际耗时均需另核。生产尚未启用云端浏览器。
 
 切换前在不重复收费的前提下隔离验证，逐项撤掉依赖。失败时保持原发布者和最近成功的真实时间，禁止因旧榜仍可读而判定迁移成功。最终验收须有不依靠本机执行的完整更新周期、逐榜记录、英文简报及失败恢复证据。
+
+### 英文简报独立运行
+
+- Cloudflare 免费账户返回 10072，原五个触发器已满。仅将 HotLens 采集合为 `0 0,12 * * *`，仍是 UTC+8 的 08:00 和 20:00。独立 `hotlens-daily-brief` 为 `10 1 * * *`，不提供 HTTP 入口。两边都已从线上读回。模型仅用已授权的项目密钥，不接收读者凭据。
+- 检查 `v2/snapshots/watch/cloud-YYYY-MM-DD-0800.json` 四榜的实际采集时间。检查 `v2/briefs/YYYY-MM-DD/attempt.json`、同目录 `candidate.json`、KV `brief:YYYY-MM-DD` 及公开日期版、最新简报和 RSS。候选为生成时的原稿，后续人工更正以 KV 为准。历史本机副本不再自动刷新。
+- 每天最多四次模型请求。已有当日版时跳过。R2 条件写保留当天尝试记录，失败不自动再扣费。只有尝试记录时查模型与资源错误，不删除标记或盲目重跑。已有候选但未发布时先核验 KV、完整性和时间，再恢复候选，禁止覆盖人工更正。
+- 回退时先取消独立 Worker 的触发器并核实无在途任务、无当日重复收费风险。再用 `launchctl enable gui/$(id -u)/ai.hotlens.archive` 和 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.hotlens.archive.plist` 恢复下一轮。不得同时运行两个发布者。切勿为了回退简报而关闭 API 的采集规则。

@@ -2,6 +2,8 @@
 
 > 这一层跑在**本机**，不在 Cloudflare 上。云端采集与本机任务并行，详见[运维手册](../docs/ops-cloud-mac-runbook.md)。
 
+每日英文简报已改由独立 Worker 发布。本机 `install-archive-cron.sh` 只用于[受控回退](../docs/ops-cloud-mac-runbook.md#英文简报独立运行)，避免重复计费。
+
 ## 为什么单独一层
 
 2026-12-15 起，Worker 每天两次主动采集 31 个榜并派发 3 个浏览器任务。Mac 保留旧任务并运行消费者。保管本机 `~/.hotlens/cf.env`（0600），云端凭据通过 Worker secret 单独配置。公开读取不触发上游付费请求。
@@ -38,7 +40,7 @@ ops/install.sh         # 写入（旧的备份成 .bak）
 | 变量 | 在哪 | 说明 |
 |---|---|---|
 | `CF_TOKEN` | `~/.hotlens/cf.env` | Cloudflare API token，`chmod 600`。定时任务优先读它 |
-| `CLOUDFLARE_ACCOUNT_ID` | 同上 | 定时简报发布与 `CF_TOKEN` 配对。项目 `.env` 不需要 Cloudflare 凭据 |
+| `CLOUDFLARE_ACCOUNT_ID` | 同上 | 人工更正时与 `CF_TOKEN` 配对。项目 `.env` 不需要 Cloudflare 凭据 |
 | `TOPHUB_KEY` | 同上 | 上游 tophubdata 的 key |
 | `HOTLENS_HOME` | 可选 | 覆盖运行时目录，默认 `~/.hotlens` |
 | `HOTLENS_PROJECT` | 可选 | 覆盖项目根路径，默认 `~/Documents/ChatGPT/热榜2英文MCP` |
