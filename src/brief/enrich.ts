@@ -89,6 +89,21 @@ function groundedReading(item: HotItem, en: string, gloss: string) {
     return { en: title, gloss: "The source lists only this label and gives no further context." };
   }
   const source = title + " " + (item.summary?.slice(0, 120) ?? "");
+  // Exact publisher titles only. Fan edits and other people named Anastasia are distinct.
+  if (item.platform === "bilibili") {
+    const trailer = title === "《原神》角色预告-「安娜丝塔夏：破晓」";
+    if (trailer || title === "《原神》安娜丝塔夏角色PV——「一夜安眠」") {
+      en = trailer ? "Genshin Impact character trailer — Anastasya: Dawnbreak"
+        : "Genshin Impact character teaser — Anastasya: A Night of Peaceful Slumber";
+      gloss = gloss.replace(/\bAnastasia\b/g, "Anastasya");
+    }
+  }
+  // A show tag, unlike the ordinary phrase 现在就出发, identifies a title.
+  if (/#现在就出发(?=[\s#]|$)|《现在就出发》/.test(title)) {
+    const show = /\bNow Departing\b/g;
+    en = en.replace(show, "Natural High");
+    gloss = gloss.replace(show, "Natural High");
+  }
   // A creator's 三连 request is distinct from sharing or a three-game streak.
   if (item.platform === "bilibili" && /(?:一键|来个|记得|请|求)三连(?!胜|败|冠)/.test(source)
       && !/分享|转发|不用|不要|别|无需|不求/.test(source)) {
@@ -203,6 +218,9 @@ export async function briefBoard(
   }
   if (platform === "bilibili") {
     system += "\nIn a Bilibili creator's request for engagement, 三连 means to like the video, give a virtual coin and add it to favorites. Sharing is a separate action.";
+  }
+  if (items.some(item => item.title.includes("甲亢哥"))) {
+    system += "\nWhen 甲亢哥 refers to the streamer, use IShowSpeed. Do not infer a medical condition or assign that name to another person.";
   }
   const hash = known ? createHash("sha256")
     .update(JSON.stringify([config.baseUrl, config.model, system, prompt, groundedReading.toString()])).digest("hex") : undefined;

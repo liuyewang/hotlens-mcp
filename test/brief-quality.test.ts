@@ -258,3 +258,42 @@ test("a death-related Weibo search remains a search when its English fields are 
   for (const i of [2, 4, 5, 6]) assert.deepEqual([rows[i].title_en, rows[i].gloss], cases[i].slice(1));
   assert.equal((await run("zhihu")).items[0].title_en, cases[0][1]);
 });
+
+test("repeated video titles and tagged show names keep their established English names", async t => {
+  const trailer = "《原神》角色预告-「安娜丝塔夏：破晓」";
+  const teaser = "《原神》安娜丝塔夏角色PV——「一夜安眠」";
+  const cases = [
+    [trailer, "Anastasia: Daybreak", "Anastasia appears.", "Genshin Impact character trailer — Anastasya: Dawnbreak", "Anastasya appears."],
+    [teaser, "Anastasia", "Anastasia appears.", "Genshin Impact character teaser — Anastasya: A Night of Peaceful Slumber", "Anastasya appears."],
+    [trailer + " 二创", "Anastasia", "Anastasia appears.", "Anastasia", "Anastasia appears."],
+    ["@沈腾 #现在就出发 #日常", "Filming with Shen Teng", "Tagged with the show 'Now Departing'.", "Filming with Shen Teng", "Tagged with the show 'Natural High'."],
+    ["列车现在就出发", "Now Departing", "Train now departing.", "Now Departing", "Train now departing."],
+    ["#现在就出发了", "Now Departing", "Train now departing.", "Now Departing", "Train now departing."],
+  ];
+  const items = cases.map(([, en, gloss], i) => ({ i: i + 1, en, gloss }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ items }) } }],
+  }));
+  const rows = cases.map(([title], i) => ({ title, rank: i + 1, platform: "bilibili",
+    url: "https://www.bilibili.com/video/av" + (i + 1) + "/", fetched_at: "2026-12-17T00:00:00Z" }));
+  const result = await briefBoard("bilibili", "Bilibili", rows, "2026-12-17",
+    { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+  assert.deepEqual(result.items.map(x => [x.title_en, x.gloss]), cases.map(row => row.slice(3)));
+});
+
+test("nickname guidance is scoped to matching boards and never assigns an identity by itself", async t => {
+  const instructions: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    instructions.push(JSON.parse(String(init.body)).messages[0].content);
+    const items = [{ i: 1, en: "An unidentified person", gloss: "Identity unknown." }];
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ items }) } }] });
+  });
+  for (const title of ["甲亢哥弟弟沉迷中式零食吃不停", "甲亢的症状"]) {
+    const row = { title, platform: "weibo", rank: 1, url: "https://s.weibo.com/weibo?q=1", fetched_at: "2026-12-17T00:00:00Z" };
+    const result = await briefBoard("weibo", "Weibo", [row], "2026-12-17",
+      { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+    assert.equal(result.items[0].title_en, "An unidentified person");
+  }
+  assert.match(instructions[0], /甲亢哥.*IShowSpeed/);
+  assert.doesNotMatch(instructions[1], /IShowSpeed/);
+});
