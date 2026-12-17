@@ -18,6 +18,7 @@ const { readFileSync } = await import("node:fs");
 const TARGETS = JSON.parse(readFileSync(`${HOME}/ego/rebang-targets.json`, "utf8"));
 const { extractXhsItems, mapXhsItem } = await import(`file://${HOME}/lib/xhs-item.mjs`);
 const canonical = (value) => { try { const url = new URL(value); url.hash = ""; return url.href; } catch { return value; } };
+const { initialPage, waitForBoard } = await import(`file://${HOME}/lib/ego-page.mjs`);
 const attemptedAt = new Date().toISOString();
 
 /** 小红书：卡片文本形如 "1 00:29 标题 11-28 1405万 19.6万 1115 2.3万"。 */
@@ -35,129 +36,122 @@ function priceExtra(text) {
 }
 
 const task = await taskSpace("rebang three tabs " + Date.now());
-const page = task.page("p1");
-const boards = [];
+try {
+  await collect(await initialPage(task));
+} finally {
+  await task.finish({ keep: [] });
+}
 
-for (const t of TARGETS) {
-  try {
-    await page.goto(t.url, { timeout: 45000 });
-    await page.waitForSelector(t.waitFor, { timeout: 40000 });
-    await page.waitForFunction((target) => {
-      const cardSelector = target.kind === "wechat"
-        ? 'article a[href*="mp.weixin.qq.com"]'
-        : "article a[data-item-primary-link]";
-      if (document.querySelectorAll(cardSelector).length >= 5) return true;
-      const norm = (value) => (value || "").replace(/\s+/g, " ").trim();
-      const rows = [...document.querySelectorAll("table tr")];
-      if (rows.length < 3) return false;
-      const headers = [...rows[1].querySelectorAll("td,th")];
-      const index = headers.findIndex((cell) => norm(cell.innerText) === target.heading);
-      if (index < 0) return false;
-      return rows.slice(2).filter((row) => row.querySelectorAll("td,th")[index]?.querySelector('a[data-item-hover-link][href]')).length >= 5;
-    }, { heading: t.heading, kind: t.kind }, { timeout: 40000 });
+async function collect(page) {
+  const boards = [];
 
-    const raw = await page.evaluate((target) => {
-      const norm = (value) => (value || "").replace(/\s+/g, " ").trim();
-      const rows = [...document.querySelectorAll("table tr")];
-      const headers = [...(rows[1]?.querySelectorAll("td,th") || [])];
-      const index = headers.findIndex((cell) => norm(cell.innerText) === target.heading);
-      const tableItems = index < 0 ? [] : rows.slice(2).flatMap((row) => {
-        const cell = row.querySelectorAll("td,th")[index];
-        const link = cell?.querySelector('a[data-item-hover-link][href]');
-        if (!link) return [];
-        return [{
-          title: norm(link.getAttribute("title") || link.textContent),
-          url: link.href,
-          account: "",
-          time: "",
-          desc: "",
-          text: norm(cell.innerText),
-        }];
-      });
-      if (tableItems.length >= 5) return tableItems;
+  for (const t of TARGETS) {
+    try {
+      await page.goto(t.url, { timeout: 45000 });
+      await page.waitForSelector(t.waitFor, { timeout: 40000 });
+      await waitForBoard(page, t);
 
-      const arts = [...document.querySelectorAll("article")];
-      if (target.kind === "wechat") {
-        return arts
-          .filter((a) => a.querySelector('a[href*="mp.weixin.qq.com"]'))
-          .map((a) => {
-            const link = a.querySelector('a[href*="mp.weixin.qq.com"]');
-            const titleEl = a.querySelector("a[data-item-title-link]");
-            const descEl = a.querySelector("a.mt-2.hidden");
-            const accEl = a.querySelector("span.min-w-0.truncate");
-            const timeEl = a.querySelector("span.shrink-0.font-medium");
-            return {
-              title: norm(titleEl ? (titleEl.getAttribute("title") || titleEl.textContent) : link.textContent),
-              url: link.href,
-              account: accEl ? accEl.textContent.trim() : "",
-              time: timeEl ? timeEl.textContent.trim() : "",
-              desc: descEl ? descEl.textContent.trim().replace(/\s+/g, " ").slice(0, 140) : "",
-              text: "",
-            };
-          });
-      }
-      return arts
-        .filter((a) => a.querySelector("a[data-item-primary-link]"))
-        .map((a) => {
-          const primary = a.querySelector("a[data-item-primary-link]");
-          const titleEl = a.querySelector("a[data-item-title-link]") || a.querySelector('a[aria-label^="打开图片："]');
-          const rawTitle = titleEl
-            ? (titleEl.getAttribute("aria-label") || titleEl.textContent).replace("打开图片：", "")
-            : primary.textContent;
-          return {
-            title: rawTitle.trim(),
-            url: primary.href,
+      const raw = await page.evaluate((target) => {
+        const norm = (value) => (value || "").replace(/\s+/g, " ").trim();
+        const rows = [...document.querySelectorAll("table tr")];
+        const headers = [...(rows[1]?.querySelectorAll("td,th") || [])];
+        const index = headers.findIndex((cell) => norm(cell.innerText) === target.heading);
+        const tableItems = index < 0 ? [] : rows.slice(2).flatMap((row) => {
+          const cell = row.querySelectorAll("td,th")[index];
+          const link = cell?.querySelector('a[data-item-hover-link][href]');
+          if (!link) return [];
+          return [{
+            title: norm(link.getAttribute("title") || link.textContent),
+            url: link.href,
             account: "",
             time: "",
             desc: "",
-            text: a.innerText.replace(/\s+/g, " ").trim(),
-          };
+            text: norm(cell.innerText),
+          }];
         });
-    }, { heading: t.heading, kind: t.kind });
+        if (tableItems.length >= 5) return tableItems;
 
-    const sourceHtml = t.kind === "hot" ? await page.evaluate(() => document.documentElement.outerHTML) : "";
-    const sourceByUrl = new Map(extractXhsItems(sourceHtml).map((item) => [canonical(item.href), item]));
-
-    const items = raw
-      .filter((r) => r.url && r.url.startsWith("http"))
-      .map((r, i) => {
-        let extra = "";
-        let description = "";
-        let enriched = {};
-        if (t.kind === "wechat") {
-          extra = [r.account, r.time].filter(Boolean).join(" · ");
-          description = r.desc;
-        } else if (t.kind === "hot") {
-          extra = hotExtra(r.text);
-          const source = sourceByUrl.get(canonical(r.url));
-          enriched = source ? mapXhsItem(source, { imageBase: t.imageBase ?? "" }) : {};
-        } else {
-          extra = priceExtra(r.text);
+        const arts = [...document.querySelectorAll("article")];
+        if (target.kind === "wechat") {
+          return arts
+            .filter((a) => a.querySelector('a[href*="mp.weixin.qq.com"]'))
+            .map((a) => {
+              const link = a.querySelector('a[href*="mp.weixin.qq.com"]');
+              const titleEl = a.querySelector("a[data-item-title-link]");
+              const descEl = a.querySelector("a.mt-2.hidden");
+              const accEl = a.querySelector("span.min-w-0.truncate");
+              const timeEl = a.querySelector("span.shrink-0.font-medium");
+              return {
+                title: norm(titleEl ? (titleEl.getAttribute("title") || titleEl.textContent) : link.textContent),
+                url: link.href,
+                account: accEl ? accEl.textContent.trim() : "",
+                time: timeEl ? timeEl.textContent.trim() : "",
+                desc: descEl ? descEl.textContent.trim().replace(/\s+/g, " ").slice(0, 140) : "",
+                text: "",
+              };
+            });
         }
-        return { rank: i + 1, title: r.title, url: r.url, extra, description, ...enriched };
+        return arts
+          .filter((a) => a.querySelector("a[data-item-primary-link]"))
+          .map((a) => {
+            const primary = a.querySelector("a[data-item-primary-link]");
+            const titleEl = a.querySelector("a[data-item-title-link]") || a.querySelector('a[aria-label^="打开图片："]');
+            const rawTitle = titleEl
+              ? (titleEl.getAttribute("aria-label") || titleEl.textContent).replace("打开图片：", "")
+              : primary.textContent;
+            return {
+              title: rawTitle.trim(),
+              url: primary.href,
+              account: "",
+              time: "",
+              desc: "",
+              text: a.innerText.replace(/\s+/g, " ").trim(),
+            };
+          });
+      }, { heading: t.heading, kind: t.kind });
+
+      const sourceHtml = t.kind === "hot" ? await page.evaluate(() => document.documentElement.outerHTML) : "";
+      const sourceByUrl = new Map(extractXhsItems(sourceHtml).map((item) => [canonical(item.href), item]));
+
+      const items = raw
+        .filter((r) => r.url && r.url.startsWith("http"))
+        .map((r, i) => {
+          let extra = "";
+          let description = "";
+          let enriched = {};
+          if (t.kind === "wechat") {
+            extra = [r.account, r.time].filter(Boolean).join(" · ");
+            description = r.desc;
+          } else if (t.kind === "hot") {
+            extra = hotExtra(r.text);
+            const source = sourceByUrl.get(canonical(r.url));
+            enriched = source ? mapXhsItem(source, { imageBase: t.imageBase ?? "" }) : {};
+          } else {
+            extra = priceExtra(r.text);
+          }
+          return { rank: i + 1, title: r.title, url: r.url, extra, description, ...enriched };
+        });
+
+      if (items.length < (t.minItems ?? 5)) throw new Error(`只解析到 ${items.length} 条，疑似页面结构变化`);
+      boards.push({ hashid: t.hashid, name: t.name, display: t.display, domain: t.domain, group: t.group, groups: t.groups ?? [t.group], source_fetched_at: new Date().toISOString(), items });
+      console.log(`[rebang] ${t.name}: ${items.length} 条 · 首条「${items[0].title.slice(0, 24)}」· ${items[0].extra || "无标签"}`);
+    } catch (e) {
+      boards.push({
+        hashid: t.hashid,
+        name: t.name,
+        display: t.display,
+        domain: t.domain,
+        group: t.group,
+        groups: t.groups ?? [t.group],
+        items: [],
+        error: String(e?.message ?? e),
       });
-
-    if (items.length < (t.minItems ?? 5)) throw new Error(`只解析到 ${items.length} 条，疑似页面结构变化`);
-    boards.push({ hashid: t.hashid, name: t.name, display: t.display, domain: t.domain, group: t.group, groups: t.groups ?? [t.group], source_fetched_at: new Date().toISOString(), items });
-    console.log(`[rebang] ${t.name}: ${items.length} 条 · 首条「${items[0].title.slice(0, 24)}」· ${items[0].extra || "无标签"}`);
-  } catch (e) {
-    boards.push({
-      hashid: t.hashid,
-      name: t.name,
-      display: t.display,
-      domain: t.domain,
-      group: t.group,
-      groups: t.groups ?? [t.group],
-      items: [],
-      error: String(e?.message ?? e),
-    });
-    console.log(`[rebang] ${t.name}: 失败 ${e.message}`);
+      console.log(`[rebang] ${t.name}: 失败 ${e.message}`);
+    }
   }
+
+  const fs = await import("node:fs/promises");
+  await fs.mkdir(`${HOME}/rebang`, { recursive: true });
+  await fs.writeFile(OUT, JSON.stringify({ attempted_at: attemptedAt, fetched_at: new Date().toISOString(), boards }, null, 1));
+  console.log(`[rebang] 已写 ${OUT}`);
 }
-
-const fs = await import("node:fs/promises");
-await fs.mkdir(`${HOME}/rebang`, { recursive: true });
-await fs.writeFile(OUT, JSON.stringify({ attempted_at: attemptedAt, fetched_at: new Date().toISOString(), boards }, null, 1));
-console.log(`[rebang] 已写 ${OUT}`);
-
-await task.finish({ keep: [] });

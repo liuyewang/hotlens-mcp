@@ -23,6 +23,7 @@ const canonical = (value) => {
     return value;
   }
 };
+const { initialPage, waitForBoard } = await import(`file://${HOME}/lib/ego-page.mjs`);
 const attemptedAt = new Date().toISOString();
 
 /** 小红书：卡片文本形如 "1 00:29 标题 11-28 1405万 19.6万 1115 2.3万"。 */
@@ -43,28 +44,12 @@ const task = await taskSpace("hotlens consumer " + Date.now());
 const boards = [];
 
 try {
-  const page = task.page("p1");
+  const page = await initialPage(task);
   for (const target of TARGETS) {
     try {
       await page.goto(target.url, { timeout: 45000 });
       await page.waitForSelector(target.waitFor, { timeout: 40000 });
-      await page.waitForFunction(
-        (t) => {
-          const cardSelector = t.kind === "wechat"
-            ? 'article a[href*="mp.weixin.qq.com"]'
-            : "article a[data-item-primary-link]";
-          if (document.querySelectorAll(cardSelector).length >= 5) return true;
-          const norm = (value) => (value || "").replace(/\s+/g, " ").trim();
-          const rows = [...document.querySelectorAll("table tr")];
-          if (rows.length < 3) return false;
-          const headers = [...rows[1].querySelectorAll("td,th")];
-          const index = headers.findIndex((cell) => norm(cell.innerText) === t.heading);
-          if (index < 0) return false;
-          return rows.slice(2).filter((row) => row.querySelectorAll("td,th")[index]?.querySelector('a[data-item-hover-link][href]')).length >= 5;
-        },
-        { heading: target.heading, kind: target.kind },
-        { timeout: 40000 },
-      );
+      await waitForBoard(page, target);
 
       const raw = await page.evaluate((t) => {
         const norm = (value) => (value || "").replace(/\s+/g, " ").trim();

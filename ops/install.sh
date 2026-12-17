@@ -50,6 +50,7 @@ for f in rebang-daily.sh watchlist-daily.sh webhook-daily.sh; do
   sync_one "$f"
   [ "$DRY" -eq 0 ] && chmod +x "$RUNTIME/$f"
 done
+sync_one "lib/ego-page.mjs"
 sync_one "ego/fetch-rebang.js"
 sync_one "ego/consumer-fetch.js"
 sync_one "ego/rebang-targets.json"

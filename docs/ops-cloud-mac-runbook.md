@@ -79,3 +79,7 @@
 
 - secret 仅存在于 0600 本地文件或 Cloudflare secret；仓库、日志、错误消息、R2 记录、消费者产物中不得出现 secret 值或 Authorization 头。
 - 各密钥独立：不把上游 provider key 复用作内部接口 secret；`HOTLENS_POLL_SECRET` 与 `HOTLENS_INGEST_SECRET` 分角色使用。
+
+### Ego Lite 默认标签异常（2026-12-17）
+
+若旧采集和消费者同时出现 Not allowed，先分清是全新任务的内部标签报错，还是外部站点访问失败。参考 [Ego Lite 问题 948](https://github.com/citrolabs/ego-lite/issues/948)。仅前一种且满足 `ops/lib/ego-page.mjs` 的限制时使用同空间空白标签。安装时先同步此依赖，再同步 `ego/fetch-rebang.js` 和 `ego/consumer-fetch.js`。回滚时先恢复两份入口再移除新增依赖。不改变权限、不自动重置已失败的任务。恢复后分别核对公开数据与下一轮任务结果。

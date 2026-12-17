@@ -98,7 +98,7 @@ test("malformed task or claim responses are not reported as an empty queue", asy
 
 test("Ego with no inherited shell settings visits only the requested board", (t) => {
   const home = temporaryHome(t);
-  for (const path of ["ego/rebang-targets.json", "lib/xhs-item.mjs"]) {
+  for (const path of ["ego/rebang-targets.json", "lib/xhs-item.mjs", "lib/ego-page.mjs"]) {
     mkdirSync(join(home, path, ".."), { recursive: true });
     copyFileSync(join(here, "../ops", path), join(home, path));
   }
@@ -108,6 +108,7 @@ test("Ego with no inherited shell settings visits only the requested board", (t)
     const stub = `
       const taskSpace = async () => ({
         page: () => ({
+          url: async () => "about:blank",
           goto: async url => console.log("visit " + url),
           waitForSelector: async () => {}, waitForFunction: async () => {},
           evaluate: async () => Array(5).fill({title: 'item', url: 'https://example.org/', text: ''}),
@@ -400,4 +401,70 @@ test("consumer-fetch.js wraps its body in try/catch and finishes the task space"
   assert.match(source, /task\.finish\(\s*\{\s*keep:\s*\[\]\s*\}\s*\)/);
   assert.match(source, /try\s*\{/);
   assert.match(source, /catch/);
+});
+
+test("a blocked internal new tab on Ego Lite does not prevent the claimed board from loading", t => {
+  const home = temporaryHome(t);
+  for (const path of ["ego/rebang-targets.json", "lib/xhs-item.mjs", "lib/ego-page.mjs"]) {
+    mkdirSync(join(home, path, ".."), { recursive: true });
+    copyFileSync(join(here, "../ops", path), join(home, path));
+  }
+  const target = JSON.parse(readFileSync(join(home, "ego/rebang-targets.json"), "utf8"))[1];
+  const board = runEgoFetch(target, "unused", home, (_bin, _args, opts) => {
+    const output = execFileSync(process.execPath, ["--input-type=module", "-"], {
+      encoding: "utf8",
+      input: `
+        const blocked = async () => { throw new Error("Not allowed"); };
+        const taskSpace = async () => ({
+          page: () => ({ url: blocked, goto: blocked }),
+          tabs: async () => [{label: "p1", openedBy: "agent", url: "chrome://newtab/"}],
+          newPage: async () => ({
+            goto: async url => console.log("visit " + url),
+            waitForSelector: async () => {}, waitForFunction: async () => {},
+            evaluate: async () => Array(5).fill({title: 'item', url: 'https://example.org/', text: ''}),
+          }),
+          finish: async () => console.log("finished"),
+        });
+      ` + opts.input,
+    });
+    assert.deepEqual(output.split("\n").filter(line => line.startsWith("visit ") || line === "finished"), [
+      "visit " + target.url, "finished",
+    ]);
+  });
+  assert.equal(board.items.length, 5);
+});
+
+test("an existing tab, a user tab or a different browser error must not trigger a substitute", async () => {
+  const { initialPage } = await import("../ops/lib/ego-page.mjs");
+  for (const [title, openedBy, message] of [
+    ["New Tab", "unknown", "Not allowed"], ["Board", "agent", "Not allowed"], ["新标签页", "agent", "Disconnected"],
+  ]) {
+    const error = new Error(message);
+    await assert.rejects(initialPage({
+      page: () => ({ url: async () => { throw error; } }),
+      tabs: async () => [{ label: "p1", title, openedBy, url: title === "Board" ? "https://example.org/" : "chrome://newtab/" }],
+      newPage: () => assert.fail("unexpected new tab"),
+    }), error);
+  }
+});
+
+test("both collectors wait for filled cards, accepting a genuinely short board after a bounded grace period", async t => {
+  const { waitForBoard } = await import("../ops/lib/ego-page.mjs");
+  t.after(() => { delete globalThis.document; });
+  let count = 10;
+  globalThis.document = {
+    querySelectorAll: selector => selector === "article"
+      ? Array.from({ length: count }, () => ({ querySelector: () => ({}) })) : [],
+  };
+  await waitForBoard({
+    waitForFunction: async (ready, args) => {
+      assert.equal(ready(args), false);
+      count = 20;
+      assert.equal(ready(args), true);
+      count = 10;
+      assert.equal(ready({ ...args, deadline: 0 }), true);
+      count = 4;
+      assert.equal(ready({ ...args, deadline: 0 }), false);
+    },
+  }, { kind: "price", minItems: 5 });
 });
