@@ -458,3 +458,28 @@ test("readers can ask for research by email without posting client details on Gi
     assert.match(request[0], /private details/i);
   }
 });
+
+test("the Douyin CSV and its machine-readable description point to the same version of the reuse terms", () => {
+  const read = file => readFileSync(new URL("../site/" + file, import.meta.url), "utf8");
+  const page = read("douyin-rankings-dec-2026.html");
+  const data = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+  const license = "https://hotlens.ai/terms#use-v1-0";
+  assert.equal(data.license, license);
+  assert.ok(page.includes('<meta name="DCTERMS.license" content="' + license + '">'));
+  const actions = page.slice(page.indexOf("Download 199 rankings"), page.indexOf('<details id="python">'));
+  assert.ok(actions.includes('href="' + license + '"'));
+  assert.match(actions, /credit HotLens/i);
+  assert.ok(read("llms.txt").includes(license));
+  const terms = read("terms.html");
+  assert.match(terms, /Version 1\.0 · Effective/);
+  const section = terms.match(/<section id="use-v1-0">([\s\S]*?)<\/section>/)[1];
+  assert.match(section, /id="use".*Permitted use/);
+  assert.match(section, /Attribute HotLens.*using our datasets/);
+  assert.match(section, /Other parties retain their rights/);
+});
+
+test("the Weibo language examples lead readers to a working export section", () => {
+  const read = slug => readFileSync(new URL("../site/" + slug + ".html", import.meta.url), "utf8");
+  assert.ok(read("weibo-phrases").includes('href="/weibo-hot-search-api#python"'));
+  assert.ok(read("weibo-hot-search-api").includes('<h2 id="python">'));
+});
