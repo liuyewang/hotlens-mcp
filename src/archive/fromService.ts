@@ -1,4 +1,4 @@
-import { validCaptureTime } from "../sources/tophub.js";
+import { validCaptureTime } from "../sources/capture-time.js";
 import type { HotItem } from "../types.js";
 import { makeItem } from "../sources/types.js";
 

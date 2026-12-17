@@ -10,6 +10,7 @@
 | 看今天的简报、引用一条排名 | [英文阅读页](https://hotlens.ai/#brief) · [引用方法](../README.md#how-to-cite-hotlens) |
 | 调用 API、看时间和异常状态 | [公开接口](04-接口兼容层.md) · [Worker](../worker/README.md) |
 | 核对费用或 Webhook | [上游计费](06-上游数据源-计费与Webhook.md) · [双跑成本](08-项目总览与运维手册.md#采集与成本) |
+| 判断何时能关闭 Mac | [云端迁移与验收条件](ops-cloud-mac-runbook.md#11-脱离本机的迁移验收) |
 | 排查采集、降级或回滚 | [云端与 Mac 运维](ops-cloud-mac-runbook.md) · [本机脚本](../ops/README.md) · [三个自采榜](07-rebang抓取.md) |
 | 查凭证位置、改榜、发版 | [发布流程](09-发布流程与凭证.md) · [风险清单](10-踩坑与教训.md) |
 | 检查代码和文案是否与线上一致 | [自检指南](13-自动进化.md) · [榜单注册表](../registry/boards.json) |

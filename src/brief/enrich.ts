@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { observationKey } from "./store.js";
+import { observationKey } from "./observation.js";
 import type { LlmConfig } from "../config.js";
 import { chatJson } from "../enrich/llm.js";
 import type { HotItem } from "../types.js";

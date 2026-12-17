@@ -1,7 +1,9 @@
-import { z } from "zod";
+import { validCaptureTime } from "./capture-time.js";
 import type { Board, HotItem } from "../types.js";
 import { HOTLENS_FREE_BASE } from "./freeTier.js";
 import { fetchJson, makeItem, type SourceAdapter } from "./types.js";
+
+export { validCaptureTime };
 
 interface RawItem {
   title?: string;
@@ -65,12 +67,6 @@ async function viaFreeTier(hashid: string) {
   const times = snapshotTimes({ ...json.data, availability: json.availability ?? json.data?.availability }, json.generated_at);
   if (!times) throw new Error("Missing board collection time");
   return { items: json.data?.items ?? [], times };
-}
-
-const captureTime = z.string().datetime({ offset: true }).refine(value => Date.parse(value) <= Date.now());
-
-export function validCaptureTime(value: unknown): string | null {
-  return captureTime.safeParse(value).data ?? null;
 }
 
 /** Older HotLens snapshots carry only an envelope timestamp. Keep that distinction visible. */

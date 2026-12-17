@@ -1,8 +1,11 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { briefDir, prepareStore } from "../storage.js";
 import { join } from "node:path";
-import { validCaptureTime } from "../sources/tophub.js";
+import { validCaptureTime } from "../sources/capture-time.js";
+import { observationKey } from "./observation.js";
 import type { BoardBrief, BriefItem } from "./enrich.js";
+
+export { observationKey };
 
 /**
  * The English brief for one day, kept beside the raw archive rather than inside
@@ -79,15 +82,7 @@ export function flattenBrief(day: BriefDay): Array<Record<string, unknown>> {
   );
 }
 
-type Observation = Pick<BriefItem, "title" | "url" | "rank" | "source_fetched_at">;
 type BriefIndex = Map<string, Map<string, BriefItem>>;
-
-// Search links and titles can recur across captures. Unknown times cannot establish identity.
-export function observationKey(item: Observation): string | null {
-  if (!item.title || !item.url || !Number.isSafeInteger(item.rank) || item.rank < 1 ||
-      !validCaptureTime(item.source_fetched_at)) return null;
-  return JSON.stringify([item.title, item.url, item.rank, item.source_fetched_at]);
-}
 
 export function loadBriefIndex(date: string): BriefIndex {
   const index: BriefIndex = new Map();
