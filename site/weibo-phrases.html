@@ -21,6 +21,9 @@ h2 { font-size:clamp(32px,5vw,46px);margin:0;line-height:1.25 }
 .original { font:24px/1.7 Georgia,serif;margin:8px 0 }
 mark { background:#dfedff;color:#063f84;border-radius:4px }
 summary { padding:12px 0;font-weight:600 }
+aside { background:var(--pale);padding:clamp(16px,4vw,32px);border-radius:18px;margin:26px 0 }
+aside h2 { font-size:clamp(26px,4vw,34px);margin-top:8px }
+aside small { display:block }
 details p { margin:0 0 12px }
 .article-end { border-top:1px solid var(--line);padding:22px 0;margin-top:20px }
 </style>
@@ -68,6 +71,15 @@ details p { margin:0 0 12px }
 </details>
 <small><a href="https://api.hotlens.ai/brief/2026-12-16/weibo/17fy3wg7ae0p9">Weibo #16 · Check the source record</a></small>
 </section>
+<aside id="chuan" aria-labelledby="chuan-title">
+<small>Translation correction · <time datetime="2026-12-17">December 17, 2026</time></small>
+<h2 id="chuan-title">Why did we translate <span lang="zh-Hans">串</span> as “tease”?</h2>
+<p class="original" lang="zh-Hans">声生不息全员<mark>串</mark>许飞</p>
+<p><strong>The cast of <i>Sheng Sheng Bu Xi</i> teases guest singer Xu Fei.</strong></p>
+<p>We first wrote that the cast sang one of Xu Fei’s songs. On a music show, it’s easy to read <span lang="zh-Hans">串</span> (<i lang="zh-Latn">chuàn</i>) and think of <span lang="zh-Hans">串烧</span>, a medley. The clue here is what the guests actually say about Xu Fei.</p>
+<p>The <a href="https://weibo.com/2/detail/5375097549622077" rel="noreferrer">Weibo discussion</a> describes a guest showing a photo on his phone. A <a href="https://www.sina.cn/news/detail/5375093678019407.html" rel="noreferrer">Chinese explanation on Sina</a> uses <span lang="zh-Hans">调侃</span>, “to tease.” That’s how fans are using <span lang="zh-Hans">串</span> in this headline.</p>
+<small>Weibo #7 · Captured <time datetime="2026-12-11T14:00:11.082Z">December 11 at 22:00 Beijing time</time> · <a href="https://api.hotlens.ai/brief/2026-12-12/weibo/284af6t01m2aa">December 12 edition and correction (JSON)</a></small>
+</aside>
 <p>Try comparing two headlines on one topic. <a href="/weibo-zhihu-power-banks#weibo">What do <span lang="zh-Hans">或</span> and <span lang="zh-Hans">拟</span> tell you about the power bank story?</a></p>
 <p>Building your own vocabulary list? <a href="/weibo-hot-search-api#python">Export Weibo’s top 20 search terms with Python</a> and keep the original Chinese alongside any matching translation.</p>
 <div class="article-end"><a href="/#brief">Try another headline in the English brief</a>

@@ -483,3 +483,21 @@ test("the Weibo language examples lead readers to a working export section", () 
   assert.ok(read("weibo-phrases").includes('href="/weibo-hot-search-api#python"'));
   assert.ok(read("weibo-hot-search-api").includes('<h2 id="python">'));
 });
+
+test("the Xu Fei correction separates the capture, edition and edit and links the language evidence", () => {
+  const read = path => readFileSync(new URL("../site/" + path, import.meta.url), "utf8");
+  const html = read("weibo-phrases.html");
+  const note = html.match(/<aside id="chuan"[^>]*>([\s\S]*?)<\/aside>/)?.[1];
+  assert.ok(note);
+  assert.ok(note.replace(/<[^>]+>/g, "").includes("声生不息全员串许飞"));
+  assert.match(note, /chuàn/);
+  assert.match(note, /teas/i);
+  assert.match(note, /2026-12-11T14:00:11.082Z/);
+  assert.match(note, /2026-12-17/);
+  for (const url of ["api.hotlens.ai/brief/2026-12-12/weibo/284af6t01m2aa",
+    "weibo.com/2/detail/5375097549622077", "www.sina.cn/news/detail/5375093678019407.html"]) {
+    assert.ok(note.includes('href="https://' + url + '"'));
+  }
+  assert.ok(home.includes('href="/weibo-phrases#chuan"'));
+  assert.ok(read("llms.txt").includes("https://hotlens.ai/weibo-phrases#chuan"));
+});
