@@ -184,9 +184,11 @@ test("direct visitors can report use and corrections without forwarding searches
     const html = readFileSync(new URL("../site/" + page + ".html", import.meta.url), "utf8");
     assert.match(html, /GitHub issues are public/);
     const drafts = [...html.matchAll(/<a href="([^"]+issues\/new\?[^"]+)" rel="noreferrer">/g)];
-    assert.equal(drafts.length, 2, page);
+    const expected = [["usage.md", "Use case"], ["correction.md", "Correction"]];
+    if (page === "douyin-rankings-dec-2026") expected.push(["research.md", "Research"]);
+    assert.equal(drafts.length, expected.length, page);
     const links = drafts.map(([, href]) => new URL(href.replaceAll("&amp;", "&")));
-    for (const [template, label] of [["usage.md", "Use case"], ["correction.md", "Correction"]]) {
+    for (const [template, label] of expected) {
       const link = links.find(u => u.searchParams.get("template") === template);
       assert.equal(link.origin + link.pathname, "https://github.com/liuyewang/hotlens-mcp/issues/new");
       assert.deepEqual([...link.searchParams], [["template", template], ["title", "[" + label + "] " + subject]]);
@@ -425,4 +427,13 @@ test("Bilibili citations distinguish a reused capture from a different video", (
   assert.match(sample, /2026-12-10T14:00:27.021Z/);
   assert.match(sample, /one observation/i);
   assert.match(sample, /different video/i);
+});
+
+test("research requests ask about a real task without inviting private briefs or payment", () => {
+  const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  const form = read(".github/ISSUE_TEMPLATE/research.md");
+  assert.match(form, /public[\s\S]*private/i);
+  assert.match(form, /last[\s\S]*tried[\s\S]*optional/i);
+  assert.match(form, /no payment/i);
+  assert.ok(read("README.md").includes("](https://github.com/liuyewang/hotlens-mcp/issues/new?template=research.md)"));
 });
