@@ -27,7 +27,7 @@ const okBoard = (hashid) => ({
 function egoWriteBoard(opts, boards) {
   mkdirSync(`${opts.env.HOTLENS_HOME}/consumer`, { recursive: true });
   writeFileSync(
-    `${opts.env.HOTLENS_HOME}/consumer/consumer-latest.json`,
+    opts.env.HOTLENS_OUTPUT,
     JSON.stringify({ boards }),
   );
 }
@@ -467,4 +467,22 @@ test("both collectors wait for filled cards, accepting a genuinely short board a
       assert.equal(ready({ ...args, deadline: 0 }), false);
     },
   }, { kind: "price", minItems: 5 });
+});
+
+test("a timed-out Ego process cannot overwrite a later capture of the same board", t => {
+  const home = temporaryHome(t);
+  const target = { hashid: "L4MdA5ldxD" };
+  let lateWrite;
+  const output = opts => opts.env.HOTLENS_OUTPUT;
+  assert.throws(() => runEgoFetch(target, "unused", home, (_, args, opts) => {
+    lateWrite = () => writeFileSync(output(opts), JSON.stringify({ boards: [okBoard(target.hashid)] }));
+    throw Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
+  }), { code: "ETIMEDOUT" });
+  const current = { ...okBoard(target.hashid), heat: "new capture" };
+  const board = runEgoFetch(target, "unused", home, (_, args, opts) => {
+    writeFileSync(output(opts), JSON.stringify({ boards: [current] }));
+    assert.throws(lateWrite, { code: "ENOENT" });
+  });
+  assert.deepEqual(board, current);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, "consumer/consumer-latest.json"), "utf8")).boards, [current]);
 });

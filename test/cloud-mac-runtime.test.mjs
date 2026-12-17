@@ -77,7 +77,7 @@ test("Mac claims and acknowledges three tasks, all 34 boards are publicly readab
       const items = Array.from({length: 5}, (_, i) => ({
         rank: i + 1, title: "local rebang", url: "https://example.org/" + i,
       }));
-      writeFileSync(join(home, "consumer/consumer-latest.json"), JSON.stringify({boards: [{hashid, items}]}));
+      writeFileSync(opts.env.HOTLENS_OUTPUT, JSON.stringify({boards: [{hashid, items}]}));
     },
     onAck: item => acked.push(item.status),
   });

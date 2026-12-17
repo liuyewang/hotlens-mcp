@@ -3,16 +3,14 @@
 // 与 ops/ego/fetch-rebang.js 同一套选择器与等待口径：优先完整表头表格列，
 // 回退 article 卡片；不在此重复实现第二份解析规则。
 //
-// HOME 与 TARGETS 由调用方直接写入脚本，不依赖 shell 环境变量。
-// 输出：${HOME}/consumer/consumer-latest.json
+// HOME、TARGETS 与本次独享的 OUT 由调用方直接写入脚本，不依赖 shell 环境变量。
+// 输出：OUT（父进程负责发布，超时后不重建已删除的目录）
 //   { attempted_at, fetched_at, boards: [{ hashid, name, display, domain, group, items, error? }] }
 //
 // 生命周期：主体 try/catch，finally 一定 await task.finish({ keep: [] })；
 // 成功与脚本内错误均走 finally，外部强制终止后的空间回收须另行实测。
 
-const OUT = `${HOME}/consumer/consumer-latest.json`;
-
-const { writeFileSync, mkdirSync } = await import("node:fs");
+const { writeFileSync } = await import("node:fs");
 const { extractXhsItems, mapXhsItem } = await import(`file://${HOME}/lib/xhs-item.mjs`);
 const canonical = (value) => {
   try {
@@ -148,6 +146,5 @@ try {
   await task.finish({ keep: [] });
 }
 
-mkdirSync(`${HOME}/consumer`, { recursive: true });
 writeFileSync(OUT, JSON.stringify({ attempted_at: attemptedAt, fetched_at: new Date().toISOString(), boards }, null, 1));
 console.log(`[consumer] 已写 ${OUT}`);

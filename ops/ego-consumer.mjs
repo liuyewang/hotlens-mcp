@@ -14,7 +14,7 @@
 
 import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { buildSourceShard } from "./lib/snapshot-contract.mjs";
 
@@ -88,22 +88,32 @@ export async function ackResult(base, secret, ackBody, fetchImpl = fetch) {
 // 输出目录作为 JSON 字面量写入脚本，避免每次领取一个任务却实际抓取全部榜。
 function runEgo(targets, egoBin, home, execImpl) {
   mkdirSync(`${home}/consumer`, { recursive: true });
-  rmSync(`${home}/consumer/consumer-latest.json`, { force: true });
-  const input = `const HOME = ${JSON.stringify(home)};\nconst TARGETS = ${JSON.stringify(targets)};\n`
-    + readFileSync(FETCH_SCRIPT_URL, "utf8");
-  const { HOME, PATH, TMPDIR, USER, LANG } = process.env;
-  execImpl(egoBin, ["nodejs"], {
-    input,
-    timeout: EGO_TIMEOUT_MS,
-    stdio: ["pipe", "pipe", "inherit"],
-    env: { HOME, PATH, TMPDIR, USER, LANG, HOTLENS_TARGET: targets.length === 1 ? targets[0].hashid : undefined, HOTLENS_HOME: home },
-  });
+  // The browser can outlive a timed-out CLI. Remove its private destination
+  // on exit so a late writer cannot publish over a newer claim.
+  const dir = mkdtempSync(`${home}/consumer/.capture-`);
+  const output = `${dir}/result.json`;
+  try {
+    const input = `const HOME = ${JSON.stringify(home)};\nconst TARGETS = ${JSON.stringify(targets)};\n`
+      + `const OUT = ${JSON.stringify(output)};\n` + readFileSync(FETCH_SCRIPT_URL, "utf8");
+    const { HOME, PATH, TMPDIR, USER, LANG } = process.env;
+    execImpl(egoBin, ["nodejs"], {
+      input,
+      timeout: EGO_TIMEOUT_MS,
+      stdio: ["pipe", "pipe", "inherit"],
+      env: { HOME, PATH, TMPDIR, USER, LANG, HOTLENS_TARGET: targets.length === 1 ? targets[0].hashid : undefined,
+        HOTLENS_HOME: home, HOTLENS_OUTPUT: output },
+    });
+    const result = JSON.parse(readFileSync(output, "utf8"));
+    renameSync(output, `${home}/consumer/consumer-latest.json`);
+    return result;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** 跑单目标 Ego 抓取，返回归一前的原始榜记录。 */
 export function runEgoFetch(target, egoBin, home, execImpl = execFileSync) {
-  runEgo([target], egoBin, home, execImpl);
-  const out = JSON.parse(readFileSync(`${home}/consumer/consumer-latest.json`, "utf8"));
+  const out = runEgo([target], egoBin, home, execImpl);
   const board = (out.boards ?? []).find((entry) => entry.hashid === target.hashid);
   return board ?? { hashid: target.hashid, items: [], error: "ego produced no board for target" };
 }
@@ -235,14 +245,7 @@ async function runOnce({ env, fetchImpl, execImpl, home, logs, onAck }) {
 
 async function runDry({ env, execImpl, home, logs }) {
   const targets = readTargets();
-  runEgo(targets, env.EGO_BIN ?? EGO_BIN_DEFAULT, home, execImpl);
-
-  let fetched;
-  try {
-    fetched = JSON.parse(readFileSync(`${home}/consumer/consumer-latest.json`, "utf8"));
-  } catch {
-    fetched = { boards: [] };
-  }
+  const fetched = runEgo(targets, env.EGO_BIN ?? EGO_BIN_DEFAULT, home, execImpl);
   const boards = Array.isArray(fetched?.boards) ? fetched.boards : [];
   const candidates = targets.map(({ hashid }) => {
     const board = boards.find(entry => entry?.hashid === hashid);
