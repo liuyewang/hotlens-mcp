@@ -78,3 +78,29 @@ test("visible card metrics keep the source order, unknown formats stay empty",()
   goods[0].results[0].text="Title 0\n券后 ¥19.00\n销量 1616";
   assert.equal(parseBoard(browserTarget(at(1))!,goods)[0].extra,"券后¥19.00 · 销量1616");
 });
+
+test("browser failures leave diagnostic receipts without content, credentials or retries", async()=>{
+  const { collectBrowserBoard } = await import("../worker/src/browser-boards.ts");
+  for (const [reason, reply] of [
+    ["rate_limit", () => new Response("private detail", {status:429})],
+    ["incomplete", () => Response.json({success:true,result:sample(undefined,10)})],
+    ["transport", () => { throw new Error("private detail"); }],
+    ["bad_entry", () => Response.json({success:true,result:sample("private.example")})],
+  ] as const) {
+    const stored=new Map<string,string>();
+    const bucket={get:async()=>null,put:async(k:string,v:string)=>{
+      if(stored.has(k))return null;
+      stored.set(k,v); return {};
+    }};
+    let calls=0;
+    const run=()=>collectBrowserBoard(target,at(9),bucket,{quickAction:async()=>{calls++;return reply();}});
+    await assert.rejects(run(),e=>!String(e).includes("private"));
+    await run();
+    const receipt=stored.get("v2/browser/browser-2026-12-17T09-wechat/failed.json");
+    assert.ok(receipt);
+    assert.equal(JSON.parse(receipt).reason,reason);
+    assert.doesNotMatch(receipt,/private|Title|https:/);
+    assert.equal(stored.size,2);
+    assert.equal(calls,1);
+  }
+});

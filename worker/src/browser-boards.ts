@@ -26,27 +26,29 @@ const hosts: Record<string, string> = {
 const clean = (value = "") => value.replace(/\s+/g, " ").trim();
 const attr = (el: Element, key: string) => el.attributes?.find(a => a.name === key)?.value;
 
+class BoardFailure extends Error {}
+
 export function parseBoard(target: Target, groups: Group[]) {
   const [cards, headers, table, titles] = groups.map(group => group.results);
   let links = titles;
   if (!cards.length) {
     // The spreadsheet view can show several lists from the same platform.
     const matches = headers.filter(h => clean(h.text) === target.heading);
-    if (matches.length !== 1) throw new Error("Missing or ambiguous board heading");
+    if (matches.length !== 1) throw new BoardFailure("heading");
     const { left, width } = matches[0];
     links = table.filter(link => {
       const center = link.left! + link.width! / 2;
       return center >= left! && center < left! + width!;
     });
-  } else if (cards.length !== titles.length) throw new Error("Mismatched card count");
-  if (links.length !== 20) throw new Error("Expected twenty board entries");
+  } else if (cards.length !== titles.length) throw new BoardFailure("card_mismatch");
+  if (links.length !== 20) throw new BoardFailure("incomplete");
   const seen = new Set<string>();
   const names = new Set<string>();
   return links.map((link, index) => {
     const url = new URL(attr(link, "href") ?? "");
     const title = clean(attr(link, "title") || attr(link, "aria-label") || link.text);
     if (!title || url.origin !== "https://" + hosts[target.key] || url.username || url.password ||
-        url.pathname === "/" || names.has(title) || seen.has(url.href)) throw new Error("Invalid board entry");
+        url.pathname === "/" || names.has(title) || seen.has(url.href)) throw new BoardFailure("bad_entry");
     names.add(title);
     seen.add(url.href);
     const lines = (cards[index]?.text ?? "").split("\n").map(clean).filter(Boolean);
@@ -79,36 +81,55 @@ export async function collectBrowserBoard(target: Target, now: number, bucket: S
   const run_id = "browser-" + scheduled.slice(0, 13) + "-" + target.key;
   const prefix = "v2/browser/" + run_id;
   if (!await bucket.put(prefix + "/attempt.json", JSON.stringify({ scheduled }), create)) return;
-  const host = target.domain;
-  const response = await browser.quickAction("scrape", {
-    url: target.url,
-    gotoOptions: { waitUntil: "domcontentloaded", timeout: 18000 },
-    waitForSelector: {
-      selector: `article:nth-of-type(20) a[href*="${host}"], table tr:nth-of-type(22) a[href*="${host}"]`,
-      timeout: 22000,
-    },
-    rejectResourceTypes: ["image", "media", "font"],
-    elements: ["article", "table tr:nth-of-type(2) > *", `table a[data-item-hover-link][href*="${host}"]`,
-      "article a[data-item-title-link]"].map(selector => ({ selector })),
-  });
-  if (!response.ok) throw new Error("Browser HTTP " + response.status);
-  const data = await response.json() as { success: boolean; result: Group[] } | Group[];
-  if (!Array.isArray(data) && !data.success) throw new Error("Browser scrape failed");
-  const items = parseBoard(target, Array.isArray(data) ? data : data.result);
-  const timestamp = new Date().toISOString();
-  const { hashid, name, display, domain, group, groups } = target;
-  const board = { hashid, name, display, domain, group, groups, items,
-    source_fetched_at: timestamp, last_success_at: timestamp, last_attempt_at: timestamp,
-    degraded: false, stale: false };
-  const snapshot = {
-    schema_version: "2.0", category: "rebang", run_id, generated_at: timestamp,
-    counts: { attempted: 1, succeeded: 1, served: 1, degraded: 0 }, boards: [board],
-  };
-  if (!await bucket.put("v2/snapshots/rebang/" + run_id + ".json", JSON.stringify(snapshot), create)) {
-    throw new Error("Duplicate browser snapshot");
+  // Never store raw provider errors, HTML, target URLs or request headers.
+  const diagnostics: { stage: string; status?: number; counts?: number[]; browser_ms?: number } = {stage:"transport"};
+  try {
+    const host = target.domain;
+    const response = await browser.quickAction("scrape", {
+      url: target.url,
+      gotoOptions: { waitUntil: "domcontentloaded", timeout: 18000 },
+      waitForSelector: {
+        selector: `article:nth-of-type(20) a[href*="${host}"], table tr:nth-of-type(22) a[href*="${host}"]`,
+        timeout: 22000,
+      },
+      rejectResourceTypes: ["image", "media", "font"],
+      elements: ["article", "table tr:nth-of-type(2) > *", `table a[data-item-hover-link][href*="${host}"]`,
+        "article a[data-item-title-link]"].map(selector => ({ selector })),
+    });
+    diagnostics.status = response.status;
+    const elapsed = Number(response.headers.get("x-browser-ms-used"));
+    if (Number.isFinite(elapsed) && elapsed > 0) diagnostics.browser_ms = elapsed;
+    if (!response.ok) throw new BoardFailure(response.status === 429 ? "rate_limit" : "http");
+    diagnostics.stage = "decode";
+    const data = await response.json() as { success: boolean; result: Group[] } | Group[];
+    if (!Array.isArray(data) && !data.success) throw new BoardFailure("provider");
+    const sections = Array.isArray(data) ? data : data.result;
+    diagnostics.counts = sections.slice(0, 4).map(g => g.results.length);
+    diagnostics.stage = "parse";
+    const items = parseBoard(target, sections);
+    const timestamp = new Date().toISOString();
+    const { hashid, name, display, domain, group, groups } = target;
+    const board = { hashid, name, display, domain, group, groups, items,
+      source_fetched_at: timestamp, last_success_at: timestamp, last_attempt_at: timestamp,
+      degraded: false, stale: false };
+    const snapshot = {
+      schema_version: "2.0", category: "rebang", run_id, generated_at: timestamp,
+      counts: { attempted: 1, succeeded: 1, served: 1, degraded: 0 }, boards: [board],
+    };
+    diagnostics.stage = "archive";
+    if (!await bucket.put("v2/snapshots/rebang/" + run_id + ".json", JSON.stringify(snapshot), create)) {
+      throw new Error("Duplicate browser snapshot");
+    }
+    diagnostics.stage = "publish";
+    await updateCurrent(bucket, "v2/sources/rebang/current.json", current => mergePublishedShard(current, snapshot));
+    diagnostics.stage = "receipt";
+    await bucket.put(prefix + "/completed.json", JSON.stringify({
+      run_id, hashid, timestamp, count: items.length, browser_ms: response.headers.get("x-browser-ms-used"),
+    }), create);
+  } catch (error) {
+    const reason = error instanceof BoardFailure ? error.message : diagnostics.stage;
+    const failure = {run_id, hashid:target.hashid, finished_at:new Date().toISOString(), reason, ...diagnostics};
+    await bucket.put(prefix + "/failed.json", JSON.stringify(failure), create);
+    throw new Error("Browser board failed: " + reason);
   }
-  await updateCurrent(bucket, "v2/sources/rebang/current.json", current => mergePublishedShard(current, snapshot));
-  await bucket.put(prefix + "/completed.json", JSON.stringify({
-    run_id, hashid, timestamp, count: items.length, browser_ms: response.headers.get("x-browser-ms-used"),
-  }), create);
 }
