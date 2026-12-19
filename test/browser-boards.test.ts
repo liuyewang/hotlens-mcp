@@ -104,3 +104,19 @@ test("browser failures leave diagnostic receipts without content, credentials or
     assert.equal(calls,1);
   }
 });
+
+test("wait for populated table rows across split headers and record safe provider codes", async()=>{
+  const { collectBrowserBoard } = await import("../worker/src/browser-boards.ts");
+  const saved=new Map<string,string>();
+  let selector="";
+  await assert.rejects(collectBrowserBoard(target,at(9),{
+    get:async()=>null,put:async(k,v)=>{saved.set(k,v);return {};}
+  },{quickAction:async(_,options:any)=>{
+    selector=options.waitForSelector.selector;
+    return Response.json({errors:[{code:1234,message:"private detail"}]},{status:422});
+  }}));
+  assert.ok(selector.includes('table tr:nth-child(20 of tr:has('));
+  const record=saved.get("v2/browser/browser-2026-12-17T09-wechat/failed.json")!;
+  assert.equal(JSON.parse(record).provider_code,1234);
+  assert.doesNotMatch(record,/private/);
+});

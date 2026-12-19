@@ -181,7 +181,7 @@ R2 delivery 只保留 7 天，所以漏跑补建窗口也是 7 天；更早历�
 | 小红书 | 04、10、16、22 | 17 日 22:00 | 7.06 |
 
 - [调度与解析](../worker/src/browser-boards.ts)复用 Ego 的公开目标清单，不复制本机登录态。按[官方限额](https://developers.cloudflare.com/browser-run/limits/)和[价格](https://developers.cloudflare.com/browser-run/pricing/)，免费账户每日共享 600 秒。按成功样本估算每日约 78 秒，实际看回执和账户用量。无自动重试，不升级套餐。小红书只保留可验证的可见计数，不从月日推算发布时间或视频时长。
-- 19 日 17:15 复核前 24 小时，按上表换算 UTC。运行名为 `browser-YYYY-MM-DDTHH-wechat`（另两榜后缀为 `pdd`、`xiaohongshu`）。查 `v2/browser/<运行名>/attempt.json`、同目录 `completed.json` 和 `v2/snapshots/rebang/<运行名>.json`。18 日 17:09 后还要检查同目录 `failed.json` 的 stage、reason、HTTP 状态和解析数量。发布或回执阶段异常需先核对归档和 current，禁止盲目重跑。只有尝试记录时查 Worker 报错，缺回执不能判为成功。核对各 20 条、名次、域名、标题、真实采集时间、公开结果及相邻成功间隔不超过 9 小时，较新的 Mac 更新可能覆盖公开结果。不同时间的榜单不要求完全相同。不可将独立浏览器结果计入原六轮 Mac 派单验收。
+- 20 日 20:10 复核前 24 小时，按上表换算 UTC。运行名为 `browser-YYYY-MM-DDTHH-wechat`（另两榜后缀为 `pdd`、`xiaohongshu`）。查 `v2/browser/<运行名>/attempt.json`、同目录 `completed.json` 和 `v2/snapshots/rebang/<运行名>.json`。18 日 17:09 后还要检查同目录 `failed.json` 的 stage、reason、HTTP 状态和解析数量。发布或回执阶段异常需先核对归档和 current，禁止盲目重跑。只有尝试记录时查 Worker 报错，缺回执不能判为成功。核对各 20 条、名次、域名、标题、真实采集时间、公开结果及相邻成功间隔不超过 9 小时，较新的 Mac 更新可能覆盖公开结果。不同时间的榜单不要求完全相同。不可将独立浏览器结果计入原六轮 Mac 派单验收。
 - 保留 Mac 对照至完整周期通过。切换时同时处理 08/20 点派单逻辑和本机消费者，不能直接关闭消费者留下无人处理的任务。若需退回 Mac，先将 API 触发器还原为 `0 0,12,15 * * *` 并读回，需要时回退到 `11ba01a2-3d92-4c65-aa48-4aa2645a9536`。保留简报、统计和旧采集。
 
 切换前在不重复收费的前提下隔离验证，逐项撤掉依赖。失败时保持原发布者和最近成功的真实时间，禁止因旧榜仍可读而判定迁移成功。最终验收须有不依靠本机执行的完整更新周期、逐榜记录、英文简报及失败恢复证据。

@@ -47,8 +47,10 @@ export function parseBoard(target: Target, groups: Group[]) {
   return links.map((link, index) => {
     const url = new URL(attr(link, "href") ?? "");
     const title = clean(attr(link, "title") || attr(link, "aria-label") || link.text);
+    if (names.has(title)) throw new BoardFailure("duplicate_title");
+    if (seen.has(url.href)) throw new BoardFailure("duplicate_url");
     if (!title || url.origin !== "https://" + hosts[target.key] || url.username || url.password ||
-        url.pathname === "/" || names.has(title) || seen.has(url.href)) throw new BoardFailure("bad_entry");
+        url.pathname === "/") throw new BoardFailure("bad_entry");
     names.add(title);
     seen.add(url.href);
     const lines = (cards[index]?.text ?? "").split("\n").map(clean).filter(Boolean);
@@ -82,14 +84,15 @@ export async function collectBrowserBoard(target: Target, now: number, bucket: S
   const prefix = "v2/browser/" + run_id;
   if (!await bucket.put(prefix + "/attempt.json", JSON.stringify({ scheduled }), create)) return;
   // Never store raw provider errors, HTML, target URLs or request headers.
-  const diagnostics: { stage: string; status?: number; counts?: number[]; browser_ms?: number } = {stage:"transport"};
+  const diagnostics: { stage: string; status?: number; counts?: number[]; browser_ms?: number; provider_code?: number } = {stage:"transport"};
   try {
     const host = target.domain;
     const response = await browser.quickAction("scrape", {
       url: target.url,
       gotoOptions: { waitUntil: "domcontentloaded", timeout: 18000 },
       waitForSelector: {
-        selector: `article:nth-of-type(20) a[href*="${host}"], table tr:nth-of-type(22) a[href*="${host}"]`,
+        // Header rows may be in a separate thead. Count actual linked rows.
+        selector: `article:nth-of-type(20) a[href*="${host}"], table tr:nth-child(20 of tr:has(a[data-item-hover-link][href*="${host}"]))`,
         timeout: 22000,
       },
       rejectResourceTypes: ["image", "media", "font"],
@@ -99,7 +102,12 @@ export async function collectBrowserBoard(target: Target, now: number, bucket: S
     diagnostics.status = response.status;
     const elapsed = Number(response.headers.get("x-browser-ms-used"));
     if (Number.isFinite(elapsed) && elapsed > 0) diagnostics.browser_ms = elapsed;
-    if (!response.ok) throw new BoardFailure(response.status === 429 ? "rate_limit" : "http");
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { errors?: { code?: number }[] } | null;
+      const code = body?.errors?.[0]?.code;
+      if (Number.isSafeInteger(code)) diagnostics.provider_code = code;
+      throw new BoardFailure(response.status === 429 ? "rate_limit" : "http");
+    }
     diagnostics.stage = "decode";
     const data = await response.json() as { success: boolean; result: Group[] } | Group[];
     if (!Array.isArray(data) && !data.success) throw new BoardFailure("provider");
