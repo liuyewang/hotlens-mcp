@@ -97,3 +97,91 @@ test("Workers signs sandbox requests, rejects redirects and production responses
   }
   assert.equal(calls, 3);
 });
+
+test("mail retries reuse the original invitation, never mail after a refund or double grant", async t => {
+  const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "test", script: "addEventListener('fetch',()=>{})",
+    compatibilityDate: "2026-12-02", r2Buckets: ["REPORTS"] }] }));
+  t.after(() => mf.dispose());
+  const bucket = await mf.getR2Bucket("REPORTS");
+  const settings = { ...env, REPORTS: bucket, RESEND_API_KEY: "mock-only" };
+  const key = "test/STO_shop/orders/ORD_1";
+  const get = async () => (await bucket.get(key)).json();
+  await bucket.put("test/STO_shop/checkouts/" + id, JSON.stringify({ mode, storeId, buyerEmail, productId: "ev",
+    currency: "USD", subtotal: "19.00", orderMerchantExternalId: id, file: "HotLens-EV.zip" }));
+  const messages = [];
+  const transport = async (_, path, job, token) => {
+    messages.push([path, job.nonce, token]);
+    if (messages.length === 1) throw Error("lost acknowledgement");
+    return "accepted-once";
+  };
+  const send = e => settle(settings, client, e, transport);
+  await assert.rejects(send(paid), /lost acknowledgement/);
+  assert.equal((await get()).delivery.state, "pending");
+  assert.equal((await send(paid)).status, 204);
+  assert.deepEqual(messages[0], messages[1]);
+  assert.equal((await get()).delivery.state, "accepted");
+  assert.equal(JSON.stringify(await get()).includes(messages[0][2]), false);
+  await send(paid);
+  assert.equal(messages.length, 2);
+  const redeem = () => worker.fetch(new Request("https://test/redeem", { method: "POST",
+    headers: { Origin: "https://test", "Content-Length": "64" }, body: messages[0][2] }), settings);
+  assert.equal((await redeem()).status, 204);
+  assert.equal((await redeem()).status, 404);
+  await bucket.delete(key);
+  messages.length = 0;
+  await assert.rejects(send(paid), /lost acknowledgement/);
+  await send(refund);
+  await send(paid);
+  assert.equal((await get()).state, "refunded");
+  assert.equal((await get()).delivery.state, "cancelled");
+  assert.equal(messages.length, 1);
+  assert.equal((await redeem()).status, 404);
+});
+
+test("sandbox mail transport uses fixed addresses and origin, fails closed and records provider acceptance", async t => {
+  const { build } = await import("esbuild");
+  const { Response } = await import("miniflare");
+  const bundle = await build({
+    stdin: { resolveDir: process.cwd(), contents: `
+      import { deliver } from "./worker/src/report-mail.mjs";
+      export default { async fetch(req, env) {
+        try {
+          await deliver(env, "test/STO_shop/orders/ORD_1", async () => true);
+          return new Response(null, { status: 204 });
+        } catch { return new Response(null, { status: 503 }); }
+      }};
+    ` }, bundle: true, write: false, format: "esm", platform: "node",
+  });
+  const calls = [];
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: true, script: bundle.outputFiles[0].text, compatibilityDate: "2026-12-02",
+    compatibilityFlags: ["nodejs_compat"], r2Buckets: ["REPORTS"],
+    bindings: { ...env, RESEND_API_KEY: "fixture" },
+    outboundService: async req => {
+      calls.push([req.url, req.headers.get("Idempotency-Key"), await req.json()]);
+      if (calls.length === 1) return new Response(null, { status: 429 });
+      return new Response(JSON.stringify({ id: "fixture-accepted" }));
+    },
+  }));
+  t.after(() => mf.dispose());
+  const key = "test/STO_shop/orders/ORD_1";
+  const bucket = await mf.getR2Bucket("REPORTS");
+  const row = { mode, storeId, buyerEmail, orderId: order.id, orderMerchantExternalId: id, productId: "ev",
+    file: "HotLens-EV.zip", state: "paid", delivery: { state: "pending", nonce: "n", created: Date.now() } };
+  const request = async () => (await mf.dispatchFetch("https://untrusted.example/")).status;
+  await bucket.put(key, JSON.stringify({ ...row, buyerEmail: "other@example.org" }));
+  assert.equal(await request(), 503);
+  assert.equal(calls.length, 0);
+  await bucket.put(key, JSON.stringify(row));
+  assert.equal(await request(), 503);
+  assert.equal(await request(), 204);
+  assert.equal(await request(), 204);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0], calls[1]);
+  const [url, dedupe, email] = calls[0];
+  assert.equal(url, "https://api.resend.com/emails");
+  assert.equal(dedupe, key + "/n");
+  assert.deepEqual(email.to, [buyerEmail]);
+  assert.match(email.text, /https:\/\/hotlens-payments-test\.indie-utility-lab\.workers\.dev\/claim#[a-f0-9]{64}\n/);
+  assert.equal((await (await bucket.get(key)).json()).delivery.receipt, "fixture-accepted");
+});

@@ -35,15 +35,19 @@ async function loadOrder(env, id) {
 
 // Internal mail job only. Send the returned token to the recorded buyer, never to an
 // address supplied by an HTTP request. Do not log or return the token to checkout.
-export async function issueReportInvite(env, orderId) {
+export async function issueReportInvite(env, orderId, delivery) {
   const order = await loadOrder(env, orderId);
   if (!order || !reportFor(order, order)) return null;
   const { buyerEmail, productId } = order;
-  const token = randomToken();
+  const token = delivery?.token ?? randomToken();
   const key = scope(env) + "invites/" + await tokenDigest(token);
-  const invite = { orderId, buyerEmail, productId, expiresAt: Date.now() + 30 * 60_000 };
+  const invite = { orderId, buyerEmail, productId, expiresAt: (delivery?.created ?? Date.now()) + 30 * 60_000 };
   const saved = await env.REPORTS.put(key, JSON.stringify(invite), { onlyIf: { etagDoesNotMatch: "*" } });
-  if (!saved) throw new Error("Could not save report invitation");
+  if (!saved) {
+    if (!delivery) throw new Error("Could not save report invitation");
+    const prior = await (await env.REPORTS.get(key))?.json();
+    if (!current(prior) || prior.expiresAt !== invite.expiresAt || !reportFor(order, prior)) return null;
+  }
   return { to: buyerEmail, token };
 }
 

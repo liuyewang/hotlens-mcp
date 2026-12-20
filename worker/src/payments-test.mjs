@@ -2,6 +2,7 @@
 import { WaffoPancake, verifyWebhook } from "@waffo/pancake-ts";
 import { applyVerifiedEvent, bindReportOrder, reconcileReportAccess } from "../../ops/lib/report-access.mjs";
 import { issueReportInvite, redeemReportInvite, downloadReport } from "./report-download.mjs";
+import { deliver, queueDelivery } from "./report-mail.mjs";
 import { claimPage } from "./report-claim.mjs";
 
 const reply = (status, data) => new Response(data ? JSON.stringify(data) : null, {
@@ -73,7 +74,7 @@ async function checkout(env, client, dry) {
 
 // One R2 conditional write records both event receipt and access. CAS losers retry
 // against the winning state, so a late payment cannot undo a refund.
-export async function settle(env, client, event) {
+export async function settle(env, client, event, mail) {
   if (event?.mode !== "test" || event.storeId !== env.WAFFO_STORE_ID) return reply(403);
   if (!["order.completed", "refund.succeeded"].includes(event.eventType)) return reply(204);
   const { orderMerchantExternalId: id, orderId, paymentId: pay } = event.data ?? {};
@@ -85,6 +86,12 @@ export async function settle(env, client, event) {
   if (!checkout || checkout.orderMerchantExternalId !== id || checkout.mode !== "test" ||
       checkout.storeId !== env.WAFFO_STORE_ID || checkout.productId !== env.EV_PRODUCT) return reply(409);
   const key = prefix(env) + "orders/" + orderId;
+  async function acknowledge(row) {
+    if (row.state === "paid" && row.delivery?.state === "pending") {
+      await deliver(env, key, order => stillPaid(env, client, order), mail);
+    }
+    return reply(204);
+  }
   const receipt = event.eventType + "/" + event.eventId;
   const snapshot = await read(client, env, lookup, { id, pay, store: checkout.storeId });
   if (snapshot.onetimeOrders?.length !== 1) return reply(503);
@@ -95,11 +102,11 @@ export async function settle(env, client, event) {
     const base = old ? reconcileReportAccess(old, fresh) : fresh;
     const receipts = base.receipts ?? [];
     const duplicate = receipts.includes(receipt);
-    if (duplicate && base === old) return reply(204);
+    if (duplicate && base === old) return acknowledge(base);
     const next = duplicate ? base : applyVerifiedEvent(base, event);
-    const row = { ...next, receipts: duplicate ? receipts : [...receipts, receipt] };
+    const row = queueDelivery(env, { ...next, receipts: duplicate ? receipts : [...receipts, receipt] });
     const onlyIf = obj ? { etagMatches: obj.etag } : createOnly;
-    if (await bucket.put(key, JSON.stringify(row), { onlyIf })) return reply(204);
+    if (await bucket.put(key, JSON.stringify(row), { onlyIf })) return acknowledge(row);
   }
   return reply(503);
 }
@@ -116,7 +123,8 @@ export async function stillPaid(env, client, order) {
   const obj = await env.REPORTS.get(key);
   if (!obj) return false;
   const current = await obj.json();
-  const next = reconcileReportAccess(current, fresh);
+  const reconciled = reconcileReportAccess(current, fresh);
+  const next = reconciled === current ? current : queueDelivery(env, reconciled);
   if (next !== current) {
     await env.REPORTS.put(key, JSON.stringify(next), { onlyIf: { etagMatches: obj.etag } });
   }
@@ -163,7 +171,7 @@ async function endpoint(request, env) {
   if (!match) return reply(404);
   const order = await (await env.REPORTS.get(prefix(env) + "orders/" + match[2]))?.json();
   if (!order || order.orderMerchantExternalId !== env.TEST_ORDER || order.buyerEmail !== "hello@hotlens.ai") return reply(404);
-  if (match[1] === "status") return reply(200, { state: order.state, events: order.receipts.length });
+  if (match[1] === "status") return reply(200, { state: order.state, events: order.receipts.length, delivery: order.delivery?.state });
   const invite = await issueReportInvite(env, match[2]);
   return invite ? reply(200, invite) : reply(409);
 }
