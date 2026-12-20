@@ -7,9 +7,76 @@ const headers = {
 };
 const empty = status => new Response(null, { status, headers });
 
+const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
+const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+const tokenDigest = value => sha256(new TextEncoder().encode(value));
+const orderIdValid = id => typeof id === "string" && /^ORD_[a-zA-Z0-9_-]+$/.test(id);
+const current = row => Number.isSafeInteger(row?.expiresAt) && row.expiresAt > Date.now();
+
 async function sha256(bytes) {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("");
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+
+function scope(env) {
+  const { WAFFO_MODE: mode, WAFFO_STORE_ID: store } = env;
+  if (!["test", "prod"].includes(mode) || !store || !/^[a-zA-Z0-9_-]+$/.test(store)) {
+    throw new Error("Missing payment settings");
+  }
+  return mode + "/" + store + "/";
+}
+
+async function loadOrder(env, id) {
+  if (!orderIdValid(id)) return null;
+  const obj = await env.REPORTS.get(scope(env) + "orders/" + id);
+  const order = await obj?.json();
+  return order?.mode === env.WAFFO_MODE && order.storeId === env.WAFFO_STORE_ID &&
+    order.orderId === id ? order : null;
+}
+
+// Internal mail job only. Send the returned token to the recorded buyer, never to an
+// address supplied by an HTTP request. Do not log or return the token to checkout.
+export async function issueReportInvite(env, orderId) {
+  const order = await loadOrder(env, orderId);
+  if (!order || !reportFor(order, order)) return null;
+  const { buyerEmail, productId } = order;
+  const token = randomToken();
+  const key = scope(env) + "invites/" + await tokenDigest(token);
+  const invite = { orderId, buyerEmail, productId, expiresAt: Date.now() + 30 * 60_000 };
+  const saved = await env.REPORTS.put(key, JSON.stringify(invite), { onlyIf: { etagDoesNotMatch: "*" } });
+  if (!saved) throw new Error("Could not save report invitation");
+  return { to: buyerEmail, token };
+}
+
+// Only a same-origin POST after user confirmation may spend the invitation.
+export async function redeemReportInvite(request, env) {
+  const url = new URL(request.url);
+  if (url.protocol !== "https:" || url.pathname !== "/redeem" || url.search) return empty(404);
+  if (request.method !== "POST") return empty(405);
+  if (request.headers.get("Origin") !== url.origin) return empty(403);
+  if (request.headers.get("Content-Length") !== "64") return empty(404);
+  try {
+    const token = await request.text();
+    if (!/^[0-9a-f]{64}$/.test(token)) return empty(404);
+    const prefix = scope(env);
+    const key = prefix + "invites/" + await tokenDigest(token);
+    const stored = await env.REPORTS.get(key);
+    const invite = await stored?.json();
+    if (!current(invite)) return empty(404);
+    const order = await loadOrder(env, invite.orderId);
+    if (!order || !reportFor(order, invite)) return empty(404);
+    const used = await env.REPORTS.put(key, "null", { onlyIf: { etagMatches: stored.etag } });
+    if (!used) return empty(404);
+    // Fail closed if the session write fails after consumption. Issue a fresh invite on recovery.
+    const session = randomToken();
+    const saved = await env.REPORTS.put(prefix + "sessions/" + await tokenDigest(session),
+      JSON.stringify({ ...invite, expiresAt: Date.now() + 900_000 }), { onlyIf: { etagDoesNotMatch: "*" } });
+    if (!saved) return empty(503);
+    return new Response(null, { status: 204, headers: {
+      ...headers, "Set-Cookie": "__Host-report=" + session + "; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict",
+    } });
+  } catch {
+    return empty(503);
+  }
 }
 
 // Only the payment service may write sessions, orders and immutable files.
@@ -22,16 +89,14 @@ export async function downloadReport(request, env) {
   const cookies = (request.headers.get("Cookie") || "").split(";")
     .map(c => c.trim()).filter(c => c.startsWith("__Host-report="));
   if (cookies.length !== 1 || !/^__Host-report=[a-f0-9]{64}$/.test(cookies[0])) return empty(404);
-  const { WAFFO_MODE: mode, WAFFO_STORE_ID: store, REPORTS: bucket } = env;
-  if (!["test", "prod"].includes(mode) || !store || !/^[a-zA-Z0-9_-]+$/.test(store)) return empty(503);
-  const prefix = mode + "/" + store + "/";
   try {
-    const tokenHash = await sha256(new TextEncoder().encode(cookies[0].split("=")[1]));
+    const prefix = scope(env);
+    const bucket = env.REPORTS;
+    const tokenHash = await tokenDigest(cookies[0].split("=")[1]);
     const session = await (await bucket.get(prefix + "sessions/" + tokenHash))?.json();
-    if (!Number.isSafeInteger(session?.expiresAt) || session.expiresAt <= Date.now() ||
-        typeof session.orderId !== "string" || !/^ORD_[a-zA-Z0-9_-]+$/.test(session.orderId)) return empty(404);
-    const order = await (await bucket.get(prefix + "orders/" + session.orderId))?.json();
-    if (order?.mode !== mode || order.storeId !== store) return empty(404);
+    if (!current(session)) return empty(404);
+    const order = await loadOrder(env, session.orderId);
+    if (!order) return empty(404);
     const file = reportFor(order, session);
     if (!file || !/^HotLens-[a-zA-Z0-9-]+\.zip$/.test(file)) return empty(404);
     if (!/^[a-f0-9]{64}$/.test(order.sha256)) return empty(503);

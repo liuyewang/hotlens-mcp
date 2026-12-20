@@ -7,8 +7,14 @@ import { Miniflare, Response, convertV4MiniflareOptions } from "miniflare";
 test("private report downloads recheck buyer, order, current refund status and artifact", async t => {
   const bundle = await build({
     stdin: { resolveDir: process.cwd(), contents: `
-      import { downloadReport } from "./worker/src/report-download.mjs";
-      export default { fetch(req, env) { return downloadReport(req, env); } };
+      import { downloadReport, issueReportInvite, redeemReportInvite } from "./worker/src/report-download.mjs";
+      // Test harness only. Issuance is never exposed as an HTTP route in the module.
+      export default { async fetch(req, env) {
+        const path = new URL(req.url).pathname;
+        if (path === "/fixture") return Response.json(await issueReportInvite(env, "ORD_123"));
+        if (path === "/redeem") return redeemReportInvite(req, env);
+        return downloadReport(req, env);
+      } };
     ` }, bundle: true, write: false, format: "esm",
   });
   const mf = new Miniflare(convertV4MiniflareOptions({
@@ -61,4 +67,39 @@ test("private report downloads recheck buyer, order, current refund status and a
   await save({});
   await grant({ expiresAt: Date.now() - 1 });
   await check(404);
+
+  const origin = "https://payments.test";
+  const issue = async () => (await mf.dispatchFetch(origin + "/fixture")).json();
+  const redeem = (body, source = origin) => mf.dispatchFetch(origin + "/redeem", {
+    method: "POST", headers: { Origin: source, "Content-Type": "text/plain" }, body,
+  });
+  const invite = await issue();
+  assert.equal(invite.to, session.buyerEmail);
+  assert.match(invite.token, /^[0-9a-f]{64}$/);
+  const inviteKey = prefix + "invites/" + hash(invite.token);
+  const record = await (await bucket.get(inviteKey)).json();
+  assert.equal(JSON.stringify(record).includes(invite.token), false);
+  assert.equal((await mf.dispatchFetch(origin + "/redeem")).status, 405);
+  assert.equal((await redeem(invite.token, "https://other.test")).status, 403);
+  assert.equal((await redeem("a".repeat(65))).status, 404);
+  const attempts = await Promise.all([redeem(invite.token), redeem(invite.token)]);
+  assert.deepEqual(attempts.map(r => r.status).sort(), [204, 404]);
+  const cookie = attempts.find(r => r.status === 204).headers.get("Set-Cookie");
+  assert.match(cookie, /^__Host-report=[a-f0-9]{64};/);
+  for (const flag of ["Secure", "HttpOnly", "Path=/", "SameSite=Strict", "Max-Age=900"]) {
+    assert.ok(cookie.split("; ").includes(flag));
+  }
+  const issued = cookie.split(";")[0].split("=")[1];
+  assert.notEqual(issued, invite.token);
+  await check(200, issued);
+  await check(404, invite.token);
+  assert.equal((await redeem(invite.token)).status, 404);
+  const expired = await issue();
+  await bucket.put(prefix + "invites/" + hash(expired.token), JSON.stringify({ ...record, expiresAt: 1 }));
+  assert.equal((await redeem(expired.token)).status, 404);
+  const unused = await issue();
+  await save({ state: "refunded" });
+  assert.equal((await redeem(unused.token)).status, 404);
+  await check(404, issued);
+  assert.equal(await issue(), null);
 });
