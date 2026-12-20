@@ -26,7 +26,7 @@ test("private report downloads recheck buyer, order, current refund status and a
   const bucket = await mf.getR2Bucket("REPORTS");
   const hash = value => createHash("sha256").update(value).digest("hex");
   const token = "a".repeat(64);
-  const session = { buyerEmail: "buyer@example.org", orderId: "ORD_123", productId: "PROD_EV",
+  const session = { tab: "b".repeat(32), buyerEmail: "buyer@example.org", orderId: "ORD_123", productId: "PROD_EV",
     expiresAt: Date.now() + 60000 };
   const bytes = Buffer.from("PK-test-fixture");
   const order = { ...session, mode: "test", storeId: "shop", state: "paid",
@@ -36,8 +36,8 @@ test("private report downloads recheck buyer, order, current refund status and a
   const grant = patch => bucket.put(prefix + "sessions/" + hash(token), JSON.stringify({ ...session, ...patch }));
   const key = prefix + "files/" + order.sha256;
   const url = "https://payments.test/download";
-  async function check(status, cookie = token, path = "", method = "GET") {
-    const res = await mf.dispatchFetch(url + path, { method, headers: { Cookie: "__Host-report=" + cookie } });
+  async function check(status, cookie = token, path = "", method = "GET", tab = session.tab) {
+    const res = await mf.dispatchFetch(url + path, { method, headers: { Cookie: "__Host-report-" + tab + "=" + cookie, "X-Report-Tab": tab } });
     assert.equal(res.status, status);
     assert.match(res.headers.get("Cache-Control"), /no-store/);
     if (status === 200) {
@@ -85,13 +85,16 @@ test("private report downloads recheck buyer, order, current refund status and a
   const attempts = await Promise.all([redeem(invite.token), redeem(invite.token)]);
   assert.deepEqual(attempts.map(r => r.status).sort(), [204, 404]);
   const cookie = attempts.find(r => r.status === 204).headers.get("Set-Cookie");
-  assert.match(cookie, /^__Host-report=[a-f0-9]{64};/);
+  assert.match(cookie, /^__Host-report-[a-f0-9]{32}=[a-f0-9]{64};/);
   for (const flag of ["Secure", "HttpOnly", "Path=/", "SameSite=Strict", "Max-Age=900"]) {
     assert.ok(cookie.split("; ").includes(flag));
   }
   const issued = cookie.split(";")[0].split("=")[1];
   assert.notEqual(issued, invite.token);
-  await check(200, issued);
+  const tab = attempts.find(r => r.status === 204).headers.get("X-Report-Tab");
+  assert.match(tab, /^[a-f0-9]{32}$/);
+  await check(200, issued, "", "GET", tab);
+  await check(404, issued); // Another tab cannot silently download this file.
   await check(404, invite.token);
   assert.equal((await redeem(invite.token)).status, 404);
   const expired = await issue();
@@ -100,6 +103,21 @@ test("private report downloads recheck buyer, order, current refund status and a
   const unused = await issue();
   await save({ state: "refunded" });
   assert.equal((await redeem(unused.token)).status, 404);
-  await check(404, issued);
+  await check(404, issued, "", "GET", tab);
   assert.equal(await issue(), null);
+});
+
+test("claim page keeps private links out of URLs sent to the server and requires confirmation", async () => {
+  const { claimPage } = await import("../worker/src/report-claim.mjs");
+  const url = "https://payments.test/claim";
+  const res = claimPage(new Request(url));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Referrer-Policy"), "no-referrer");
+  assert.match(res.headers.get("Cache-Control"), /no-store/);
+  assert.match(res.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+  const html = await res.text();
+  assert.match(html, /history.replaceState/);
+  assert.match(html, /Privacy Policy/);
+  assert.match(html, /Terms of Service/);
+  assert.equal(claimPage(new Request(url + "?token=bad")).status, 404);
 });

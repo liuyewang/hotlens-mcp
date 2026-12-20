@@ -68,11 +68,13 @@ export async function redeemReportInvite(request, env) {
     if (!used) return empty(404);
     // Fail closed if the session write fails after consumption. Issue a fresh invite on recovery.
     const session = randomToken();
+    const tab = randomToken().slice(0, 32);
     const saved = await env.REPORTS.put(prefix + "sessions/" + await tokenDigest(session),
-      JSON.stringify({ ...invite, expiresAt: Date.now() + 900_000 }), { onlyIf: { etagDoesNotMatch: "*" } });
+      JSON.stringify({ ...invite, tab, expiresAt: Date.now() + 900_000 }), { onlyIf: { etagDoesNotMatch: "*" } });
     if (!saved) return empty(503);
     return new Response(null, { status: 204, headers: {
-      ...headers, "Set-Cookie": "__Host-report=" + session + "; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict",
+      ...headers, "X-Report-Tab": tab,
+      "Set-Cookie": "__Host-report-" + tab + "=" + session + "; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict",
     } });
   } catch {
     return empty(503);
@@ -86,15 +88,18 @@ export async function downloadReport(request, env) {
   const url = new URL(request.url);
   if (url.pathname !== "/download" || url.search || url.protocol !== "https:") return empty(404);
   if (request.method !== "GET") return empty(405);
+  const tab = request.headers.get("X-Report-Tab");
+  if (!tab || !/^[a-f0-9]{32}$/.test(tab)) return empty(404);
+  const name = "__Host-report-" + tab + "=";
   const cookies = (request.headers.get("Cookie") || "").split(";")
-    .map(c => c.trim()).filter(c => c.startsWith("__Host-report="));
-  if (cookies.length !== 1 || !/^__Host-report=[a-f0-9]{64}$/.test(cookies[0])) return empty(404);
+    .map(c => c.trim()).filter(c => c.startsWith(name));
+  if (cookies.length !== 1 || !/^[a-f0-9]{64}$/.test(cookies[0].slice(name.length))) return empty(404);
   try {
     const prefix = scope(env);
     const bucket = env.REPORTS;
     const tokenHash = await tokenDigest(cookies[0].split("=")[1]);
     const session = await (await bucket.get(prefix + "sessions/" + tokenHash))?.json();
-    if (!current(session)) return empty(404);
+    if (!current(session) || session.tab !== tab) return empty(404);
     const order = await loadOrder(env, session.orderId);
     if (!order) return empty(404);
     const file = reportFor(order, session);
