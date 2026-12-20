@@ -47,19 +47,30 @@ footer{font-size:14px;padding:20px 6px;display:flex;gap:10px 20px;flex-wrap:wrap
 <a href="https://hotlens.ai/privacy">Privacy Policy</a><a href="https://hotlens.ai/terms">Terms of Service</a></footer>
 <script nonce="${nonce}">
 let token = location.hash.slice(1);
-history.replaceState(null, "", "/claim");
+// Keep only a tab selector and deadline in this history entry. The session
+// secret remains in an HttpOnly cookie. Never restore over a fresh email link.
+const prior = location.hash ? null : history.state;
+let tab = prior && prior.until > Date.now() && /^[a-f0-9]{32}$/.test(prior.tab) ? prior.tab : null;
+history.replaceState(tab ? prior : null, "", "/claim");
 const button = document.querySelector("button");
 const status = document.querySelector('[role="status"]');
 const unavailable = () => {
+  tab = null;
+  token = "";
+  history.replaceState(null, "", "/claim");
   button.hidden = true;
   status.textContent = "This link is unavailable or has expired. Email support from your purchase address for a new link.";
 };
-let tab;
-if (/^[a-f0-9]{64}$/.test(token)) {
+if (tab) {
   button.hidden = false;
-  status.textContent = "Use this link once within 30 minutes of delivery. Keep this tab open while downloading.";
+  button.textContent = "Download again";
+  status.textContent = "You can retry in this tab for 15 minutes from your first request.";
+} else if (/^[a-f0-9]{64}$/.test(token)) {
+  button.hidden = false;
+  status.textContent = "Use this link once within 30 minutes of issue. Keep this tab open while downloading.";
 } else unavailable();
 button.onclick = async () => {
+  if (button.disabled || button.hidden) return;
   button.disabled = true;
   status.textContent = "Preparing your download…";
   try {
@@ -70,6 +81,7 @@ button.onclick = async () => {
       token = "";
       tab = receipt.headers.get("X-Report-Tab");
       if (!/^[a-f0-9]{32}$/.test(tab)) return unavailable();
+      history.replaceState({ tab, until: Date.now() + 900000 }, "", "/claim");
     }
     const res = await fetch("/download", { headers: { "X-Report-Tab": tab }, redirect: "error" });
     if (res.status === 404) return unavailable();

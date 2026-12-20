@@ -68,14 +68,19 @@ export async function redeemReportInvite(request, env) {
     if (!current(invite)) return empty(404);
     const order = await loadOrder(env, invite.orderId);
     if (!order || !reportFor(order, invite)) return empty(404);
-    const used = await env.REPORTS.put(key, "null", { onlyIf: { etagMatches: stored.etag } });
-    if (!used) return empty(404);
-    // Fail closed if the session write fails after consumption. Issue a fresh invite on recovery.
+    // Prepare the session before spending the invite. Only the conditional-write
+    // winner receives the cookie. A failed preparation leaves the link usable.
     const session = randomToken();
     const tab = randomToken().slice(0, 32);
-    const saved = await env.REPORTS.put(prefix + "sessions/" + await tokenDigest(session),
+    const sessionKey = prefix + "sessions/" + await tokenDigest(session);
+    const saved = await env.REPORTS.put(sessionKey,
       JSON.stringify({ ...invite, tab, expiresAt: Date.now() + 900_000 }), { onlyIf: { etagDoesNotMatch: "*" } });
     if (!saved) return empty(503);
+    const used = await env.REPORTS.put(key, "null", { onlyIf: { etagMatches: stored.etag } });
+    if (!used) {
+      await env.REPORTS.delete(sessionKey);
+      return empty(404);
+    }
     return new Response(null, { status: 204, headers: {
       ...headers, "X-Report-Tab": tab,
       "Set-Cookie": "__Host-report-" + tab + "=" + session + "; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict",

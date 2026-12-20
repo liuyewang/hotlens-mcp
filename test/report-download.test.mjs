@@ -121,3 +121,77 @@ test("claim page keeps private links out of URLs sent to the server and requires
   assert.match(html, /Terms of Service/);
   assert.equal(claimPage(new Request(url + "?token=bad")).status, 404);
 });
+
+test("a failed session write does not spend a paid buyer's invitation", async () => {
+  const { issueReportInvite, redeemReportInvite } = await import("../worker/src/report-download.mjs");
+  const rows = new Map();
+  const orderId = "ORD_retry";
+  rows.set("test/shop/orders/" + orderId, JSON.stringify({ orderId, state: "paid", mode: "test", storeId: "shop",
+    buyerEmail: "reader@example.org", file: "HotLens-EV.zip", productId: "ev" }));
+  let fail = true;
+  const env = { WAFFO_MODE: "test", WAFFO_STORE_ID: "shop", REPORTS: {
+    async get(key) {
+      const value = rows.get(key);
+      return value && { json: async () => JSON.parse(value), etag: value };
+    },
+    async put(key, body, { onlyIf }) {
+      if (key.includes("/sessions/") && fail) throw Error("storage unavailable");
+      if (onlyIf.etagMatches && onlyIf.etagMatches !== rows.get(key)) return null;
+      if (onlyIf.etagDoesNotMatch && rows.has(key)) return null;
+      rows.set(key, body);
+      return { etag: body };
+    },
+  } };
+  const { token } = await issueReportInvite(env, orderId);
+  const redeem = () => redeemReportInvite(new Request("https://payments.test/redeem", {
+    method: "POST", body: token, headers: { Origin: "https://payments.test", "Content-Length": "64" },
+  }), env);
+  assert.equal((await redeem()).status, 503);
+  fail = false;
+  assert.equal((await redeem()).status, 204);
+  assert.equal((await redeem()).status, 404);
+});
+
+test("claim reload restores only a short-lived tab selector and never spends another invitation", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const { claimPage } = await import("../worker/src/report-claim.mjs");
+  const html = await claimPage(new Request("https://payments.test/claim")).text();
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+  const history = { state: null, replaceState(state, _, url) {
+    assert.equal(url, "/claim");
+    this.state = state;
+  } };
+  const calls = [];
+  const tab = "1".repeat(32);
+  const open = hash => {
+    const button = { hidden: true }, status = {};
+    runInNewContext(script, {
+      history, location: { hash }, document: { querySelector: key => key === "button" ? button : status },
+      async fetch(url, options) {
+        calls.push({ url, options });
+        if (url === "/redeem") return new Response(null, { status: 204, headers: { "X-Report-Tab": tab } });
+        return new Response(null, { status: calls.length === 2 ? 503 : 404 });
+      },
+    });
+    return button;
+  };
+  const first = open("#" + "a".repeat(64));
+  assert.equal(history.state, null);
+  await Promise.all([first.onclick(), first.onclick()]);
+  assert.equal(first.textContent, "Try again");
+  assert.deepEqual(Object.keys(history.state).sort(), ["tab", "until"]);
+  assert.equal(history.state.tab, tab);
+  const restored = open("");
+  assert.equal(restored.hidden, false);
+  assert.equal(calls.length, 2);
+  await restored.onclick();
+  assert.deepEqual(calls.map(c => c.url), ["/redeem", "/download", "/download"]);
+  assert.equal(calls[2].options.headers["X-Report-Tab"], tab);
+  assert.equal(history.state, null);
+  assert.equal(restored.hidden, true);
+  history.state = { tab, until: Date.now() - 1 };
+  assert.equal(open("").hidden, true);
+  history.state = { tab, until: Date.now() + 30000 };
+  assert.equal(open("#invalid").hidden, true);
+  assert.equal(history.state, null);
+});
