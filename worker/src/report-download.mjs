@@ -84,7 +84,7 @@ export async function redeemReportInvite(request, env) {
 // Only the payment service may write sessions, orders and immutable files.
 // A verified buyer gets a short-lived, random 32-byte HttpOnly cookie, encoded in hex.
 // Do not put this route on the public rankings worker or expose the bucket.
-export async function downloadReport(request, env) {
+export async function downloadReport(request, env, recheck) {
   const url = new URL(request.url);
   if (url.pathname !== "/download" || url.search || url.protocol !== "https:") return empty(404);
   if (request.method !== "GET") return empty(405);
@@ -105,6 +105,7 @@ export async function downloadReport(request, env) {
     const file = reportFor(order, session);
     if (!file || !/^HotLens-[a-zA-Z0-9-]+\.zip$/.test(file)) return empty(404);
     if (!/^[a-f0-9]{64}$/.test(order.sha256)) return empty(503);
+    if (recheck && !await recheck(order)) return empty(404);
     const object = await bucket.get(prefix + "files/" + order.sha256);
     // Buffer only small report bundles so no bytes escape before the checksum passes.
     if (!object || !object.size || object.size > 8 * 1024 * 1024) return empty(503);

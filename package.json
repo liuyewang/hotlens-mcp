@@ -85,6 +85,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@waffo/pancake-ts": "0.30.0",
     "esbuild": "0.28.2",
     "miniflare": "5.20261129.0-beta",
     "tsx": "^4.19.2",
