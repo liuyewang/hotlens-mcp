@@ -186,6 +186,7 @@ test("direct visitors can report use and corrections without forwarding searches
     ["weibo-hot-search-api", "Weibo API guide"],
     ["weibo-phrases", "Weibo phrases"],
     ["weibo-zhihu-power-banks", "Power bank comparison"],
+    ["byd-flash-charging-stations", "BYD charging units"],
     ["douyin-rankings-dec-2026", "Douyin dataset Dec 2026"],
   ]) {
     const html = readFileSync(new URL("../site/" + page + ".html", import.meta.url), "utf8");
@@ -525,4 +526,17 @@ test("the EV sample offers a bilingual source sheet distinguishing claims from o
   assert.deepEqual(rows.slice(4).map(r => r.slice(0,2)), [
     ["Weibo #11","2026-12-16T00:00:21.397Z"], ["Zhihu #17","2026-12-17T00:00:21.520Z"]
   ]);
+});
+
+test("BYD source check distinguishes the national milestone from one site’s equipment", () => {
+  const path = "/byd-flash-charging-stations";
+  const read = name => readFileSync(new URL("../site/" + name, import.meta.url), "utf8");
+  const article = readFileSync(new URL("../site" + path + ".html", import.meta.url), "utf8");
+  assert.ok(home.includes('href="' + path + '"'));
+  for (const file of ["sitemap.xml", "llms.txt"]) assert.ok(read(file).includes("https://hotlens.ai" + path));
+  for (const snippet of ["10,000", "332 cities", "10桩20把闪充枪", "10 dispensers", "20 connectors",
+    "https://static.cninfo.com.cn/finalpage/2026-09-11/1225560404.PDF",
+    "https://www.lhihg.com/news/detail.html?id=321&amp;menu=1", 'href="/#china-ev"']) {
+    assert.ok(article.includes(snippet), snippet);
+  }
 });
