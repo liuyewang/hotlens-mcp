@@ -501,3 +501,28 @@ test("the Xu Fei correction separates the capture, edition and edit and links th
   assert.ok(home.includes('href="/weibo-phrases#chuan"'));
   assert.ok(read("llms.txt").includes("https://hotlens.ai/weibo-phrases#chuan"));
 });
+
+test("the EV sample offers a bilingual source sheet distinguishing claims from observations", () => {
+  const file = "aito-m7-sources-2026-12.csv";
+  const sample = home.match(/<article id="china-ev"[^>]*>([^]*?)<\/article>/)?.[1];
+  assert.ok(sample.includes('href="/' + file + '" download'));
+  const readSite = name => readFileSync(new URL("../site/" + name, import.meta.url), "utf8");
+  assert.ok(readSite("llms.txt").includes("https://hotlens.ai/" + file));
+  const [header, ...rows] = readSite(file).trim().split(/\r?\n/).map(line => line.split(","));
+  assert.deepEqual(header, ["source","published_or_captured","chinese_search_term","english_note","unresolved_question","source_url"]);
+  assert.equal(rows.length, 6);
+  for (const row of rows) {
+    assert.equal(row.length, header.length);
+    assert.ok(row.every(cell => cell.trim() && !/^[=+@-]/.test(cell)));
+    assert.match(row[2], /\p{Script=Han}/u);
+    assert.ok(row[4].endsWith("?"));
+    assert.ok(sample.includes('href="' + row[5] + '"'));
+  }
+  const prices = rows.slice(0,2).map(row => Number(row[3].match(/\d{6}/)[0]));
+  assert.equal(prices[0] - prices[1], 20000);
+  assert.match(rows[2][3], /firm orders/);
+  assert.match(rows[3][3], /equipment/);
+  assert.deepEqual(rows.slice(4).map(r => r.slice(0,2)), [
+    ["Weibo #11","2026-12-16T00:00:21.397Z"], ["Zhihu #17","2026-12-17T00:00:21.520Z"]
+  ]);
+});

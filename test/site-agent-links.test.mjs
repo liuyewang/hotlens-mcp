@@ -19,9 +19,12 @@ test("agents get a text guide to the public brief and source timestamps", () => 
       continue;
     }
     if (page.pathname.endsWith(".csv")) {
-      const header = page.pathname === "/douyin-evening-captures-2026-12-14-to-15.csv"
-        ? "captured_utc,rank,video_url" : "edition,rank,video_url,captured_utc,generated_utc,edition_url";
-      assert.equal(read(page.pathname.slice(1)).split(/\r?\n/, 1)[0], header);
+      const header = {
+        "/aito-m7-sources-2026-12.csv": "source,published_or_captured,chinese_search_term,english_note,unresolved_question,source_url",
+        "/douyin-evening-captures-2026-12-14-to-15.csv": "captured_utc,rank,video_url",
+        "/douyin-ranks-2026-12-06-to-16.csv": "edition,rank,video_url,captured_utc,generated_utc,edition_url",
+      }[page.pathname];
+      assert.equal(read(page.pathname.slice(1)).replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0], header);
       continue;
     }
     const html = read((page.pathname.slice(1) || "index") + ".html");

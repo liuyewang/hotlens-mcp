@@ -4,6 +4,7 @@
 
 ## Read in English
 
+- [AITO M7 source sheet (CSV)](https://hotlens.ai/aito-m7-sources-2026-12.csv) for the [December 2026 EV sample](https://hotlens.ai/#china-ev). Cite the linked originals. Starting prices do not establish buyer savings. Rankings do not verify sales.
 - [Latest English brief](https://hotlens.ai/#brief) for readers. If direct JSON retrieval fails, follow “Latest brief (JSON)” on the homepage. The static archive example is dated. If retrieval fails or the edition differs from the requested date, say so and ask for a pasted citation or the [Weibo prompt with sources](https://hotlens.ai/#assistant-prompt).
 - [Headlines by board](https://api.hotlens.ai/headlines.xml) for title filters. One entry per covered board per edition, with a dated board link and original source. These are selected rankings, not independent event reports.
 - [RSS feed](https://api.hotlens.ai/brief.xml) for monitoring new editions from the past seven calendar days in China. Each item previews one story per covered board. Use the dated JSON for full coverage.
