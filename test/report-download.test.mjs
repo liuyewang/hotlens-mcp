@@ -11,6 +11,7 @@ test("private report downloads recheck buyer, order, current refund status and a
       // Test harness only. Issuance is never exposed as an HTTP route in the module.
       export default { async fetch(req, env) {
         const path = new URL(req.url).pathname;
+        if (path === "/second") return Response.json(await issueReportInvite(env, "ORD_456"));
         if (path === "/fixture") return Response.json(await issueReportInvite(env, "ORD_123"));
         if (path === "/redeem") return redeemReportInvite(req, env);
         return downloadReport(req, env);
@@ -97,6 +98,30 @@ test("private report downloads recheck buyer, order, current refund status and a
   await check(404, issued); // Another tab cannot silently download this file.
   await check(404, invite.token);
   assert.equal((await redeem(invite.token)).status, 404);
+  // Two paid buyers using the same browser must retain separate entitlements.
+  const second = { ...order, orderId: "ORD_456", buyerEmail: "second@example.org" };
+  const secondKey = prefix + "orders/" + second.orderId;
+  await bucket.put(secondKey, JSON.stringify(second));
+  const other = await (await mf.dispatchFetch(origin + "/second")).json();
+  assert.equal(other.to, second.buyerEmail);
+  const receipt = await redeem(other.token);
+  assert.equal(receipt.status, 204);
+  const otherCookie = receipt.headers.get("Set-Cookie").split(";")[0];
+  const otherTab = receipt.headers.get("X-Report-Tab");
+  assert.notEqual(otherTab, tab);
+  const shared = cookie.split(";")[0] + "; " + otherCookie;
+  async function sharedDownload(id, expected) {
+    const res = await mf.dispatchFetch(url, { headers: { Cookie: shared, "X-Report-Tab": id } });
+    assert.equal(res.status, expected);
+    if (expected === 200) assert.deepEqual(Buffer.from(await res.arrayBuffer()), bytes);
+  }
+  await sharedDownload(tab, 200);
+  await sharedDownload(otherTab, 200);
+  await check(404, issued, "", "GET", otherTab);
+  await bucket.put(secondKey, JSON.stringify({ ...second, state: "refunded" }));
+  await sharedDownload(otherTab, 404);
+  await sharedDownload(tab, 200);
+
   const expired = await issue();
   await bucket.put(prefix + "invites/" + hash(expired.token), JSON.stringify({ ...record, expiresAt: 1 }));
   assert.equal((await redeem(expired.token)).status, 404);
