@@ -8,7 +8,9 @@ const at = (hour:number) => Date.UTC(2026,11,17,hour);
 const target = browserTarget(at(9))!;
 function sample(domain = "mp.weixin.qq.com", count = 20) {
   const links = Array.from({ length: count }, (_, i) => ({
-    text: "Title " + i, attributes: [{ name:"href", value:"https://" + domain + "/s/" + i }],
+    text: "Title " + i, attributes: [{ name:"href", value:domain === "mobile.yangkeduo.com"
+      ? "https://mobile.yangkeduo.com/duo_coupon_landing.html?goods_id="+(i+1)
+      : "https://" + domain + "/s/" + i }],
   }));
   return [{results:links.map(r=>({text:r.text+"\nSummary\nAccount\n1小时前"}))},{results:[]},{results:[]},{results:links}];
 }
@@ -119,4 +121,18 @@ test("wait for populated table rows across split headers and record safe provide
   const record=saved.get("v2/browser/browser-2026-12-17T09-wechat/failed.json")!;
   assert.equal(JSON.parse(record).provider_code,1234);
   assert.doesNotMatch(record,/private/);
+});
+
+test("PDD accepts equal names only for distinct goods and rejects tracking variants",()=>{
+  const pdd=browserTarget(at(1))!;
+  const data=sample("mobile.yangkeduo.com");
+  const links=data[3].results as {text:string,attributes:{value:string}[]}[];
+  const link=(id:number)=>"https://mobile.yangkeduo.com/duo_coupon_landing.html?goods_id="+id;
+  links[1].text=links[0].text;
+  assert.equal(parseBoard(pdd,data).length,20);
+  links[1].text="Another title";
+  for (const invalid of [link(1)+"&pid=9",link(2)+"&goods_id=3",link(0),link(2).replace("goods_id","other")]) {
+    links[1].attributes[0].value=invalid;
+    assert.throws(()=>parseBoard(pdd,data));
+  }
 });

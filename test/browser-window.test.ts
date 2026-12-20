@@ -18,7 +18,9 @@ function sample() {
     const timestamp = new Date(time+60000).toISOString();
     const hashid = target.hashid;
     const items = Array.from({length:20},(_,i)=>({
-      title:"Title "+i, rank:i+1,url:"https://"+target.domain+"/item/"+i,
+      title:"Title "+i, rank:i+1,url:target.key==="pdd"
+        ? "https://mobile.yangkeduo.com/duo_coupon_landing.html?goods_id="+(i+1)
+        : "https://"+target.domain+"/item/"+i,
     }));
     objects.set(run_id+"attempt",{scheduled});
     objects.set(run_id+"completed",{run_id,hashid,timestamp,count:20});
@@ -51,4 +53,13 @@ test("missing, failed and malformed captures cannot be replaced by current data"
     assert.equal(report.successes,11);
     assert.equal(report.pass,false);
   }
+});
+
+test("PDD evidence requires unique product IDs even with different tracking URLs",()=>{
+  const objects=sample();
+  const items=objects.get("browser-2026-12-19T13-pdd.json").boards[0].items;
+  items[1].title=items[0].title;
+  assert.equal(auditWindow(start,end,key=>objects.get(key)).pass,true);
+  items[1].url=items[0].url+"&pid=123";
+  assert.equal(auditWindow(start,end,key=>objects.get(key)).pass,false);
 });

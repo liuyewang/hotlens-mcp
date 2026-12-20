@@ -2,7 +2,7 @@
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
-import {browserTarget} from "../worker/src/browser-boards.ts";
+import {browserTarget, pddGoodsId} from "../worker/src/browser-boards.ts";
 
 const hour = 3600000;
 type Read = (key: string) => any;
@@ -22,17 +22,18 @@ function inspect(time: number, target: NonNullable<ReturnType<typeof browserTarg
       || board?.hashid !== target.hashid || board.source_fetched_at !== done.timestamp
       || board.stale || board.degraded || !Array.isArray(board.items) || board.items.length !== 20)
     return {id, issue:"missing or inconsistent evidence"};
-  const urls = new Set(), titles = new Set();
+  const urls = new Set(), identities = new Set();
   for (const item of board.items) {
     const title = typeof item?.title === "string" && item.title.trim();
     let url: URL;
     try { url = new URL(item?.url); } catch { return {id, issue:"invalid URL"}; }
-    if (!title || titles.has(title) || urls.has(url.href) || item.rank !== titles.size+1
+    const identity = target.key === "pdd" ? pddGoodsId(url) : title;
+    if (!title || !identity || identities.has(identity) || urls.has(url.href) || item.rank !== urls.size+1
         || url.protocol !== "https:" || url.username || url.password || url.pathname === "/"
         || !(url.hostname === target.domain || url.hostname.endsWith("."+target.domain)))
       return {id, issue:"invalid entry"};
     urls.add(url.href);
-    titles.add(title);
+    identities.add(identity);
   }
   return {id, stamp};
 }

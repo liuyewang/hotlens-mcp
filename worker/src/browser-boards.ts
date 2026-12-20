@@ -28,6 +28,13 @@ const attr = (el: Element, key: string) => el.attributes?.find(a => a.name === k
 
 class BoardFailure extends Error {}
 
+// Product names may coincide. Tracking parameters must not distinguish the same goods.
+export function pddGoodsId(url: URL) {
+  const ids = url.searchParams.getAll("goods_id");
+  return url.origin === "https://" + hosts.pdd && url.pathname === "/duo_coupon_landing.html" &&
+    ids.length === 1 && /^[1-9][0-9]*$/.test(ids[0]) ? ids[0] : undefined;
+}
+
 export function parseBoard(target: Target, groups: Group[]) {
   const [cards, headers, table, titles] = groups.map(group => group.results);
   let links = titles;
@@ -43,15 +50,17 @@ export function parseBoard(target: Target, groups: Group[]) {
   } else if (cards.length !== titles.length) throw new BoardFailure("card_mismatch");
   if (links.length !== 20) throw new BoardFailure("incomplete");
   const seen = new Set<string>();
-  const names = new Set<string>();
+  const identities = new Set<string>();
   return links.map((link, index) => {
     const url = new URL(attr(link, "href") ?? "");
     const title = clean(attr(link, "title") || attr(link, "aria-label") || link.text);
-    if (names.has(title)) throw new BoardFailure("duplicate_title");
     if (seen.has(url.href)) throw new BoardFailure("duplicate_url");
     if (!title || url.origin !== "https://" + hosts[target.key] || url.username || url.password ||
         url.pathname === "/") throw new BoardFailure("bad_entry");
-    names.add(title);
+    const identity = target.key === "pdd" ? pddGoodsId(url) : title;
+    if (!identity) throw new BoardFailure("bad_goods_id");
+    if (identities.has(identity)) throw new BoardFailure(target.key === "pdd" ? "duplicate_goods_id" : "duplicate_title");
+    identities.add(identity);
     seen.add(url.href);
     const lines = (cards[index]?.text ?? "").split("\n").map(clean).filter(Boolean);
     const text = lines.join(" ");
