@@ -1,5 +1,5 @@
 /**
- * 云端 Cron 调度器：每个时段为已配置的 rebang 榜建任务，交给 Mac 领取。
+ * 云端 Cron 调度器：默认每个时段为已配置的 rebang 榜建任务，交给 Mac 领取。
  * 云端并发拉取 tophub 榜，成功榜合并写 R2，失败记录在 DO，禁止自动付费重试。
  *
  * 边界（规格 §4.1、§9.1、§9.2）：
@@ -32,8 +32,10 @@ export interface DispatchReport {
 }
 
 export interface DispatchEnv {
+  BROWSER?: import("./browser-boards").BrowserRun;
   TOPHUB_KEY?: string;
   HOTLENS_EVENING_SCOPE?: "brief";
+  HOTLENS_REBANG_MODE?: "cloud";
   SNAPSHOTS?: SnapshotBucket;
   TASK_DO?: Pick<HotlensTaskDO, "createTask">;
 }
@@ -254,9 +256,10 @@ export async function dispatchScheduled(
   const report: DispatchReport = { attempted: eligible.length, succeeded: 0, fallback: [] };
   const tasks = env.TASK_DO;
   if (!tasks) throw new Error("TASK_DO binding is not configured");
-  // rebang 没有云端 API。即使 tophub 凭据不可用，Mac 也需要收到本槽任务。
+  // Browser slots run separately. Keep Mac dispatch until explicitly cut over.
+  const cloudOnly = env.HOTLENS_REBANG_MODE === "cloud" && env.BROWSER;
   for (const { hashid } of BOARD_REGISTRY) {
-    if (isBoardConfiguredEligible("rebang", hashid)) {
+    if (!cloudOnly && isBoardConfiguredEligible("rebang", hashid)) {
       await createSlotTask(tasks, "rebang", hashid, null, runSlot);
     }
   }

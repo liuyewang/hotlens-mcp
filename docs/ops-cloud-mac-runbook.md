@@ -182,7 +182,7 @@ R2 delivery 只保留 7 天，所以漏跑补建窗口也是 7 天；更早历�
 
 - [调度与解析](../worker/src/browser-boards.ts)复用 Ego 的公开目标清单，不复制本机登录态。按[官方限额](https://developers.cloudflare.com/browser-run/limits/)和[价格](https://developers.cloudflare.com/browser-run/pricing/)，免费账户每日共享 600 秒。按成功样本估算每日约 78 秒，实际看回执和账户用量。无自动重试，不升级套餐。小红书只保留可验证的可见计数，不从月日推算发布时间或视频时长。
 - 20 日 20:10 复核前 24 小时，按上表换算 UTC。运行名为 `browser-YYYY-MM-DDTHH-wechat`（另两榜后缀为 `pdd`、`xiaohongshu`）。查 `v2/browser/<运行名>/attempt.json`、同目录 `completed.json` 和 `v2/snapshots/rebang/<运行名>.json`。18 日 17:09 后还要检查同目录 `failed.json` 的 stage、reason、HTTP 状态和解析数量。发布或回执阶段异常需先核对归档和 current，禁止盲目重跑。只有尝试记录时查 Worker 报错，缺回执不能判为成功。核对各 20 条、名次、域名、标题、真实采集时间、公开结果及相邻成功间隔不超过 9 小时，较新的 Mac 更新可能覆盖公开结果。不同时间的榜单不要求完全相同。不可将独立浏览器结果计入原六轮 Mac 派单验收。
-- 保留 Mac 对照至完整周期通过。切换时同时处理 08/20 点派单逻辑和本机消费者，不能直接关闭消费者留下无人处理的任务。若需退回 Mac，先将 API 触发器还原为 `0 0,12,15 * * *` 并读回，需要时回退到 `11ba01a2-3d92-4c65-aa48-4aa2645a9536`。保留简报、统计和旧采集。
+- 保留 Mac 对照至完整周期通过。通过后按下方步骤切换。若需退回 Mac，先将 API 触发器还原为 `0 0,12,15 * * *` 并读回，需要时回退到 `11ba01a2-3d92-4c65-aa48-4aa2645a9536`。保留简报、统计和旧采集。
 
 切换前在不重复收费的前提下隔离验证，逐项撤掉依赖。失败时保持原发布者和最近成功的真实时间，禁止因旧榜仍可读而判定迁移成功。最终验收须有不依靠本机执行的完整更新周期、逐榜记录、英文简报及失败恢复证据。
 
@@ -202,3 +202,11 @@ node --import tsx ops/browser-window.ts 2026-12-19T20:10+08:00 2026-12-20T20:10+
 - 检查 `v2/snapshots/watch/cloud-YYYY-MM-DD-0800.json` 四榜的实际采集时间。检查 `v2/briefs/YYYY-MM-DD/attempt.json`、同目录 `candidate.json`、KV `brief:YYYY-MM-DD` 及公开日期版、最新简报和 RSS。候选为生成时的原稿，后续人工更正以 KV 为准。历史本机副本不再自动刷新。
 - 每天最多四次模型请求。已有当日版时跳过。R2 条件写保留当天尝试记录，失败不自动再扣费。只有尝试记录时查模型与资源错误，不删除标记或盲目重跑。已有候选但未发布时先核验 KV、完整性和时间，再恢复候选，禁止覆盖人工更正。
 - 回退时先取消独立 Worker 的触发器并核实无在途任务、无当日重复收费风险。再用 `launchctl enable gui/$(id -u)/ai.hotlens.archive` 和 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.hotlens.archive.plist` 恢复下一轮。不得同时运行两个发布者。切勿为了回退简报而关闭 API 的采集规则。
+
+
+### 三榜停止 Mac 派单与恢复
+
+1. 先确认连续 24 小时验收通过、公开结果正常、无未解释的云端错误。12 月 20 日 08:42 生产已绑定 BROWSER，三榜每天各四次。停派单开关仅完成代码测试，默认仍双跑。
+2. 在两个派单时段之间，于 worker/wrangler.toml 的 [vars] 设置 `HOTLENS_REBANG_MODE = "cloud"` 并按发布流程部署 API。核对线上版本、变量、BROWSER 和原定时表。此开关只停止 08/20 点的 rebang 派单，不改变 watch 或浏览器时段。变量缺失、拼写错误或无浏览器绑定时仍派单。
+3. 等待已有 rebang 任务完成，确认无在途采集、下一派单时段没有新 rebang 任务。仅停用本机 `ai.hotlens.ego-consumer` 和 `ai.hotlens.rebang`，保留可恢复的 plist 并确认重启不会自动重载。继续核验三榜完整周期和公开时间。不要停用其他任务或 Webhook。
+4. 如需恢复，先重新启用并加载两个本机任务，确认均已就绪，再移除变量并发布，读回配置并在下个自然时段验证派单和完成回执。停用后的本机任务不会因变量回退自动加载。不要手动重放付费调度。

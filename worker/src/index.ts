@@ -95,6 +95,7 @@ interface Env {
   /** Upstream tophub API key; sent raw (no Bearer) on cloud cron fetches. */
   TOPHUB_KEY?: string;
   HOTLENS_EVENING_SCOPE?: "brief";
+  HOTLENS_REBANG_MODE?: "cloud";
   /** Task coordination Durable Object binding (Task 2/4). */
   TASK_DO?: TaskNamespace;
   HOTLENS_POLL_SECRET?: string;

@@ -144,6 +144,21 @@ test("each slot schedules exactly the three configured rebang targets independen
   )));
 });
 
+test("cloud rebang cutover stops only Mac board jobs and requires the browser binding", async () => {
+  const { env, taskDO } = makeEnv({ HOTLENS_REBANG_MODE: "cloud" });
+  const browser = { quickAction: async (): Promise<Response> => { throw Error("unexpected browser run"); } };
+  for (const hour of [0, 12]) {
+    const report = await dispatchScheduled({ ...env, BROWSER: browser }, Date.UTC(2026, 11, 20, hour),
+      async id => id === "Jb0vmloB1G" ? { status: 500 } : { status: 200, items: [OK_ITEM] });
+    assert.equal(report.attempted, 31);
+    assert.equal(report.succeeded, 30);
+  }
+  assert.deepEqual([...taskDO.tasks.values()].map(t => t.source), ["watch", "watch"]);
+  // A missing binding must keep the existing Mac dispatch path available.
+  await dispatchScheduled(env, Date.UTC(2026, 11, 21), async () => ({ status: 200, items: [OK_ITEM] }));
+  assert.equal([...taskDO.tasks.values()].filter(t => t.source === "rebang").length, 3);
+});
+
 test("dispatch writes ok boards and creates DO fallback tasks for failures", async () => {
   const { env, taskDO } = makeEnv();
   const seen: string[] = [];
