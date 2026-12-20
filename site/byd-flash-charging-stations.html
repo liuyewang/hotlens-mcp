@@ -24,7 +24,15 @@ p[lang=zh-Hans] { font-size: 17px; color: var(--muted); margin: 8px 0; }
 .links, .note { font-size: 15px; color: var(--muted); }
 blockquote { margin: 18px 0; border-left: 4px solid var(--blue); padding: 2px 20px; font: 22px/1.5 Georgia, serif; }
 @media(max-width:660px){.pair {grid-template-columns:1fr;gap:20px} p {font-size:17px} }
+#copy-script { color:white; background:var(--blue); border-radius:12px; padding:13px 18px; font-size:16px; font-weight:650; min-height:46px }
+#copy-feedback:not(:empty) { display:block; margin-top:10px; font-size:15px }
+#script-note { width:100%; margin-top:12px; padding:12px; font-size:16px; border-radius:8px; border:1px solid var(--line) }
+.pitch { margin-top:32px; padding:24px 0; border-block:1px solid var(--line) }
+.pitch h2 { margin-top:0 }
+.pitch p { margin:8px 0 }
+.pitch a { display:inline-block; padding:12px 0; font-weight:650 }
 </style>
+<script type="module" src="/js/script-note.js?v=0f3d528370c4"></script>
 </head>
 <body>
 <header class="site-head"><div class="wrap nav">
@@ -53,8 +61,18 @@ blockquote { margin: 18px 0; border-left: 4px solid var(--blue); padding: 2px 20
 </div>
 <h2 id="cite">A line for your script</h2>
 <blockquote>BYD said it reached 10,000 Flash Charging stations across China on August 28, 2026. Its announcement left the national count of individual charging stalls open.</blockquote>
+<button id="copy-script" type="button" hidden>Copy script and sources</button>
+<span id="copy-feedback" role="status"></span>
+<textarea id="script-note" readonly hidden rows="9" aria-label="Script and two source links"></textarea>
 <h2>Before comparing with a US network</h2>
 <p>Ask both operators how many distinct addresses were open to the public on the same date, and how many cars could charge at once. Two connectors on a dispenser do not establish two independently usable stalls. A flagship site also gives no reliable average for the rest of the network.</p>
+<section class="pitch" aria-labelledby="feedback">
+<h2 id="feedback">Would you use this in a story?</h2>
+<p>Tell us which line you could use and what you still need to verify.</p>
+<p>We’re considering US$19 for five China EV story leads with interview questions and source links (PDF + CSV). It’s a one-time price. The issue is not for sale yet.</p>
+<a href="mailto&#58;support&#64;hotlens.ai?subject=BYD%20charging%20source%20check&amp;body=What%20I%20used%20or%20skipped%20from%20the%20BYD%20comparison%0D%0A%0D%0AWhat%20I%20still%20needed%20to%20check%0D%0A%0D%0AWould%20I%20pay%20US%2419%20for%20five%20EV%20leads%20with%20sources%3F%20Why%20or%20why%20not%3F%0D%0A">Email feedback on this BYD example</a>
+<p class="note">Opens a draft to support&#64;hotlens.ai. No GitHub account needed.</p>
+</section>
 <p><a href="/#china-ev">Check another claim about AITO M7 prices</a> and download the bilingual source sheet.</p>
 <p class="note">English translations and analysis are AI-assisted. <a href="https://github.com/liuyewang/hotlens-mcp/issues/new?template=usage.md&amp;title=%5BUse%20case%5D%20BYD%20charging%20units" rel="noreferrer">Share how you used this comparison</a> or <a href="https://github.com/liuyewang/hotlens-mcp/issues/new?template=correction.md&amp;title=%5BCorrection%5D%20BYD%20charging%20units" rel="noreferrer">suggest a correction</a>. GitHub issues are public. Sign in to post. Leave out private details.</p>
 </article></main>
