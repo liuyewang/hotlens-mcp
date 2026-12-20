@@ -30,7 +30,7 @@ test("OpenAPI tools read the same dated and corrected record, with no fallback f
       return res.json();
     };
   }
-  assert.equal(Object.keys(tools).length, 3);
+  assert.equal(Object.keys(tools).length, 4);
   const date = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   const correction = { date, note: "Updated translation." };
   const edition = { date, generated_at: new Date().toISOString(), boards: [
@@ -40,6 +40,7 @@ test("OpenAPI tools read the same dated and corrected record, with no fallback f
   ] };
   const latest = await tools.getLatestBrief();
   assert.deepEqual(await tools.getDatedBrief({ date }), latest);
+  assert.deepEqual((await tools.getBriefPreview({platform:"zhihu"})).boards,latest.boards);
   const item = latest.boards[0].items[0];
   const key = item.story_json_url.split("/").pop();
   const exact = await tools.getBriefStory({ date, platform: "zhihu", key });
@@ -49,4 +50,26 @@ test("OpenAPI tools read the same dated and corrected record, with no fallback f
   assert.equal(item.source_fetched_at, null);
   assert.equal((await tools.getDatedBrief({ date: "2000-01-01" }, 404)).error, true);
   await tools.getBriefStory({ date, platform: "zhihu", key: "2" }, 404);
+});
+
+test("compact brief preserves dated citations and checks collisions beyond the cutoff", async () => {
+  const date = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const items = Array.from({length: 6}, (_, i) => ({
+    rank: i+1, title: "原题"+i, title_en:"Headline "+i, gloss:"Context", url:"https://example.org/"+i,
+  }));
+  items.push(items[0]);
+  const board = {platform:"weibo",platform_en:"Weibo",items};
+  const edition = {date,boards:[board]};
+  const get = path => worker.fetch(new Request("https://api.hotlens.ai/brief"+path),{
+    BRIEFS:{get:async key=>key==="brief:"+date?edition:null},
+  },{waitUntil(){}});
+  const response=await get("/latest/weibo");
+  assert.equal(response.status,200);
+  const compact=await response.json();
+  const full=await (await get("")).json();
+  assert.deepEqual(compact.boards[0].items,full.boards[0].items.slice(0,5));
+  assert.equal(compact.boards[0].items[0].story_json_url,undefined);
+  assert.equal((await get("/latest/zhihu")).status,404);
+  edition.boards.push(board);
+  assert.equal((await get("/latest/weibo")).status,404);
 });

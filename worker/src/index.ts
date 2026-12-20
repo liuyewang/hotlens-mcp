@@ -252,7 +252,7 @@ function publicItems(day: BriefDay, board: BriefBoard) {
   }));
 }
 
-function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Response {
+function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}, limit?: number): Response {
   return json(
     {
       date: day.date,
@@ -263,7 +263,7 @@ function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Respon
       boards: day.boards.map((board) => ({
         platform: board.platform,
         platform_en: board.platform_en,
-        items: publicItems(day, board),
+        items: publicItems(day, board).slice(0, limit),
       })),
     },
     200,
@@ -272,7 +272,8 @@ function publicBrief(day: BriefDay, extra: Record<string, unknown> = {}): Respon
 }
 
 async function serveBrief(pathname: string, env: Env): Promise<Response> {
-  if (pathname === "/brief") {
+  const compact = /^\/brief\/latest\/([a-z0-9_-]{1,64})$/.exec(pathname);
+  if (pathname === "/brief" || compact) {
     const found = await latestBrief(env);
     if (!found) {
       return json(
@@ -280,7 +281,14 @@ async function serveBrief(pathname: string, env: Env): Promise<Response> {
         404,
       );
     }
-    return publicBrief(found.day, found.age > 0 ? { age_days: found.age } : {});
+    const age = found.age > 0 ? { age_days: found.age } : {};
+    if (!compact) return publicBrief(found.day, age);
+    const boards = found.day.boards.filter(b => b.platform === compact[1]);
+    if (boards.length !== 1 || !boards[0].items.length) {
+      return json({error:true, status:404, msg:"No unique populated board in the latest edition."}, 404);
+    }
+    // Generate links against the complete board before clipping the response.
+    return publicBrief({ ...found.day, boards }, { ...age, scope:"preview" }, 5);
   }
 
   const requested = pathname.slice("/brief/".length);
