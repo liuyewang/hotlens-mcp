@@ -20,7 +20,11 @@ const reversals = `query ($pay:String!) {
 // This audit never grants access, synthesizes a webhook, sends mail or retries a charge.
 // Use the preallocated merchant reference even if no webhook supplied a Waffo order ID.
 export async function auditCheckout(env, read) {
-  const { REPORTS: bucket, TEST_ORDER: id, WAFFO_STORE_ID: store } = env;
+  return auditReference(env, read, env.TEST_ORDER);
+}
+
+async function auditReference(env, read, id) {
+  const { REPORTS: bucket, WAFFO_STORE_ID: store } = env;
   const prefix = "test/" + store + "/";
   const checkout = await (await bucket.get(prefix + "checkouts/" + id))?.json();
   if (!checkout) return { result: "no_checkout" };
@@ -62,4 +66,33 @@ export async function auditCheckout(env, read) {
   }
   if (payment.refundStatus !== "none" || next.state !== "paid" || received("refund.succeeded")) return { result: "review" };
   return { result: "paid", delivery: next.delivery?.state ?? "not_queued" };
+}
+
+// Keep each page below the Worker subrequest budget, including a second query
+// for every refund and a conditional hold for each outstanding entitlement.
+export async function auditBatch(env, read, cursor) {
+  if (env.WAFFO_MODE !== "test" || !/^STO_[A-Za-z0-9]+$/.test(env.WAFFO_STORE_ID)) throw Error("Invalid scope");
+  const prefix = "test/" + env.WAFFO_STORE_ID + "/checkouts/";
+  const page = await env.REPORTS.list({ prefix, limit: 5, cursor });
+  if (page.truncated && (!page.cursor || page.cursor === cursor)) throw Error("Invalid continuation");
+  const counts = {}, attention = [];
+  for (const item of page.objects) {
+    const id = item.key.slice(prefix.length);
+    let reason = "check_failed";
+    if (item.key.startsWith(prefix) && /^hl-ev-test-[a-f0-9]{32}$/.test(id)) {
+      try {
+        const { result, delivery } = await auditReference(env, read, id);
+        if (result !== "paid") reason = result;
+        else if (delivery === "accepted") reason = "paid_accepted";
+        else if (["pending", "cancelled", "not_queued", "review"].includes(delivery)) reason = "delivery_" + delivery;
+      } catch {
+        // No provider error bodies, order identifiers or buyer data in the response.
+      }
+    }
+    counts[reason] = (counts[reason] ?? 0) + 1;
+    if (!["paid_accepted", "refunded"].includes(reason)) {
+      attention.push({ suffix: /^hl-ev-test-[a-f0-9]{32}$/.test(id) ? id.slice(-10) : null, reason });
+    }
+  }
+  return { scanned: page.objects.length, counts, attention, cursor: page.truncated ? page.cursor : null };
 }
