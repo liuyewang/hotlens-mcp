@@ -51,3 +51,20 @@ test("the individual publisher is identified consistently and the preview cannot
   assert.match(sample, /www.dzwww.com\/news\/yw\/202612\/t20261216_18394022.htm/);
   assert.doesNotMatch(sample, /<form|checkout\.|buy now/i);
 });
+
+test("editors can check the EV lead and email feedback without starting a purchase", () => {
+  const home = read("index.html");
+  assert.match(home, /href="#china-ev"/);
+  const lead = home.match(/<article id="china-ev"[^>]*>([^]*?)<\/article>/)?.[1];
+  assert.ok(lead && home.indexOf(lead) < home.indexOf('<article id="story-pack"'));
+  for (const url of ["www.seres.cn/company-news/1523.html", "www.seres.cn/company-news/1530.html",
+    "api.hotlens.ai/brief/2026-12-16/weibo/36vp9v5oauo63", "api.hotlens.ai/brief/2026-12-17/zhihu/3sf1nift71hw8"])
+    assert.ok(lead.includes('href="https://' + url + '"'), url);
+  assert.match(lead, /US\$19 once/);
+  assert.match(lead, /Sales haven’t opened/);
+  assert.doesNotMatch(lead, /<form|checkout\.|buy now/i);
+  const email = new URL(lead.match(/href="(mailto[^"]+)"/)[1].replaceAll("&#58;", ":").replaceAll("&#64;", "@").replaceAll("&amp;", "&"));
+  assert.equal(email.pathname, "support@hotlens.ai");
+  assert.match(email.searchParams.get("subject"), /China EV/);
+  assert.match(email.searchParams.get("body"), /used or skipped/);
+});
