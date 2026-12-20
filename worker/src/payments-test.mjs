@@ -1,8 +1,9 @@
 // Private sandbox only. No public checkout, production mode or user-defined products.
 import { WaffoPancake, verifyWebhook } from "@waffo/pancake-ts";
-import { applyVerifiedEvent, bindReportOrder, reconcileReportAccess } from "../../ops/lib/report-access.mjs";
+import {settle, stillPaid} from "./report-settlement.mjs";
+export {settle, stillPaid};
 import { issueReportInvite, redeemReportInvite, downloadReport } from "./report-download.mjs";
-import { deliver, queueDelivery } from "./report-mail.mjs";
+
 import { auditBatch, auditCheckout } from "./payment-audit.mjs";
 import { claimPage } from "./report-claim.mjs";
 
@@ -13,14 +14,6 @@ const reply = (status, data) => new Response(data ? JSON.stringify(data) : null,
 const prefix = env => "test/" + env.WAFFO_STORE_ID + "/";
 const createOnly = { etagDoesNotMatch: "*" };
 const productQuery = 'query ($id: String!) { me { id } onetimeProduct(id:$id) { id storeId status prices { currency priceInfo { amount } } } }';
-const lookup = `query ($id:String!, $store:String!, $pay:String!) {
-  me { id }
-  onetimeOrders(storeId:$store,limit:2,offset:0,filter:{orderMerchantExternalId:{eq:$id}}) {
-    id buyerEmail status currency orderMerchantExternalId priceSnapshot {subtotal taxAmount total currency}
-  }
-  payment(id:$pay) {id orderId orderMerchantExternalId status refundStatus snapshotAmountDetails{subtotal taxAmount total currency}}
-}`;
-
 function provider(env, diagnostic = {}) {
   diagnostic.stage = "client";
   return new WaffoPancake({
@@ -71,65 +64,6 @@ async function checkout(env, client, dry) {
   const result = await client.checkout.anonymous.create(params, { idempotencyKey: orderMerchantExternalId });
   if (new URL(result.checkoutUrl).origin !== "https://pancake.waffo.ai") throw Error("cashier");
   return reply(201, { checkoutUrl: result.checkoutUrl });
-}
-
-// One R2 conditional write records both event receipt and access. CAS losers retry
-// against the winning state, so a late payment cannot undo a refund.
-export async function settle(env, client, event, mail) {
-  if (event?.mode !== "test" || event.storeId !== env.WAFFO_STORE_ID) return reply(403);
-  if (!["order.completed", "refund.succeeded"].includes(event.eventType)) return reply(204);
-  const { orderMerchantExternalId: id, orderId, paymentId: pay } = event.data ?? {};
-  if (typeof id !== "string" || !/^hl-ev-test-[a-f0-9]{32}$/.test(id)) return reply(204);
-  if (!/^ORD_[a-zA-Z0-9_-]+$/.test(orderId) || !/^PAY_[a-zA-Z0-9_-]+$/.test(pay) ||
-      typeof event.eventId !== "string" || !event.eventId.trim()) return reply(400);
-  const bucket = env.REPORTS;
-  const checkout = await (await bucket.get(prefix(env) + "checkouts/" + id))?.json();
-  if (!checkout || checkout.orderMerchantExternalId !== id || checkout.mode !== "test" ||
-      checkout.storeId !== env.WAFFO_STORE_ID || checkout.productId !== env.EV_PRODUCT) return reply(409);
-  const key = prefix(env) + "orders/" + orderId;
-  async function acknowledge(row) {
-    if (row.state === "paid" && row.delivery?.state === "pending") {
-      await deliver(env, key, order => stillPaid(env, client, order), mail);
-    }
-    return reply(204);
-  }
-  const receipt = event.eventType + "/" + event.eventId;
-  const snapshot = await read(client, env, lookup, { id, pay, store: checkout.storeId });
-  if (snapshot.onetimeOrders?.length !== 1) return reply(503);
-  const fresh = bindReportOrder(checkout, snapshot.onetimeOrders[0], snapshot.payment);
-  for (let n = 0; n < 4; n++) {
-    const obj = await bucket.get(key);
-    const old = await obj?.json();
-    const base = old ? reconcileReportAccess(old, fresh) : fresh;
-    const receipts = base.receipts ?? [];
-    const duplicate = receipts.includes(receipt);
-    if (duplicate && base === old) return acknowledge(base);
-    const next = duplicate ? base : applyVerifiedEvent(base, event);
-    const row = queueDelivery(env, { ...next, receipts: duplicate ? receipts : [...receipts, receipt] });
-    const onlyIf = obj ? { etagMatches: obj.etag } : createOnly;
-    if (await bucket.put(key, JSON.stringify(row), { onlyIf })) return acknowledge(row);
-  }
-  return reply(503);
-}
-
-// Only query after validating the session and entitlement. A pending refund blocks
-// even a previously issued session before the final refund webhook arrives.
-export async function stillPaid(env, client, order) {
-  const key = prefix(env) + "orders/" + order.orderId;
-  const snapshot = await read(client, env, lookup, {
-    id: order.orderMerchantExternalId, pay: order.paymentId, store: env.WAFFO_STORE_ID,
-  });
-  if (snapshot.onetimeOrders?.length !== 1) return false;
-  const fresh = bindReportOrder(order, snapshot.onetimeOrders[0], snapshot.payment);
-  const obj = await env.REPORTS.get(key);
-  if (!obj) return false;
-  const current = await obj.json();
-  const reconciled = reconcileReportAccess(current, fresh);
-  const next = reconciled === current ? current : queueDelivery(env, reconciled);
-  if (next !== current) {
-    await env.REPORTS.put(key, JSON.stringify(next), { onlyIf: { etagMatches: obj.etag } });
-  }
-  return next.state === "paid" && current.sha256 === order.sha256;
 }
 
 async function endpoint(request, env) {

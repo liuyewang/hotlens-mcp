@@ -1,5 +1,5 @@
 import { bindReportOrder, reconcileReportAccess } from "../../ops/lib/report-access.mjs";
-import { queueDelivery } from "./report-mail.mjs";
+import { queueDelivery, validReference, validEmail } from "./report-mail.mjs";
 
 const transactions = `query ($id:String!, $store:String!) {
   me { id }
@@ -25,12 +25,12 @@ export async function auditCheckout(env, read) {
 
 async function auditReference(env, read, id) {
   const { REPORTS: bucket, WAFFO_STORE_ID: store } = env;
-  const prefix = "test/" + store + "/";
+  const prefix = env.WAFFO_MODE + "/" + store + "/";
   const checkout = await (await bucket.get(prefix + "checkouts/" + id))?.json();
   if (!checkout) return { result: "no_checkout" };
-  if (env.WAFFO_MODE !== "test" || checkout.mode !== "test" || checkout.storeId !== store ||
+  if (!validReference(env,id) || checkout.mode !== env.WAFFO_MODE || checkout.storeId !== store ||
       checkout.productId !== env.EV_PRODUCT || checkout.orderMerchantExternalId !== id ||
-      checkout.buyerEmail !== "hello@hotlens.ai" || checkout.subtotal !== "19.00" ||
+      (env.WAFFO_MODE === "prod" ? !checkout.verified || !validEmail(checkout.buyerEmail) : checkout.buyerEmail !== "hello@hotlens.ai") || checkout.subtotal !== "19.00" ||
       !env.EV_SHA256 || checkout.sha256 !== env.EV_SHA256) throw Error("Checkout mismatch");
   const { onetimeOrders, payments } = await read(transactions, { id, store });
   if (!Array.isArray(onetimeOrders) || !Array.isArray(payments)) throw Error("Incomplete response");
@@ -40,7 +40,7 @@ async function auditReference(env, read, id) {
   if (!order || order.status !== "completed" || payment?.status !== "succeeded") {
     return { result: payment?.status === "succeeded" || order?.status === "completed" ? "inconsistent" : "unsettled" };
   }
-  const fresh = bindReportOrder(checkout, order, payment);
+  const fresh = bindReportOrder(env.WAFFO_MODE === "prod" ? {...checkout,buyerEmail:order.buyerEmail} : checkout, order, payment);
   if (!/^ORD_[A-Za-z0-9_-]+$/.test(order.id) || !/^PAY_[A-Za-z0-9_-]+$/.test(payment.id)) throw Error("Invalid order");
   const key = prefix + "orders/" + order.id;
   const obj = await bucket.get(key);
@@ -71,15 +71,15 @@ async function auditReference(env, read, id) {
 // Keep each page below the Worker subrequest budget, including a second query
 // for every refund and a conditional hold for each outstanding entitlement.
 export async function auditBatch(env, read, cursor) {
-  if (env.WAFFO_MODE !== "test" || !/^STO_[A-Za-z0-9]+$/.test(env.WAFFO_STORE_ID)) throw Error("Invalid scope");
-  const prefix = "test/" + env.WAFFO_STORE_ID + "/checkouts/";
+  if (!["test","prod"].includes(env.WAFFO_MODE) || !/^STO_[A-Za-z0-9]+$/.test(env.WAFFO_STORE_ID)) throw Error("Invalid scope");
+  const prefix = env.WAFFO_MODE + "/" + env.WAFFO_STORE_ID + "/checkouts/";
   const page = await env.REPORTS.list({ prefix, limit: 5, cursor });
   if (page.truncated && (!page.cursor || page.cursor === cursor)) throw Error("Invalid continuation");
   const counts = {}, attention = [];
   for (const item of page.objects) {
     const id = item.key.slice(prefix.length);
     let reason = "check_failed";
-    if (item.key.startsWith(prefix) && /^hl-ev-test-[a-f0-9]{32}$/.test(id)) {
+    if (item.key.startsWith(prefix) && validReference(env,id)) {
       try {
         const { result, delivery } = await auditReference(env, read, id);
         if (result !== "paid") reason = result;
@@ -91,7 +91,7 @@ export async function auditBatch(env, read, cursor) {
     }
     counts[reason] = (counts[reason] ?? 0) + 1;
     if (!["paid_accepted", "refunded"].includes(reason)) {
-      attention.push({ suffix: /^hl-ev-test-[a-f0-9]{32}$/.test(id) ? id.slice(-10) : null, reason });
+      attention.push({ suffix: validReference(env,id) ? id.slice(-10) : null, reason });
     }
   }
   return { scanned: page.objects.length, counts, attention, cursor: page.truncated ? page.cursor : null };

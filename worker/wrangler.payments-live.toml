@@ -1,5 +1,5 @@
 name = "hotlens-payments-live"
-main = "src/payments-live.mjs"
+main = "src/payments-entry.mjs"
 compatibility_date = "2026-12-02"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
@@ -10,3 +10,9 @@ enabled = false
 
 [vars]
 WAFFO_MODE = "prod"
+EV_SHA256 = "a99c4bcc11958e98c7c8815dcbadac800dd978158308e9d2e2cac5b7282018a4"
+SALES = "open"
+
+[[r2_buckets]]
+binding = "REPORTS"
+bucket_name = "hotlens-payments-live"

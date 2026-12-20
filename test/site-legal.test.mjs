@@ -61,7 +61,9 @@ test("editors can check the EV lead and email feedback without starting a purcha
     "api.hotlens.ai/brief/2026-12-16/weibo/36vp9v5oauo63", "api.hotlens.ai/brief/2026-12-17/zhihu/3sf1nift71hw8"])
     assert.ok(lead.includes('href="https://' + url + '"'), url);
   assert.match(lead, /US\$19 once/);
-  assert.match(lead, /Sales haven’t opened/);
+  assert.ok(lead.includes('href="https://hotlens-payments-live.indie-utility-lab.workers.dev/buy"'));
+  assert.match(lead, /Full refund within 7 days/);
+  assert.doesNotMatch(lead, /Sales haven’t opened/);
   assert.doesNotMatch(lead, /<form|checkout\.|buy now/i);
   const email = new URL(lead.match(/href="(mailto[^"]+)"/)[1].replaceAll("&#58;", ":").replaceAll("&#64;", "@").replaceAll("&amp;", "&"));
   assert.equal(email.pathname, "support@hotlens.ai");

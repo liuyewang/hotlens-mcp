@@ -73,6 +73,7 @@ interface R2BucketLike extends SnapshotBucket {
 
 interface Env {
   BROWSER?: BrowserRun;
+  PAYMENT_AUDIT?: { run(): Promise<boolean> };
   BRIEFS?: {
     get(key: string, type: "json"): Promise<unknown>;
     get(key: string, type: "text"): Promise<string | null>;
@@ -1439,6 +1440,11 @@ export default {
     ctx.waitUntil((async () => {
       const now = controller.scheduledTime ?? Date.now();
       if (new Date(now).toISOString().slice(11, 16) === "15:00") {
+        if (env.PAYMENT_AUDIT) {
+          ctx.waitUntil(env.PAYMENT_AUDIT.run().then(ok => {
+            if (!ok) console.warn("Payment audit needs attention");
+          }).catch(() => console.warn("Payment audit unavailable")));
+        }
         return rebuildRecentStats(env, now);
       }
       const target = browserTarget(now);

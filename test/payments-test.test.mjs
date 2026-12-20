@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import {replaceDelivery} from "../worker/src/report-mail.mjs";
 import worker, { settle, stillPaid } from "../worker/src/payments-test.mjs";
 
 const id = "hl-ev-test-" + "1".repeat(32);
@@ -231,4 +232,37 @@ test("audit detects missing events, verifies refunds and can only suspend access
   assert.equal((await audit()).result, "refund_mismatch");
   data.payments = undefined;
   await assert.rejects(audit());
+});
+
+test("live order uses the final Waffo inbox only after independent event and order agreement",async t=>{
+  const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:"live",script:"addEventListener('fetch',()=>{})",
+    compatibilityDate:"2026-12-02",r2Buckets:["REPORTS"]}]}));
+  t.after(()=>mf.dispose());
+  const bucket=await mf.getR2Bucket("REPORTS");
+  const settings={...env,WAFFO_MODE:"prod",EV_SHA256:"hash",LIVE_ACCESS:"a".repeat(64),REPORTS:bucket,RESEND_API_KEY:"mock"};
+  const ref="hl-ev-prod-"+"a".repeat(32);
+  const buyer="final@example.org";
+  const record={mode:"prod",storeId,productId:"ev",buyerEmail:"initial@example.org",verified:true,orderMerchantExternalId:ref,
+    currency:"USD",subtotal:"19.00",sha256:"hash",file:"HotLens-EV.zip"};
+  await bucket.put("prod/STO_shop/checkouts/"+ref,JSON.stringify(record));
+  const gateway={graphql:{query:async()=>({data:{me:{id:env.WAFFO_MERCHANT_ID},
+    onetimeOrders:[{...order,buyerEmail:buyer,orderMerchantExternalId:ref}],payment:{...payment,orderMerchantExternalId:ref}}})}};
+  const event={...paid,mode:"prod",data:{...paid.data,buyerEmail:buyer,orderMerchantExternalId:ref}};
+  const messages=[];
+  const send=e=>settle(settings,gateway,e,async(_,key,job,token,to)=>{messages.push(to);return "ok"});
+  await assert.rejects(send({...event,data:{...event.data,buyerEmail:"wrong@example.org"}}));
+  assert.deepEqual(messages,[]);
+  assert.equal((await send(event)).status,204);
+  assert.equal((await send(event)).status,204);
+  assert.deepEqual(messages,[buyer]);
+  const retry=()=>replaceDelivery(settings,order.id,"c".repeat(32),()=>true,async(_,key,job,token,to)=>{messages.push(to);return "replacement"});
+  assert.equal(await retry(),true);
+  assert.equal(await retry(),true);
+  assert.deepEqual(messages,[buyer,buyer]);
+  const back={...refund,mode:"prod",data:{...refund.data,buyerEmail:buyer,orderMerchantExternalId:ref}};
+  await send(back);
+  await send(event);
+  assert.equal((await (await bucket.get("prod/STO_shop/orders/ORD_1")).json()).state,"refunded");
+  assert.equal(await retry(),false);
+  assert.deepEqual(messages,[buyer,buyer]);
 });

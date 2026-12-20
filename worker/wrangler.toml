@@ -45,3 +45,8 @@ crons = [ "0 0,1,2,3,7,8,9,12,13,14,15,16,19,20,21 * * *" ]
 # [[analytics_engine_datasets]]
 # binding = "WH_METRICS"
 # dataset = "hotlens_webhook"
+
+[[services]]
+binding = "PAYMENT_AUDIT"
+service = "hotlens-payments-live"
+entrypoint = "PaymentAudit"
