@@ -1,0 +1,12 @@
+name = "hotlens-payments-live"
+main = "src/payments-live.mjs"
+compatibility_date = "2026-12-02"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[vars]
+WAFFO_MODE = "prod"
