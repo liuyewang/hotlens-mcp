@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyVerifiedEvent, reportFor } from "../ops/lib/report-access.mjs";
+import { applyVerifiedEvent, bindReportOrder, reconcileReportAccess, reportFor } from "../ops/lib/report-access.mjs";
 
 const order = {
   mode: "test", storeId: "shop", orderId: "order", paymentId: "payment",
@@ -61,4 +61,46 @@ test("checkout, failed payment, wrong scope and mismatched or missing fields can
   }
   assert.throws(() => applyVerifiedEvent(order, { ...paid, data: { ...paid.data, taxAmount: "0" } }));
   assert.equal(reportFor({ state: "paid", file: "ev.zip" }, {}), null);
+});
+
+test("bind a server checkout to matching Waffo order and payment records before delivery", () => {
+  const checkout = {
+    mode: "test", storeId: "shop", productId: "ev", buyerEmail: reader.buyerEmail,
+    orderMerchantExternalId: "checkout", currency: "USD", subtotal: "19.00", file: "ev.zip",
+  };
+  const amount = { currency: "USD", subtotal: "19.00", taxAmount: "1.52", total: "20.52" };
+  const receipt = {
+    id: "order", buyerEmail: reader.buyerEmail, orderMerchantExternalId: "checkout",
+    currency: "USD", status: "completed", priceSnapshot: amount,
+  };
+  const payment = {
+    id: "payment", orderId: "order", orderMerchantExternalId: "checkout",
+    status: "succeeded", refundStatus: "none", snapshotAmountDetails: amount,
+  };
+  const bind = (o, p) => bindReportOrder(checkout, { ...receipt, ...o }, { ...payment, ...p });
+  assert.deepEqual(bind(), order);
+  assert.equal(reportFor(applyVerifiedEvent(bind(), paid), reader), "ev.zip");
+  for (const mismatch of [{ orderId: "different" }, { orderMerchantExternalId: "another" },
+    { id: "" }, { status: "failed" }, { snapshotAmountDetails: { ...amount, total: "9.00" } }]) {
+    assert.throws(() => bind({}, mismatch));
+  }
+  for (const mismatch of [{ buyerEmail: "other@example.org" }, { orderMerchantExternalId: "" },
+    { currency: "EUR" }, { status: "pending" }, { priceSnapshot: { ...amount, subtotal: "9.00" } }]) {
+    assert.throws(() => bind(mismatch));
+  }
+  const active = applyVerifiedEvent(bind(), paid);
+  assert.equal(reconcileReportAccess(active, bind()), active);
+  assert.throws(() => reconcileReportAccess(active, bind({}, { id: "another" })));
+  const revoked = applyVerifiedEvent(active, refund);
+  assert.equal(reconcileReportAccess(revoked, bind()), revoked);
+  // Recovery from a fresh provider read must not reissue a file during a refund.
+  for (const refundStatus of ["pending", "succeeded", undefined]) {
+    const fresh = bind({}, { refundStatus });
+    assert.equal(reportFor(applyVerifiedEvent(fresh, paid), reader), null);
+    const held = reconcileReportAccess(active, fresh);
+    assert.equal(reportFor(held, reader), null);
+    assert.equal(reconcileReportAccess(held, bind()), held);
+    assert.equal(applyVerifiedEvent(held, paid), held);
+    assert.equal(applyVerifiedEvent(held, refund).state, "refunded");
+  }
 });

@@ -52,3 +52,43 @@ export function reportFor(order, reader) {
     ["orderId", "buyerEmail", "productId"].every(key => present(order[key]) && order[key] === reader?.[key])
     ? order.file : null;
 }
+
+// Initial binding only. Never overwrite an existing entitlement with a fresh pending row.
+// Both provider reads must use the checkout's verified store and environment. The unique
+// external order ID maps to the immutable checkout and its server-selected report.
+export function bindReportOrder(checkout, order, payment) {
+  const quote = order?.priceSnapshot;
+  const charged = payment?.snapshotAmountDetails;
+  if (!["test", "prod"].includes(checkout?.mode) ||
+      !["storeId", "productId", "buyerEmail", "file", "orderMerchantExternalId"].every(k => present(checkout[k])) ||
+      !present(order?.id) || !present(payment?.id) || payment.orderId !== order.id ||
+      order.orderMerchantExternalId !== checkout.orderMerchantExternalId ||
+      payment.orderMerchantExternalId !== checkout.orderMerchantExternalId ||
+      order.buyerEmail !== checkout.buyerEmail || order.status !== "completed" || payment.status !== "succeeded" ||
+      ![order.currency, quote?.currency, charged?.currency, checkout.currency].every(c => c === "USD") ||
+      !["subtotal", "taxAmount", "total"].every(k => cents(quote[k]) === cents(charged[k])) ||
+      cents(quote.subtotal) !== cents(checkout.subtotal) || cents(quote.subtotal) <= 0 ||
+      cents(quote.subtotal) + cents(quote.taxAmount) !== cents(quote.total)) {
+    throw new Error("Order and payment do not match checkout");
+  }
+  return {
+    ...checkout, orderId: order.id, paymentId: payment.id, total: quote.total,
+    state: payment.refundStatus === "none" ? "pending" : "review",
+  };
+}
+
+// Compare an existing record with a newly bound provider snapshot. A stale read can
+// never reactivate a held or refunded purchase. Clearing a hold requires review.
+export function reconcileReportAccess(current, fresh) {
+  const keys = ["mode", "storeId", "orderId", "paymentId", "orderMerchantExternalId",
+    "buyerEmail", "productId", "file", "currency"];
+  if (!keys.every(k => present(current[k]) && current[k] === fresh[k]) ||
+      cents(current.subtotal) !== cents(fresh.subtotal) || cents(current.total) !== cents(fresh.total) ||
+      !["pending", "review"].includes(fresh.state)) {
+    throw new Error("Unexpected reconciliation snapshot");
+  }
+  if (fresh.state === "review" && ["pending", "paid"].includes(current.state)) {
+    return { ...current, state: "review" };
+  }
+  return current;
+}
