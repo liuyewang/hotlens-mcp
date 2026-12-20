@@ -3,6 +3,7 @@ import { WaffoPancake, verifyWebhook } from "@waffo/pancake-ts";
 import { applyVerifiedEvent, bindReportOrder, reconcileReportAccess } from "../../ops/lib/report-access.mjs";
 import { issueReportInvite, redeemReportInvite, downloadReport } from "./report-download.mjs";
 import { deliver, queueDelivery } from "./report-mail.mjs";
+import { auditCheckout } from "./payment-audit.mjs";
 import { claimPage } from "./report-claim.mjs";
 
 const reply = (status, data) => new Response(data ? JSON.stringify(data) : null, {
@@ -159,6 +160,10 @@ async function endpoint(request, env) {
   }
   if (!/^[a-f0-9]{64}$/.test(env.TEST_ACCESS ?? "") ||
       request.headers.get("Authorization") !== "Bearer " + env.TEST_ACCESS) return reply(404);
+  if (path === "/audit") {
+    const client = provider(env);
+    return reply(200, await auditCheckout(env, (query, vars) => read(client, env, query, vars)));
+  }
   if (path === "/check" || path === "/checkout") {
     const diagnostic = {};
     try {

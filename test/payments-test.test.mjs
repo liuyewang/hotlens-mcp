@@ -24,6 +24,7 @@ test("sandbox refuses public checkout, wrong environment and unsigned events", a
   const send = (path, settings, headers) => worker.fetch(new Request("https://test/" + path,
     { method: "POST", body: JSON.stringify(paid), headers }), settings);
   assert.equal((await send("checkout", env)).status, 404);
+  assert.equal((await send("audit", env)).status, 404);
   assert.equal((await send("check", { ...env, WAFFO_MODE: "prod" }, { Authorization: "Bearer " + env.TEST_ACCESS })).status, 404);
   assert.equal((await send("webhook", env, { "X-Waffo-Signature": "bad" })).status, 400);
   assert.equal((await settle(env, client, { ...paid, storeId: "other" })).status, 403);
@@ -184,4 +185,50 @@ test("sandbox mail transport uses fixed addresses and origin, fails closed and r
   assert.deepEqual(email.to, [buyerEmail]);
   assert.match(email.text, /https:\/\/hotlens-payments-test\.indie-utility-lab\.workers\.dev\/claim#[a-f0-9]{64}\n/);
   assert.equal((await (await bucket.get(key)).json()).delivery.receipt, "fixture-accepted");
+});
+
+test("audit detects missing events, verifies refunds and can only suspend access", async t => {
+  const { auditCheckout } = await import("../worker/src/payment-audit.mjs");
+  const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "test", script: "addEventListener('fetch',()=>{})",
+    compatibilityDate: "2026-12-02", r2Buckets: ["REPORTS"] }] }));
+  t.after(() => mf.dispose());
+  const bucket = await mf.getR2Bucket("REPORTS");
+  const settings = { ...env, REPORTS: bucket, EV_SHA256: "a".repeat(64) };
+  const key = "test/STO_shop/orders/ORD_1";
+  const checkout = { mode, storeId, buyerEmail, productId: "ev", currency: "USD", subtotal: "19.00",
+    orderMerchantExternalId: id, file: "HotLens-EV.zip", sha256: settings.EV_SHA256 };
+  const data = { onetimeOrders: [order], payments: [{ ...payment }] };
+  const row = { paymentId: payment.id, status: "succeeded", orderMerchantExternalId: id,
+    pspAmountDetails: { currency: "USD", amount: price.total } };
+  const audit = () => auditCheckout(settings, async (_, vars) => {
+    if (vars.pay) {
+      assert.equal(vars.pay, payment.id);
+      return { refunds: [row] };
+    }
+    assert.deepEqual(vars, { id, store: storeId });
+    return data;
+  });
+  assert.equal((await audit()).result, "no_checkout");
+  await bucket.put("test/STO_shop/checkouts/" + id, JSON.stringify(checkout));
+  assert.equal((await audit()).result, "missing_payment_event");
+  assert.equal(await bucket.get(key), null);
+  await settle(settings, client, paid);
+  assert.equal((await audit()).result, "paid");
+  data.payments.push(payment);
+  assert.equal((await audit()).result, "ambiguous");
+  data.payments.pop();
+  data.payments[0].refundStatus = "refunded";
+  assert.equal((await audit()).result, "missing_refund_event");
+  assert.equal((await (await bucket.get(key)).json()).state, "review");
+  data.payments[0].refundStatus = "none";
+  assert.equal((await audit()).result, "review");
+  await settle(settings, client, refund);
+  data.payments[0].refundStatus = "refunded";
+  const verified = await audit();
+  assert.equal(verified.result, "refunded");
+  assert.equal(JSON.stringify(verified).includes(buyerEmail), false);
+  row.pspAmountDetails.amount = "1.00";
+  assert.equal((await audit()).result, "refund_mismatch");
+  data.payments = undefined;
+  await assert.rejects(audit());
 });
