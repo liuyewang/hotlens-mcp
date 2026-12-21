@@ -56,6 +56,11 @@ try {
   }));
   assert.equal(client.getServerVersion().name, pkg.name);
   assert.equal(client.getServerVersion().version, manifest.version);
+  if (manifest.version === pkg.version) {
+    const listing = JSON.parse(readFileSync(join(root, "server.json"), "utf8"));
+    assert.equal(client.getServerVersion().websiteUrl, listing.websiteUrl);
+    assert.deepEqual(client.getServerVersion().icons, listing.icons);
+  }
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(t => t.name).sort(),
     ["cross_platform_view", "explain_topic", "get_history", "list_boards", "list_hot_topics"]);

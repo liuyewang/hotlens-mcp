@@ -44,3 +44,19 @@ test("every page uses the same versioned tab icon as the homepage", () => {
   for (const name of readdirSync(site).filter(n => n.endsWith(".html")))
     assert.deepEqual(icons(name), home, name);
 });
+
+test("home screen and private checkout pages use the public HotLens icons",async()=>{
+  const site = new URL("../site/", import.meta.url);
+  const links = html => html.match(/<link rel="(?:apple-touch-icon|icon)"[^>]*>/g);
+  const expected = links(readFileSync(new URL("index.html",site),"utf8"));
+  assert.equal(expected.length,2);
+  for(const name of readdirSync(site).filter(n=>n.endsWith(".html")))
+    assert.deepEqual(links(readFileSync(new URL(name,site),"utf8")),expected,name);
+  const {purchasePage}=await import("../worker/src/report-purchase.mjs");
+  const {claimPage}=await import("../worker/src/report-claim.mjs");
+  for(const res of [purchasePage(false),purchasePage(true),claimPage(new Request("https://payments.test/claim"))]){
+    assert.equal(res.headers.get("referrer-policy"),"no-referrer");
+    assert.match(res.headers.get("content-security-policy"),/img-src https:\/\/hotlens\.ai\/favicon\.svg https:\/\/hotlens\.ai\/apple-touch-icon\.png;/);
+    assert.deepEqual(links(await res.text()),expected.map(l=>l.replace('href="/','href="https://hotlens.ai/')));
+  }
+});

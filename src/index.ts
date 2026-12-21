@@ -26,6 +26,9 @@ const VERSION: string = (() => {
 const server = new McpServer({
   name: "hotlens-mcp",
   version: VERSION,
+  title: "HotLens MCP",
+  websiteUrl: "https://hotlens.ai",
+  icons: [{ src: "https://hotlens.ai/apple-touch-icon.png?v=2", mimeType: "image/png", sizes: ["180x180"] }],
 });
 
 registerListHotTopics(server);

@@ -1,19 +1,23 @@
 # HotLens MCP
 
+[![HotLens · The China Brief — Chinese trends in English, with original sources](https://hotlens.ai/og.png?v=2)](https://hotlens.ai/)
+
 [![npm version](https://img.shields.io/npm/v/hotlens-mcp.svg)](https://www.npmjs.com/package/hotlens-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.liuyewang%2Fhotlens--mcp-blue)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.liuyewang%2Fhotlens-mcp/versions/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/liuyewang/hotlens-mcp/blob/main/LICENSE)
 [![Glama tool rating](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp/badges/score.svg)](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp)
 
-**Follow Chinese trending topics in English and check the original sources.**
+**Find a story in China’s rankings, check the Chinese headline and cite the source.**
+
+Public reads work without an API key. Use the English brief for selected stories or ask your MCP client for original rankings and capture times. A model key is optional for on-demand explanations.
 
 34 Chinese boards, a free English daily brief, and optional BYOK explanations.
 
 [Read the latest English brief](https://hotlens.ai/#brief) · [Subscribe via RSS](https://hotlens.ai/#follow) · [Browse original headlines](https://hotlens.ai/boards) · [Get the brief as JSON](https://api.hotlens.ai/brief)
 
-**Covering China’s EV market?** [Compare battery rental and outright pricing on the NIO ET5T](https://hotlens.ai/china-ev). [Check the AITO M7 price change and first-hour orders](examples/aito-m7.md). Compare two Seres announcements with the Chinese headlines and recheck both rankings using Python.
+**For automotive creators** · [Compare battery rental and outright pricing on the NIO ET5T](https://hotlens.ai/china-ev). [Check the AITO M7 price change and first-hour orders](https://github.com/liuyewang/hotlens-mcp/blob/main/examples/aito-m7.md). Compare two Seres announcements with the Chinese headlines and recheck both rankings using Python.
 
-**Planning a story for a US audience?** [Read a free sample about delivery riders in Wuhan](https://hotlens.ai/#story-pack). Compare the Chinese interviews with the Weibo ranking, then use the suggested questions to plan your own reporting. The five-story PDF and CSV source list are in preview. The daily brief, public API and MCP remain free.
+**For newsletter writers** · [Read a free sample about delivery riders in Wuhan](https://hotlens.ai/#story-pack). Compare the Chinese interviews with the Weibo ranking, then use the suggested questions to plan your own reporting. The five-story PDF and CSV source list are in preview. The daily brief, public API and MCP remain free.
 
 [Set up MCP](#quick-start) · [Get English in your client](#first-english-brief) · [Python](#weibo-hot-search-in-python) · [n8n](#filter-bilingual-headlines-in-n8n) · [Cite HotLens](#how-to-cite-hotlens)
 
@@ -54,7 +58,7 @@ the dated edition. A ranking alone cannot verify a headline’s claims.
 
 ### Checking HotLens on Glama
 
-Browse the five tools and their ratings on [Glama](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp). Its setup guide may show older options. **No TopHub key is needed for public reads.** Leave that field blank. The npm 0.11.0 client no longer accepts `toutiao` or `wechat` as platform names. For WeChat Official Accounts, use the board ID below.
+Browse the five tools and their ratings on [Glama](https://glama.ai/mcp/servers/liuyewang/hotlens-mcp). Its setup guide may show older options. **No TopHub key is needed for public reads.** Leave that field blank. Since 0.11.0 the client no longer accepts `toutiao` or `wechat` as platform names. For WeChat Official Accounts, use the board ID below.
 
 Follow the [quick start](#quick-start) to run the tools locally. Check the [official MCP Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.liuyewang%2Fhotlens-mcp/versions/latest) for the published package and optional settings.
 
@@ -77,7 +81,7 @@ Use an empty directory without a `.env` file, a fresh Python 3.12 environment an
 
 ```bash
 python -m pip install mcp==2.3.0
-npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.0
+npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.1
 ```
 
 Save this as `check_zhihu.py` in that directory and run `python check_zhihu.py`.
@@ -116,7 +120,7 @@ This example uses [ToolCollection.from_mcp](https://huggingface.co/docs/smolagen
 
 ```bash
 python -m pip install 'smolagents[mcp]==1.26.0' mcpadapt==0.1.20 mcp==1.30.0
-npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.0
+npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.1
 ```
 
 Save the following as `check_bilibili.py` and run `python check_bilibili.py`. The trust flag starts the local HotLens package. Review the command before using a different server.
@@ -193,11 +197,11 @@ Add this to your MCP client config:
 On a first run, `npx` may still be downloading dependencies when the client stops waiting. If the timeout happens during startup, install the published server in an empty directory you can keep. With Node.js 24 LTS on your PATH, run these commands in that directory in macOS Terminal or a Linux shell.
 
 ```bash
-npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.0
+npm --prefix . install --ignore-scripts --no-fund --no-audit --save-exact hotlens-mcp@0.11.1
 node -p 'JSON.stringify({mcpServers:{hotlens:{command:process.execPath,args:[require.resolve("hotlens-mcp")]}}},null,2)'
 ```
 
-The second command prints JSON with absolute paths for this computer. In clients that use `mcpServers`, replace only the `hotlens` entry and restart the client. Keep the directory in place. Rerun the second command if you move it or change Node installations. This pins version 0.11.0 until you update it. To return to automatic startup through `npx`, restore the configuration above.
+The second command prints JSON with absolute paths for this computer. In clients that use `mcpServers`, replace only the `hotlens` entry and restart the client. Keep the directory in place. Rerun the second command if you move it or change Node installations. This pins version 0.11.1 until you update it. To return to automatic startup through `npx`, restore the configuration above.
 
 Check that five tools appear. This setup skips npm during startup. Fetching rankings still requires internet access. If tools are already visible and only the ranking request times out, check [board availability](https://hotlens.ai/boards) first.
 
@@ -325,7 +329,7 @@ Use the original wording. For example, search for `充电宝` to compare [two di
 
 Each matching row gives the highest-ranked matching title. `platforms_silent` means no title matched in the rows scanned. `platforms_unavailable` lists sources that failed. Neither tells you how people feel about the topic.
 
-**Version note.** npm 0.11.0 can match short terms within longer words, such as `US` in `house`. Check the returned title. The repository build matches two-letter Latin abbreviations as whole terms, so search for `OpenAI` separately from `AI`. It also reports `scanned` and `matches` per source. A failed source has zero scanned titles and an unknown match count (`null`).
+**Version note.** npm 0.11.0 can match short terms within longer words, such as `US` in `house`. Check the returned title. Version 0.11.1 matches two-letter Latin abbreviations as whole terms, so search for `OpenAI` separately from `AI`. It also reports `scanned` and `matches` per source. A failed source has zero scanned titles and an unknown match count (`null`).
 
 **Three rankings, two questions and one video.** Open [the December 14 brief](https://hotlens.ai/?brief=2026-12-14#brief) and search for `流浪地球3` (The Wandering Earth 3). The seven-day window includes the December 10 edition. On December 9 at 22:00 Beijing time, the two boards were captured about 19 seconds apart.
 
@@ -423,7 +427,7 @@ Check `date` and `age_days` on the brief. To read another board, replace `Kqndgx
 
 **Find a past headline.** Open [the brief](https://hotlens.ai/#brief), choose an end date and select Search beside the date. Try `Natural High` or `现在就出发` with December 16, 2026 selected. Search covers up to seven calendar days of selected headlines and English notes. It keeps appearances on different dates separate. Open a result to check the original wording, rank and capture time.
 
-**Verify one citation without JavaScript.** The reader’s Cite button copies both a [web link](https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story) and [single-story JSON](https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v). The JSON path uses the web link’s `brief`, `board` and `story` values in that order. If a browser or agent sorts the query parameters, read each value by name. In hotlens-mcp 0.11.0, pass the single-story JSON URL as `story_url` to avoid an error with reordered web links. Check `scope: "story"` and read `boards[0].items[0]`. A 404 means the record could not be uniquely located. Retry a 503 later.
+**Verify one citation without JavaScript.** The reader’s Cite button copies both a [web link](https://hotlens.ai/?brief=2026-12-14&board=weibo&story=4ruyi5k27p8v#story) and [single-story JSON](https://api.hotlens.ai/brief/2026-12-14/weibo/4ruyi5k27p8v). The JSON path uses the web link’s `brief`, `board` and `story` values in that order. If a browser or agent sorts the query parameters, read each value by name. Version 0.11.1 accepts reordered web links. In hotlens-mcp 0.11.0, pass the single-story JSON URL as `story_url` to avoid an error with reordered web links. Check `scope: "story"` and read `boards[0].items[0]`. A 404 means the record could not be uniquely located. Retry a 503 later.
 
 The public JSON includes `story_url` for individual entries that can be uniquely identified. It opens the bilingual story in its dated edition. Keep `url` as the platform source, which may be a changing search results page. If `story_url` is missing, cite the dated edition with the original title, platform and rank. Two different Weibo entries in the December 2 edition carry rank 8, one about [Hong Kong](https://api.hotlens.ai/brief/2026-12-02/weibo/3i6jixqyekxg6) and one about [Harbin](https://api.hotlens.ai/brief/2026-12-02/weibo/14dtu31n9ph2p). A lookup by rank alone can return the wrong story. Version 0.11.0 of MCP passes this field through in public brief mode.
 

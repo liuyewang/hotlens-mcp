@@ -3,18 +3,21 @@
   "name": "io.github.liuyewang/hotlens-mcp",
   "title": "HotLens MCP",
   "websiteUrl": "https://hotlens.ai",
+  "icons": [
+    { "src": "https://hotlens.ai/apple-touch-icon.png?v=2", "mimeType": "image/png", "sizes": ["180x180"] }
+  ],
   "repository": {
     "url": "https://github.com/liuyewang/hotlens-mcp",
     "source": "github",
     "id": "1480296681"
   },
   "description": "34 Chinese boards, a free English daily brief, and optional BYOK explanations.",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "hotlens-mcp",
-      "version": "0.11.0",
+      "version": "0.11.1",
       "transport": {
         "type": "stdio"
       },

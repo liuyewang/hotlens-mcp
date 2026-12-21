@@ -8,7 +8,7 @@ export function claimPage(request) {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "X-Robots-Tag": "noindex, nofollow",
-    "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
+    "Content-Security-Policy": `default-src 'none'; img-src https://hotlens.ai/favicon.svg https://hotlens.ai/apple-touch-icon.png; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
   };
   if (url.protocol !== "https:" || url.pathname !== "/claim" || url.search || request.method !== "GET") {
     return new Response(null, { status: 404, headers });
@@ -16,6 +16,8 @@ export function claimPage(request) {
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Get your report · HotLens</title>
+<link rel="icon" href="https://hotlens.ai/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="https://hotlens.ai/apple-touch-icon.png?v=2">
 <style nonce="${nonce}">
 *{box-sizing:border-box}body{margin:0;color:#101d34;background:#f3f7fb;font:17px/1.55 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
 main,footer{width:min(100% - 32px,540px);margin:auto}

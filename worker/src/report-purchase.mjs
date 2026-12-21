@@ -65,6 +65,8 @@ export function purchasePage(confirm) {
   const nonce = crypto.randomUUID();
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>China EV Intelligence · HotLens</title>
+<link rel="icon" href="https://hotlens.ai/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="https://hotlens.ai/apple-touch-icon.png?v=2">
 <style nonce="${nonce}">body{margin:7vh auto;padding:0 22px;max-width:480px;color:#142843;font:17px/1.5 system-ui}a{color:#1058b4}h1{line-height:1.14}input,button{box-sizing:border-box;display:block;width:100%;border-radius:12px;padding:14px;font:inherit;margin:10px 0;border:1px solid #8397b2}button{background:#1058b4;color:white;cursor:pointer}button:disabled{opacity:.6}small{display:block;margin:22px 0}</style>
 <main><a href="https://hotlens.ai/china-ev">HotLens</a> · December 21, 2026
 <h1>China EV Intelligence</h1>
@@ -100,5 +102,5 @@ document.querySelector("form").onsubmit=async e=>{
  if(!confirming)button.disabled=false;
 };
 </script></html>`,{headers:{"Content-Type":"text/html;charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer",
-    "X-Robots-Tag":"noindex","Content-Security-Policy":`default-src 'none'; connect-src 'self'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`}});
+    "X-Robots-Tag":"noindex","Content-Security-Policy":`default-src 'none'; img-src https://hotlens.ai/favicon.svg https://hotlens.ai/apple-touch-icon.png; connect-src 'self'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`}});
 }

@@ -34,6 +34,9 @@ export function releaseFiles() {
   for (const name of ["llms.txt", "openapi.json", "robots.txt", "sitemap.xml", "sitemap.css", "boards-manifest.json"]) {
     add(new URL("/" + name, origin));
   }
+  for (const path of ["/favicon.svg?v=2", "/apple-touch-icon.png?v=2", "/og.png?v=2"]) {
+    add(new URL(path, origin));
+  }
   return files;
 }
 
