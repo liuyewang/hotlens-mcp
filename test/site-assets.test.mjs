@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,4 +33,14 @@ test("changing a nested dependency refreshes only the relevant entries", t => {
   assert.deepEqual(apply(), ["brief.js", "index.html"]);
   write("key.js", 'import "./brief.js";');
   assert.throws(() => assetUpdates(root), /Circular/);
+});
+
+test("every page uses the same versioned tab icon as the homepage", () => {
+  const site = new URL("../site/", import.meta.url);
+  const icons = name => readFileSync(new URL(name, site), "utf8").match(/<link rel="icon"[^>]*>/g);
+  const home = icons("index.html");
+  assert.equal(home?.length, 1);
+  assert.match(home[0], /favicon\.svg\?v=.+?"/);
+  for (const name of readdirSync(site).filter(n => n.endsWith(".html")))
+    assert.deepEqual(icons(name), home, name);
 });
