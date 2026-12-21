@@ -11,7 +11,7 @@
 
 [Read the latest English brief](https://hotlens.ai/#brief) · [Subscribe via RSS](https://hotlens.ai/#follow) · [Browse original headlines](https://hotlens.ai/boards) · [Get the brief as JSON](https://api.hotlens.ai/brief)
 
-**Covering China’s EV market?** [Check the AITO M7 price change and first-hour orders](examples/aito-m7.md). Compare two Seres announcements with the Chinese headlines and recheck both rankings using Python.
+**Covering China’s EV market?** [Compare battery rental and outright pricing on the NIO ET5T](https://hotlens.ai/china-ev). [Check the AITO M7 price change and first-hour orders](examples/aito-m7.md). Compare two Seres announcements with the Chinese headlines and recheck both rankings using Python.
 
 **Planning a story for a US audience?** [Read a free sample about delivery riders in Wuhan](https://hotlens.ai/#story-pack). Compare the Chinese interviews with the Weibo ranking, then use the suggested questions to plan your own reporting. The five-story PDF and CSV source list are in preview. The daily brief, public API and MCP remain free.
 

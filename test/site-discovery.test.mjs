@@ -546,7 +546,7 @@ test("BYD readers can copy source notes and privately answer the price question"
   assert.ok(page.includes("Copy script and sources"));
   assert.ok(page.includes('id="script-note" readonly'));
   assert.ok(page.includes('role="status"'));
-  assert.ok(page.includes("US$19") && page.includes('href="/#issue-heading"'));
+  assert.ok(page.includes("US$19") && page.includes('href="/china-ev"'));
   const mail = page.match(/href="(mailto&#58;support&#64;hotlens.ai\?[^"]+)"/)?.[1];
   const draft = new URL(mail.replace("&#58;", ":").replace("&#64;", "@").replaceAll("&amp;", "&"));
   assert.equal(draft.pathname, "support@hotlens.ai");

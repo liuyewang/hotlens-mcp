@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { liveOrigin, validEmail } from "./report-mail.mjs";
 
-export const file = "HotLens-EV-Reporting-Guide-2026-12-17.zip";
+import { file } from "./report-editions.mjs";
 export const prefix = env => "prod/" + env.WAFFO_STORE_ID + "/";
 const random = () => crypto.randomUUID().replaceAll("-", "");
 const hash = (env, value) => createHmac("sha256",env.LIVE_ACCESS).update(value).digest("hex");
@@ -33,10 +33,10 @@ export async function invite(env, email, ip, send = sendText) {
       !await limit(env,"day/"+new Date(now).toISOString().slice(0,10),25)) return 429;
   const token = random()+random();
   const key = hash(env,"purchase/"+token);
-  const row = { email:email.toLowerCase(), expires:now+900000, product:env.EV_PRODUCT };
+  const row = { email:email.toLowerCase(), expires:now+900000, sha256:env.EV_SHA256, product:env.EV_PRODUCT };
   if (!await env.REPORTS.put("verify/"+key,JSON.stringify(row),once)) throw Error("Reservation");
   await send(env,email,"Confirm your email for HotLens China EV Intelligence",
-    "No payment has been taken. Continue to the US$19 one-time checkout (plus applicable tax) for the December 17, 2026 reporting guide. This link expires in 15 minutes.\n\n"+
+    "No payment has been taken. Continue to the US$19 one-time checkout (plus applicable tax) for the December 21, 2026 reporting guide. This link expires in 15 minutes.\n\n"+
     liveOrigin+"/confirm#"+token+"\n\nIf you did not request this, ignore this email. Questions? support@hotlens.ai",key);
   return 202;
 }
@@ -47,7 +47,7 @@ export async function startOrder(env, client, token) {
   const key = "verify/"+hash(env,"purchase/"+token);
   const obj = await bucket.get(key);
   const row = await obj?.json();
-  if (!row || row.expires <= Date.now() || row.product !== env.EV_PRODUCT || !validEmail(row.email)) return null;
+  if (!row || row.expires <= Date.now() || row.sha256 !== env.EV_SHA256 || row.product !== env.EV_PRODUCT || !validEmail(row.email)) return null;
   const id = "hl-ev-prod-"+random();
   if (!await bucket.put(key,"{}",{onlyIf:{etagMatches:obj.etag}})) return null;
   const params = { productId:env.EV_PRODUCT, currency:"USD", language:"en", buyerEmail:row.email,
@@ -66,9 +66,9 @@ export function purchasePage(confirm) {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>China EV Intelligence · HotLens</title>
 <style nonce="${nonce}">body{margin:7vh auto;padding:0 22px;max-width:480px;color:#142843;font:17px/1.5 system-ui}a{color:#1058b4}h1{line-height:1.14}input,button{box-sizing:border-box;display:block;width:100%;border-radius:12px;padding:14px;font:inherit;margin:10px 0;border:1px solid #8397b2}button{background:#1058b4;color:white;cursor:pointer}button:disabled{opacity:.6}small{display:block;margin:22px 0}</style>
-<main><a href="https://hotlens.ai/#china-ev">HotLens</a> · December 17, 2026
+<main><a href="https://hotlens.ai/china-ev">HotLens</a> · December 21, 2026
 <h1>China EV Intelligence</h1>
-<p>Five story leads on AITO, BYD, Aion, Zeekr and NIO. Get 15 interview questions, Chinese search terms and six source links in a five-page PDF and CSV worksheet. AI-assisted, in English.</p>
+<p>Five story leads on NIO, DENZA, AITO, BYD and Zeekr. Get 15 interview questions, Chinese search terms and eight source links in a five-page PDF and CSV worksheet. AI-assisted, in English.</p>
 <p><strong>US$19 once</strong> plus applicable tax. No subscription. Full refund within 7 days of purchase.</p>
 <p>Waffo handles payment. After confirmation, we send the final email address on your Waffo order a private ZIP download link valid for 30 minutes. Contact support for a new link.</p>
 <form>${confirm ? "" : '<label>Email for checkout and delivery<input type="email" required autocomplete="email" maxlength="64"></label>'}

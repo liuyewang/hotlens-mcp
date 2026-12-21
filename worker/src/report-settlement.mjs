@@ -1,3 +1,4 @@
+import { matchesEdition } from "./report-editions.mjs";
 import { validReference, validEmail } from "./report-mail.mjs";
 import { applyVerifiedEvent, bindReportOrder, reconcileReportAccess } from "../../ops/lib/report-access.mjs";
 import { deliver, queueDelivery } from "./report-mail.mjs";
@@ -33,7 +34,7 @@ export async function settle(env, client, event, mail) {
   const bucket = env.REPORTS;
   const checkout = await (await bucket.get(prefix(env) + "checkouts/" + id))?.json();
   if (!checkout || checkout.orderMerchantExternalId !== id || checkout.mode !== env.WAFFO_MODE ||
-      checkout.storeId !== env.WAFFO_STORE_ID || checkout.productId !== env.EV_PRODUCT || (env.WAFFO_MODE === "prod" && (!checkout.verified || checkout.sha256 !== env.EV_SHA256 || checkout.subtotal !== "19.00"))) return reply(409);
+      checkout.storeId !== env.WAFFO_STORE_ID || checkout.productId !== env.EV_PRODUCT || (env.WAFFO_MODE === "prod" && (!checkout.verified || !matchesEdition(env,checkout) || checkout.subtotal !== "19.00"))) return reply(409);
   const key = prefix(env) + "orders/" + orderId;
   async function acknowledge(row) {
     if (row.state === "paid" && row.delivery?.state === "pending") {

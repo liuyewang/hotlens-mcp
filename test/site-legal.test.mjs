@@ -70,3 +70,15 @@ test("editors can check the EV lead and email feedback without starting a purcha
   assert.match(email.searchParams.get("subject"), /China EV/);
   assert.match(email.searchParams.get("body"), /used or skipped/);
 });
+
+test("EV landing, free sample and live checkout describe one edition",async()=>{
+  const {purchasePage}=await import("../worker/src/report-purchase.mjs");
+  const page=read("china-ev.html");
+  for(const html of [page,read("index.html"),await purchasePage(false).text()]){
+    for(const term of ["December 21, 2026","US$19","15 interview questions","eight source links","Full refund within 7 days"])
+      assert.ok(html.includes(term),term);
+  }
+  assert.equal(page.match(/class="item"/g).length,5);
+  assert.ok(page.includes('href="https://www.ithome.com/1/044/602.htm"'));
+  assert.ok(page.includes('href="https://hotlens-payments-live.indie-utility-lab.workers.dev/buy"'));
+});

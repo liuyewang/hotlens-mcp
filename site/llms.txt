@@ -4,6 +4,8 @@
 
 ## Read in English
 
+- [China EV reporting guide](https://hotlens.ai/china-ev) includes a free NIO pricing example. The dated PDF and CSV are sold separately as a single package.
+
 - [BYD Flash Charging station count](https://hotlens.ai/byd-flash-charging-stations) compares a national station count with the equipment at one flagship. Cite the two linked Chinese originals and keep the August 2026 date.
 - [AITO M7 source sheet (CSV)](https://hotlens.ai/aito-m7-sources-2026-12.csv) for the [December 2026 EV sample](https://hotlens.ai/#china-ev). Cite the linked originals. Starting prices do not establish buyer savings. Rankings do not verify sales.
 - [Latest English brief](https://hotlens.ai/#brief) for readers. If direct JSON retrieval fails, follow “Latest brief (JSON)” on the homepage. The static archive example is dated. If retrieval fails or the edition differs from the requested date, say so and ask for a pasted citation or the [Weibo prompt with sources](https://hotlens.ai/#assistant-prompt).

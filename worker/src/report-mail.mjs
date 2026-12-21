@@ -1,3 +1,4 @@
+import { matchesEdition } from "./report-editions.mjs";
 import { createHmac } from "node:crypto";
 import { issueReportInvite } from "./report-download.mjs";
 
@@ -21,7 +22,7 @@ function allowed(env,order) {
       order.productId !== env.EV_PRODUCT || !env.RESEND_API_KEY) return false;
   if (order.mode === "test") return order.orderMerchantExternalId === env.TEST_ORDER && order.buyerEmail === recipient;
   return order.mode === "prod" && order.verified === true && validReference(env,order.orderMerchantExternalId) &&
-    validEmail(order.buyerEmail) && order.sha256 === env.EV_SHA256 && order.subtotal === "19.00";
+    validEmail(order.buyerEmail) && matchesEdition(env,order) && order.subtotal === "19.00";
 }
 
 export function queueDelivery(env, order) {
@@ -37,7 +38,7 @@ async function send(env, key, delivery, token, buyer) {
   const link = (live ? liveOrigin + "/claim#" : claim) + token;
   const text = [
     live ? "HotLens · One-time purchase · Full refund within 7 days" : "HotLens sandbox order · No real charge",
-    "Your China EV Intelligence report for December 17, 2026 is ready.",
+    "Your China EV Intelligence report is ready.",
     "The ZIP includes the five-page PDF and the CSV source sheet.",
     "Open this private link, then confirm to claim your report. It expires 30 minutes after issue.",
     link,

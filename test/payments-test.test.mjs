@@ -243,7 +243,7 @@ test("live order uses the final Waffo inbox only after independent event and ord
   const ref="hl-ev-prod-"+"a".repeat(32);
   const buyer="final@example.org";
   const record={mode:"prod",storeId,productId:"ev",buyerEmail:"initial@example.org",verified:true,orderMerchantExternalId:ref,
-    currency:"USD",subtotal:"19.00",sha256:"hash",file:"HotLens-EV.zip"};
+    currency:"USD",subtotal:"19.00",sha256:"hash",file:"HotLens-EV-Reporting-Guide-2026-12-21.zip"};
   await bucket.put("prod/STO_shop/checkouts/"+ref,JSON.stringify(record));
   const gateway={graphql:{query:async()=>({data:{me:{id:env.WAFFO_MERCHANT_ID},
     onetimeOrders:[{...order,buyerEmail:buyer,orderMerchantExternalId:ref}],payment:{...payment,orderMerchantExternalId:ref}}})}};

@@ -12,7 +12,7 @@ const shop = "b9fc881d179a07fb57de24fa254018ae2570fbde68d7c17e5a27453e6409ef39";
 const query = `query($store:String!){
   me { id }
   onetimeProducts(storeId:$store,limit:10,offset:0) {
-    id status prices {currency priceInfo {amount taxCategory}}
+    id name status prices {currency priceInfo {amount taxCategory}}
   }
 }`;
 
@@ -44,13 +44,13 @@ async function read(env,client,query,variables) {
   return data;
 }
 
-async function inspect(env,client) {
+export async function inspect(env,client) {
   const {onetimeProducts:products} = await read(env,client,query,{store:env.WAFFO_STORE_ID});
   const product = products.find(p => p.id === env.EV_PRODUCT);
   const usd = product?.prices.find(p => p.currency === "USD");
   const file = await env.REPORTS.get(prefix(env)+"files/"+env.EV_SHA256);
   const intact = !!file && file.size < 8388608 && digest(new Uint8Array(await file.arrayBuffer())) === env.EV_SHA256;
-  const ready = intact && !!env.RESEND_API_KEY && product?.status === "active" &&
+  const ready = intact && product?.name === "China EV Intelligence — December 21, 2026" && !!env.RESEND_API_KEY && product?.status === "active" &&
     product.prices.length === 1 && usd?.priceInfo.amount === "19.00" && usd.priceInfo.taxCategory === "digital_goods";
   return {checkout: ready && env.SALES === "open", ready, intact, productsOnFirstPage:products.length};
 }

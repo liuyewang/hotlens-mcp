@@ -10,7 +10,7 @@ enabled = false
 
 [vars]
 WAFFO_MODE = "prod"
-EV_SHA256 = "a99c4bcc11958e98c7c8815dcbadac800dd978158308e9d2e2cac5b7282018a4"
+EV_SHA256 = "412bca1f20a0558b741f328439d9033276ef0d14f8af14f8daca2493c91d70bc"
 SALES = "open"
 
 [[r2_buckets]]

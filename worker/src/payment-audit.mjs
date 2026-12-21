@@ -1,3 +1,4 @@
+import { matchesEdition } from "./report-editions.mjs";
 import { bindReportOrder, reconcileReportAccess } from "../../ops/lib/report-access.mjs";
 import { queueDelivery, validReference, validEmail } from "./report-mail.mjs";
 
@@ -31,7 +32,7 @@ async function auditReference(env, read, id) {
   if (!validReference(env,id) || checkout.mode !== env.WAFFO_MODE || checkout.storeId !== store ||
       checkout.productId !== env.EV_PRODUCT || checkout.orderMerchantExternalId !== id ||
       (env.WAFFO_MODE === "prod" ? !checkout.verified || !validEmail(checkout.buyerEmail) : checkout.buyerEmail !== "hello@hotlens.ai") || checkout.subtotal !== "19.00" ||
-      !env.EV_SHA256 || checkout.sha256 !== env.EV_SHA256) throw Error("Checkout mismatch");
+      !matchesEdition(env,checkout)) throw Error("Checkout mismatch");
   const { onetimeOrders, payments } = await read(transactions, { id, store });
   if (!Array.isArray(onetimeOrders) || !Array.isArray(payments)) throw Error("Incomplete response");
   if (!onetimeOrders.length && !payments.length) return { result: "no_order_observed" };
