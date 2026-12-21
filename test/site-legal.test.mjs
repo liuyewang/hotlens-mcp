@@ -82,3 +82,18 @@ test("EV landing, free sample and live checkout describe one edition",async()=>{
   assert.ok(page.includes('href="https://www.ithome.com/1/044/602.htm"'));
   assert.ok(page.includes('href="https://hotlens-payments-live.indie-utility-lab.workers.dev/buy"'));
 });
+
+test("NIO worksheet compares battery options within each trim",()=>{
+  const path="nio-et5t-prices-2026-12.csv";
+  assert.ok(read("china-ev.html").includes('href="/'+path+'" download'));
+  const rows=read(path).trim().split(/\r?\n/).slice(1);
+  assert.equal(rows.length,3);
+  for(const row of rows){
+    const [date,zh,en,rental,purchase,gap,source]=row.split(",");
+    assert.equal(date,"2026-12-19");
+    assert.ok(zh && en);
+    assert.equal(Number(purchase)-Number(rental),108000);
+    assert.equal(Number(gap),108000);
+    assert.equal(source,"https://www.ithome.com/1/044/602.htm");
+  }
+});

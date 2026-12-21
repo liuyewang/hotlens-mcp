@@ -92,3 +92,10 @@ test("a stale Waffo title blocks checkout even at the correct price", async()=>{
   product.name="China EV Intelligence — December 21, 2026";
   assert.equal((await inspect(env,client)).checkout,true);
 });
+
+test("an expired checkout offers a fresh email without forwarding the old token",async()=>{
+  const html=await purchasePage(true).text();
+  assert.match(html,/<a href="\/buy">Request a new checkout link<\/a>/);
+  assert.match(html,/r.status===410/);
+  assert.doesNotMatch(html,/href="\/buy[#?]/);
+});

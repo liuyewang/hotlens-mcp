@@ -74,19 +74,28 @@ export function purchasePage(confirm) {
 <form>${confirm ? "" : '<label>Email for checkout and delivery<input type="email" required autocomplete="email" maxlength="64"></label>'}
 <button disabled>${confirm?"Continue to Waffo":"Email me a checkout link"}</button></form>
 <noscript>Enable JavaScript to continue.</noscript><p role="status"></p>
+${confirm ? '<p id="restart" hidden><a href="/buy">Request a new checkout link</a></p>' : ""}
 <small>By continuing you accept the <a href="https://hotlens.ai/terms">Terms of Service</a>. <a href="https://hotlens.ai/privacy">Privacy Policy</a> · <a href="mailto:support@hotlens.ai">support@hotlens.ai</a></small></main>
 <script nonce="${nonce}">
 const token=location.hash.slice(1),confirming=${confirm},button=document.querySelector("button"),msg=document.querySelector("[role=status]");
 history.replaceState(null,"",location.pathname);
 button.disabled=confirming&&!/^[a-f0-9]{64}$/.test(token);
-if(button.disabled)msg.textContent="Open the original link in your email.";
+if(button.disabled){
+ msg.textContent="Open the full link from your email or request another one.";
+ document.getElementById("restart").hidden=false;
+}
 document.querySelector("form").onsubmit=async e=>{
  e.preventDefault();button.disabled=true;msg.textContent="Please wait…";
  try{
  const r=await fetch(confirming?"/checkout":"/verify",{method:"POST",redirect:"error",body:confirming?token:document.querySelector("input").value.trim()});
  if(r.status===202){msg.textContent="Check your inbox and spam folder. Your checkout link expires in 15 minutes.";return}
  if(r.status===201){location.assign((await r.json()).checkoutUrl);return}
- msg.textContent=r.status===429?"Please wait before requesting another link.":r.status===410?"Link expired or already used. Return to HotLens for a new link.":"Checkout unavailable. Contact support before retrying.";
+ if(confirming&&r.status===410){
+   msg.textContent="This link has expired, was already used or belongs to an earlier edition. If you already paid, check your email for the report.";
+   document.getElementById("restart").hidden=false;
+   return;
+ }
+ msg.textContent=r.status===429?"Please wait before requesting another link.":"Checkout unavailable. Contact support before retrying.";
  }catch{msg.textContent="Connection lost. Check your email or contact support before retrying."}
  if(!confirming)button.disabled=false;
 };
