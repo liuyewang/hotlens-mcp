@@ -37,9 +37,13 @@ test("legal documents have separate canonical URLs, contact, scope and working s
   assert.match(read("terms.html"), /Full refund within 7 days of purchase/);
 });
 
-test("the individual publisher is identified consistently and the preview cannot take payment", () => {
+test("the brand and individual operator are described consistently and the preview cannot take payment", () => {
   const [privacy, terms] = pages.map(([path]) => read(path + ".html"));
-  for (const html of [privacy, terms]) assert.match(html, /Guan Hualin[^.]*China/);
+  for (const html of [privacy, terms]) {
+    assert.ok(html.includes("<p>HotLens is operated by an individual based in mainland China."));
+    assert.ok(html.includes("Version 1.2"));
+  }
+  assert.ok(privacy.includes("The operator is the data controller"));
   assert.match(terms, /laws of the People’s Republic of China, subject to mandatory protections/);
   const sample = read("index.html").match(/<article id="story-pack"[^>]*>([^]*?)<\/article>/)?.[1];
   assert.ok(sample);
