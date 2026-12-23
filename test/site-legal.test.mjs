@@ -85,6 +85,17 @@ test("EV landing, free sample and live checkout describe one edition",async()=>{
   assert.equal(page.match(/class="item"/g).length,5);
   assert.ok(page.includes('href="https://www.ithome.com/1/044/602.htm"'));
   assert.ok(page.includes('href="https://hotlens-payments-live.indie-utility-lab.workers.dev/buy"'));
+  assert.ok(page.includes('>Get the guide · US$19</a>'));
+  assert.ok(page.includes("Five reporting-ready China EV leads"));
+  assert.ok(page.includes("Prepared with AI assistance") && page.includes("does not include future editions"));
+  assert.ok(page.includes('href="/nio-et5t-prices-2026-12.csv"') && page.includes("Preview a real CSV file (free, no email)"));
+  assert.ok(page.includes("One-time US$19 + applicable tax · Full refund within 7 days · Private ZIP download link by email"));
+  assert.ok(page.includes("30 minutes") && !page.includes("Delivered by email as a ZIP"));
+  assert.ok(page.indexOf("What a direct translation misses — and what the source notes flag") < page.indexOf('<section id="buy">'));
+  for (const fact of ["¥170,800", "¥278,800", "locked orders (大定)", "10桩20把闪充枪"])
+    assert.ok(page.includes(fact), fact);
+  const compareLink = page.match(/<p class="compare-link"><a href="([^"]+)"/)?.[1];
+  assert.ok(compareLink?.startsWith("#") && page.includes(`id="${compareLink.slice(1)}"`), compareLink);
 });
 
 test("NIO worksheet compares battery options within each trim",()=>{
