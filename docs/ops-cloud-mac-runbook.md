@@ -84,7 +84,7 @@
 
 ### Ego Lite 默认标签异常（2026-12-17）
 
-若旧采集和消费者同时出现 Not allowed，先分清是全新任务的内部标签报错，还是外部站点访问失败。参考 [Ego Lite 问题 948](https://github.com/citrolabs/ego-lite/issues/948)。仅前一种且满足 `ops/lib/ego-page.mjs` 的限制时使用同空间空白标签。安装时先同步此依赖，再同步 `ego/fetch-rebang.js` 和 `ego/consumer-fetch.js`。回滚时先恢复两份入口再移除新增依赖。不改变权限、不自动重置已失败的任务。恢复后分别核对公开数据与下一轮任务结果。
+若旧采集和消费者出现 Not allowed 或 `ego-browser blocks CDP access to all extensions by default`，先分清是默认标签页报错，还是外部站点访问失败。参考 [Ego Lite 问题 948](https://github.com/citrolabs/ego-lite/issues/948)。`ops/lib/ego-page.mjs` 的 `initialPage()` 统一调用 `task.newPage()` 取得新空白页再访问目标站，不调用 `task.page("p1")` 或默认页 `page.url()`（后者会直接触发 CDP 扩展拦截）。安装时先同步此依赖，再同步 `ego/fetch-rebang.js` 和 `ego/consumer-fetch.js`。不改变权限、不自动重置已失败的任务。恢复后分别核对公开数据与下一轮任务结果。
 
 
 ## 8. 本机任务与英文归档

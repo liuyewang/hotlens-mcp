@@ -1,18 +1,8 @@
 // Only call on a newly created task, before navigating to any external site.
-// Ego Lite 0.6.5.30 can reject even url() on its internal new-tab page.
+// Opening p1 or calling page.url() on it can hit Ego's extension-target CDP block,
+// so always start from a fresh about:blank page.
 export async function initialPage(task) {
-  const page = task.page("p1");
-  try {
-    await page.url();
-    return page;
-  } catch (error) {
-    if (error?.message !== "Not allowed") throw error;
-    const tabs = await task.tabs();
-    const first = tabs[0];
-    if (tabs.length !== 1 || first.label !== "p1" || first.openedBy !== "agent" ||
-        first.url !== "chrome://newtab/") throw error;
-    return task.newPage();
-  }
+  return task.newPage();
 }
 
 // A card may contain two primary links. Count populated rows, not anchors.
