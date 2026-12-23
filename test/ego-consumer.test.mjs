@@ -107,8 +107,7 @@ test("Ego with no inherited shell settings visits only the requested board", (t)
     // Run the exact ESM script with a local page stand-in. No browser or network.
     const stub = `
       const taskSpace = async () => ({
-        page: () => ({
-          url: async () => "about:blank",
+        newPage: () => ({
           goto: async url => console.log("visit " + url),
           waitForSelector: async () => {}, waitForFunction: async () => {},
           evaluate: async () => Array(5).fill({title: 'item', url: 'https://example.org/', text: ''}),
@@ -414,10 +413,9 @@ test("a blocked internal new tab on Ego Lite does not prevent the claimed board 
     const output = execFileSync(process.execPath, ["--input-type=module", "-"], {
       encoding: "utf8",
       input: `
-        const blocked = async () => { throw new Error("Not allowed"); };
+        const blocked = async () => { throw new Error("ego-browser blocks CDP access to all extensions by default"); };
         const taskSpace = async () => ({
           page: () => ({ url: blocked, goto: blocked }),
-          tabs: async () => [{label: "p1", openedBy: "agent", url: "chrome://newtab/"}],
           newPage: async () => ({
             goto: async url => console.log("visit " + url),
             waitForSelector: async () => {}, waitForFunction: async () => {},
@@ -434,18 +432,14 @@ test("a blocked internal new tab on Ego Lite does not prevent the claimed board 
   assert.equal(board.items.length, 5);
 });
 
-test("an existing tab, a user tab or a different browser error must not trigger a substitute", async () => {
+test("initialPage always opens a fresh page without touching the default tab", async () => {
   const { initialPage } = await import("../ops/lib/ego-page.mjs");
-  for (const [title, openedBy, message] of [
-    ["New Tab", "unknown", "Not allowed"], ["Board", "agent", "Not allowed"], ["新标签页", "agent", "Disconnected"],
-  ]) {
-    const error = new Error(message);
-    await assert.rejects(initialPage({
-      page: () => ({ url: async () => { throw error; } }),
-      tabs: async () => [{ label: "p1", title, openedBy, url: title === "Board" ? "https://example.org/" : "chrome://newtab/" }],
-      newPage: () => assert.fail("unexpected new tab"),
-    }), error);
-  }
+  const fresh = { goto: async () => {} };
+  const page = await initialPage({
+    page: () => { throw new Error("default tab must not be accessed"); },
+    newPage: async () => fresh,
+  });
+  assert.equal(page, fresh);
 });
 
 test("both collectors wait for filled cards, accepting a genuinely short board after a bounded grace period", async t => {
