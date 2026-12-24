@@ -79,15 +79,22 @@ test("EV landing, free sample and live checkout describe one edition",async()=>{
   const {purchasePage}=await import("../worker/src/report-purchase.mjs");
   const page=read("china-ev.html");
   for(const html of [page,read("index.html"),await purchasePage(false).text()]){
-    for(const term of ["December 21, 2026","US$19","15 interview questions","eight source links","Full refund within 7 days"])
+    for(const term of ["December 21, 2026","US$19","eight source links","Full refund within 7 days"])
       assert.ok(html.includes(term),term);
   }
   assert.equal(page.match(/class="item"/g).length,5);
   assert.ok(page.includes('href="https://www.ithome.com/1/044/602.htm"'));
   assert.ok(page.includes('href="https://hotlens-payments-live.indie-utility-lab.workers.dev/buy"'));
-  assert.ok(page.includes('>Get the guide · US$19</a>'));
-  assert.ok(page.includes("Five reporting-ready China EV leads"));
-  assert.ok(page.includes("Prepared with AI assistance") && page.includes("does not include future editions"));
+  assert.ok(page.includes("<title>China EV buyer &amp; market signals for importers and dealers | HotLens</title>"));
+  assert.ok(page.includes("Check five China EV price, lease and order claims with original Chinese wording, source dates and supplier questions — built for teams importing and selling Chinese EVs."));
+  assert.ok(page.includes("China EV Intelligence · Dec 21, 2026 edition"));
+  assert.ok(page.includes("<h1>Before you order or pitch a Chinese EV, check what China’s own numbers say.</h1>"));
+  assert.ok(page.includes("Five China-market checks on NIO battery-rental pricing, AITO pre-sale vs. launch prices, BYD charging counts, Denza record dates and Zeekr 009 allocation — with original Chinese lines, source dates and questions to ask suppliers."));
+  assert.ok(!page.includes("Video title idea") && page.includes("<b>Dealer question</b>"));
+  assert.ok(read("index.html").includes("China EV signal brief for importers &amp; dealers · Check NIO’s two prices →"));
+  assert.ok(page.includes('>Get the Dec 21 brief · US$19</a>'));
+  assert.ok(page.includes("For teams importing, sourcing or selling Chinese EVs: five dated source checks in a 5-page PDF and CSV, 15 supplier and customer questions (including Chinese terms like 电池租用 and 大定), and eight source links."));
+  assert.ok(page.includes("One-time December 21, 2026 edition — no future editions or live alerts"));
   assert.ok(page.includes('href="/nio-et5t-prices-2026-12.csv"') && page.includes("Preview a real CSV file (free, no email)"));
   assert.ok(page.includes("One-time US$19 + applicable tax · Full refund within 7 days · Private ZIP download link by email"));
   assert.ok(page.includes("30 minutes") && !page.includes("Delivered by email as a ZIP"));
