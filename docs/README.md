@@ -18,7 +18,7 @@
 ## 追溯历史
 
 - [验收报告](reports/README.md)按项目查生产回执、覆盖情况和退役条件。部分报告由脚本直接读写，保留原路径。
-- [历史档案](archive/README.md)按日期查执行记录，按主题查早期取舍、[设计规格](archive/superpowers/specs/)与[实施计划](archive/superpowers/plans/)。旧结论以当时的版本和环境为限。
+- [历史档案](archive/README.md)只保留早期定位与产品设计取舍。早期逐日流水、旧发布清单以及已完成的 `superpowers/specs` 与实施计划不再入库囤积，可从整理前基线 `039f47c` 取回；旧结论以当时的版本和环境为限。
 
 ## 更新约定
 
