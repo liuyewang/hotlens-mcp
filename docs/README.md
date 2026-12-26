@@ -25,3 +25,5 @@
 1. 改现状，更新对应指南和总览中的结果。给数字标明时间和来源，区分本地通过、线上生效与实际使用。
 2. 新报告补到报告索引，旧阶段记录放档案。个人信息、凭证、原始运营数据和临时日志留在本机。
 3. 在仓库根目录运行 `node --test test/docs-layout.test.mjs` 检查本地链接与索引。代码改动另跑 `npm run check:p0`。
+
+- 运维手册剪出的历史进度与外联完整记录：[历史运维附录](ops-handbook-archive-20261226.md)；Public API 更多接入代码示例：[public-api-recipes](public-api-recipes.md)。
