@@ -36,7 +36,11 @@ new_sqlite_classes = [ "HotlensTaskDO" ]
 [browser]
 binding = "BROWSER"
 
-# UTC 00/12 paid, 15 stats, remaining slots one free browser board each.
+[vars]
+# 08:00 UTC+0 collects all 31 tophub boards; 20:00 only the four brief boards.
+HOTLENS_EVENING_SCOPE = "brief"
+
+# UTC 00/12 paid (12 brief-only via HOTLENS_EVENING_SCOPE), 15 stats, remaining slots one free browser board each.
 [triggers]
 crons = [ "0 0,1,2,3,7,8,9,12,13,14,15,16,19,20,21 * * *" ]
 

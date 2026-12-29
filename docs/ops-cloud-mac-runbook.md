@@ -62,11 +62,11 @@
 
 > 2026-12-17 第四轮未通过。原采集恢复没有改变这轮结果，以下切换步骤暂缓，详见[自然轮次记录](reports/hotlens-cloud-mac-verification-2026-12-09.md)。
 
-**2026-12-16 已批准，尚未启用**。保持早晚各 31 榜，最早在北京时间 12 月 18 日 16:48 满 72 小时、6/6 自然轮次通过且核对费用后切换。任一条件未满足则继续双跑并查原因。
+**2026-12-29 用户拍板启用方案 A（节省 tophub 费用）**。依据上游 dashboard 实测：12-18 至 12-28 连续 11 天每天 93u/93 次（云端 08:00 全 31 + 云端 20:00 全 31 + Mac 晚间全 31 三跑叠加，约 ¥27.9/月），而 31 个 tophub 榜无空榜（空返回本就不扣费），Webhook 订阅与通知均为 0。切换后目标 **35u/天（约 ¥10.5/月）**：08:00 全 31 榜、20:00 仅微博/抖音/知乎/B站 4 榜，Mac 重复快照停用。历史注意：12-17 第四轮双跑验收曾未通过，故本次切换仍按第 2 步逐自然轮次验收，不视为历史验收自动合格。
 
-1. 在 Worker 配置中设置 `HOTLENS_EVENING_SCOPE = "brief"` 并发布，08:00 仍采全部 31 个付费榜单，20:00 只采微博、抖音、知乎和哔哩哔哩。核验部署版本和配置后仅停用 Mac 的 `ai.hotlens.watchlist`，保留 plist。保留 rebang 每天四次、ego-consumer、归档与 Webhook 入口。
-2. 按自然轮次核验晚间 4 个简报榜单的更新、其余 27 个付费榜单保留的时间和内容、3 个 rebang 任务及次晨全量恢复。检查失败榜降级与补采，不主动触发付费请求。
-3. 如有遗漏或过期，移除该变量重新部署，按原 plist 恢复 watchlist，复核下一自然轮次。下文关闭全部调度的流程仅用于整体回滚。
+1. Worker 配置 `worker/wrangler.toml` 的 `[vars]` 持久化 `HOTLENS_EVENING_SCOPE = "brief"` 并部署（直接改控制台变量会被后续 wrangler deploy 覆盖），08:00 仍采全部 31 个付费榜单，20:00 只采微博、抖音、知乎和哔哩哔哩。核验部署版本和配置后仅停用 Mac 的 `ai.hotlens.watchlist`：执行 `launchctl disable gui/$(id -u)/ai.hotlens.watchlist` 再 `launchctl bootout gui/$(id -u)/ai.hotlens.watchlist`（disable 持久到重启后仍生效），保留 plist。保留 rebang 每天四次、ego-consumer、归档与 Webhook 入口。
+2. 按自然轮次核验晚间 4 个简报榜单的更新、其余 27 个付费榜单保留的时间和内容、3 个 rebang 任务及次晨全量恢复。检查失败榜降级与补采，不主动触发付费请求。首日（08:00 已按旧配置花 31u）若 20:00 前完成切换，当日总耗预期 35u。
+3. 回滚：若晚间或次晨出现遗漏、过期或异常，在 `worker/wrangler.toml` 移除 `HOTLENS_EVENING_SCOPE` 重新部署（紧急回退生产旧版本 `fae3fe40-c0a6-49e7-b028-83f1233d1b4b` 亦可），再按原 plist 恢复 Mac 任务：`launchctl enable gui/$(id -u)/ai.hotlens.watchlist` 并 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.hotlens.watchlist.plist`，复核下一自然轮次。下文关闭全部调度的流程仅用于整体回滚。
 
 **切换前按来源核对最长采集间隔（2026-12-16）**。按 [注册表](../registry/boards.json) 的 `fresh_after_minutes` 对照首尾跨午夜的相邻成功时间，含任务等待及发布延迟。当前三张 rebang 榜阈值 540 分钟。若只保留 08:00 和 20:00 两次云端派单，且无其他来源，准点成功仍会每天超时两段，每段约 3 小时。保留旧 Mac rebang 四次采集，计划最长间隔从 23:50 至次日 07:10 为 440 分钟。调整付费 watch 时单独验证免费榜。检查时核对各榜 `source_fetched_at`、`stale`、`degraded`，不能只看最新任务成功。
 
@@ -92,7 +92,7 @@
 | Label | 时间 | 干什么 | 成本 |
 | --- | --- | --- | --- |
 | `ai.hotlens.ego-consumer` | 每 300 秒 | 逐个领取 rebang 任务并回写，无任务直接退出 | 不调付费上游 |
-| `ai.hotlens.watchlist` | 北京 21:00 与 22:00（脚本判断纽约 09:00 才真跑） | 31 个 tophub 榜主动快照，写 R2 | ¥0.31/次，每天实际 1 次 |
+| `ai.hotlens.watchlist` | 北京 21:00 与 22:00（脚本判断纽约 09:00 才真跑）；方案 A 启用后已 disable + bootout，plist 保留 | 31 个 tophub 榜主动快照，写 R2（停用期间为 0） | 原 ¥0.31/次，停用后 ¥0 |
 | `ai.hotlens.rebang` | 07:10 / 13:10 / 19:10 / 23:50 | 小红书、拼多多、微信公众号，写 R2 | ¥0 |
 | `ai.hotlens.archive` | 09:10 | 已禁用，仅回退时用 `--from-api` | ¥0（模型费另计） |
 | `ai.hotlens.webhookstats` | 23:50 | 云端首跑期间兜底，重建最近 7 个 UTC 日并追加本地 JSONL | ¥0 |
