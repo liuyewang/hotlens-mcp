@@ -331,3 +331,60 @@ test("fetchCategory rejects with a timeout message when the response never arriv
     /timeout/i,
   );
 });
+
+const TIEBA = "Om4ejxvxEN";
+const topic = "http://tieba.baidu.com/hottopic/browse/hottopic";
+const topicUrl = topic + "?topic_name=%E8%B4%B4+%2F&topic_id=28385529&tag=a&tag=b";
+
+test("Tieba topics upgrade only the item scheme and leave the snapshot untouched", () => {
+  const item = Object.freeze({ title: "Topic", url: topicUrl, thumbnail: topicUrl });
+  const payload = { boards: [{ hashid: TIEBA, items: [item] }] };
+  const [result] = normalizeSnapshot(payload, manifest, "community").boards[0].items;
+  assert.equal(result?.url, topicUrl.replace("http:", "https:"));
+  assert.equal(result.thumbnail, undefined);
+  assert.equal(item.url, topicUrl);
+  assert.equal(safeHttpsUrl(topicUrl), undefined);
+});
+
+test("Tieba HTTP exception rejects lookalikes, credentials, ports, invalid IDs and other boards", () => {
+  const invalid = [
+    ...["tieba.baidu.com.example.org", "evil.tieba.baidu.com", "tieba.baidu.com@evil.org",
+      "user:pass@tieba.baidu.com", "@tieba.baidu.com", "tieba.baidu.com:8080", "tieba.baidu.com:443"]
+      .map((host) => topicUrl.replace("tieba.baidu.com", host)),
+    topicUrl.replace("/browse/", "/other/"),
+    topicUrl.replace("/browse/", "/x/../browse/"),
+    topicUrl.replace("http:", "ftp:"),
+    ...["", "id=1", "topic_id=", "topic_id=0", "topic_id=-1", "topic_id=2x",
+      "topic_id=1&topic_id=2", "topic_id=1&%74opic_id=3"].map((query) => topic + "?" + query),
+  ];
+  const entry = (url) => ({ title: "Topic", url });
+  const payload = { boards: [
+    { hashid: TIEBA, items: invalid.map(entry) },
+    { hashid: DOUYIN, items: [entry(topicUrl)] },
+  ] };
+  assert.deepEqual(normalizeSnapshot(payload, manifest).boards.map((b) => b.items), [[], []]);
+});
+
+const officialLinks = [
+  [TIEBA, topicUrl],
+  ["X12owXzvNV", "http://www.xueqiu.com/123/456?ref=a%20b"],
+  ["YqoXVNzdOD", "http://www.nbd.com.cn/articles/2026-01-02/123.html"],
+  ["x9oz0gndXb", "http://epaper.oeeee.com/epaper/A/html/2026-01/02/content_123.htm#article"],
+];
+
+for (const [hashid, url] of officialLinks) {
+  test(`only the matching official article URL upgrades on ${hashid}`, () => {
+    const host = new URL(url).hostname;
+    const urls = [
+      ...officialLinks.map(([, link]) => link),
+      url.replace(host, host + ".evil.org"),
+      url.replace(host, "user@" + host),
+      url.replace(host, host + ":8080"),
+      url.replace(host, host + "/extra"),
+      url.replace(/([?#]|$)/, "/more$1"),
+    ];
+    const items = urls.map((url) => ({ title: "Article", url }));
+    const result = normalizeSnapshot({ boards: [{ hashid, items }] }, manifest);
+    assert.deepEqual(result.boards[0].items.map((item) => item.url), [url.replace("http:", "https:")]);
+  });
+}

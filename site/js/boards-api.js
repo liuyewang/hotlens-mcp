@@ -71,9 +71,30 @@ function normalizeInteractions(raw) {
   return Object.keys(out).length ? out : undefined;
 }
 
+// Match the original authority and path before URL parsing can normalize
+// credentials, ports, backslashes or dot segments away.
+const legacyArticles = new Map([
+  ["Om4ejxvxEN", /^tieba\.baidu\.com\/hottopic\/browse\/hottopic$/],
+  ["X12owXzvNV", /^www\.xueqiu\.com\/\d+\/\d+$/],
+  ["YqoXVNzdOD", /^www\.nbd\.com\.cn\/articles\/\d{4}-\d{2}-\d{2}\/\d+\.html$/],
+  ["x9oz0gndXb", /^epaper\.oeeee\.com\/epaper\/A\/html\/\d{4}-\d{2}\/\d{2}\/content_\d+\.htm$/],
+]);
+
+function articleUrl(value, hashid) {
+  const raw = text(value);
+  if (!raw.startsWith("http://")) return safeHttpsUrl(raw);
+  const path = raw.slice("http://".length).split(/[?#]/, 1)[0];
+  if (!legacyArticles.get(hashid)?.test(path) || /[\r\n\t]/.test(raw)) return undefined;
+  if (hashid === "Om4ejxvxEN") {
+    const ids = new URL(raw).searchParams.getAll("topic_id");
+    if (ids.length !== 1 || !/^[1-9]\d*$/.test(ids[0])) return undefined;
+  }
+  return safeHttpsUrl(raw.replace(/^http:/, "https:"));
+}
+
 function normalizeItem(raw, board, ranked, position) {
   const title = text(raw?.title);
-  const url = safeHttpsUrl(raw?.url);
+  const url = articleUrl(raw?.url, board.hashid);
   if (!title || !url) return undefined;
 
   const capturedAt = iso(board?.source_fetched_at);
