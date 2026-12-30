@@ -9,7 +9,7 @@
  * cross-device sync.
  */
 
-import { isSourceHomepage, safeHttpsUrl } from "./boards-api.js?v=bd6f55fead08";
+import { isSourceHomepage, safeHttpsUrl } from "./boards-api.js?v=ab7b6ad8d1d2";
 
 export const FAVORITES_STORAGE_KEY = "hotlens.boards.favorites.v1";
 
