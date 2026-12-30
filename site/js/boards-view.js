@@ -8,7 +8,7 @@
  * placeholders.
  */
 
-import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=ab7b6ad8d1d2";
+import { PAGE_SIZE, filterItems, isSourceHomepage } from "./boards-api.js?v=e724a0cf82b6";
 
 const localTime = new Intl.DateTimeFormat("en-US", {
   year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
@@ -21,7 +21,7 @@ export function captureLabel(timestamp) {
 }
 
 const STATUS_LABELS = {
-  fresh: "Fresh",
+  fresh: "Fresh capture",
   stale: "Stale",
   degraded: "Degraded",
 };
@@ -126,6 +126,9 @@ export function renderBoard(documentImpl, board, item, index = 0, actions) {
   const extra = interactions.some(([, value]) => value.trim() === item.extra) ? undefined : item.extra;
   const magnitude = extra && sourceMagnitude(extra);
   const metaParts = [];
+  if (board.ranked && item.alsoRanked?.length) {
+    metaParts.push(`Also ranked ${item.alsoRanked.map(rank => `#${rank}`).join(", ")}`);
+  }
   if (magnitude) metaParts.push(magnitude);
   else if (extra && !item.description) metaParts.push(extra);
   if (isSourceHomepage(item.url)) metaParts.push("Source homepage");

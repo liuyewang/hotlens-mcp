@@ -128,6 +128,30 @@ function normalizeItem(raw, board, ranked, position) {
   return item;
 }
 
+// Compare the snapshot fields before trimming or URL normalization can erase
+// differences. Object key order is immaterial, including for interaction counts.
+function itemKey({ rank, ...fields }) {
+  return JSON.stringify(fields, (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+      : value,
+  );
+}
+
+function boardItems(board, ranked) {
+  const unique = new Map();
+  if (!Array.isArray(board.items)) return [];
+  board.items.forEach((entry, index) => {
+    const item = normalizeItem(entry, board, ranked, index + 1);
+    if (!item) return;
+    const key = itemKey(entry);
+    const first = unique.get(key);
+    if (!first) unique.set(key, item);
+    else if (ranked) (first.alsoRanked ??= []).push(item.rank);
+  });
+  return [...unique.values()];
+}
+
 function freshness(board, capturedAt) {
   const availability = board?.availability;
   const status = typeof availability?.status === "string" ? availability.status : undefined;
@@ -170,9 +194,7 @@ export function normalizeSnapshot(payload, manifest, category) {
     }
 
     const capturedAt = iso(rawBoard?.source_fetched_at);
-    const items = (Array.isArray(rawBoard?.items) ? rawBoard.items : [])
-      .map((entry, index) => normalizeItem(entry, rawBoard, meta.ranked === true, index + 1))
-      .filter(Boolean);
+    const items = boardItems(rawBoard, meta.ranked === true);
 
     boards.push({
       hashid: meta.hashid,
