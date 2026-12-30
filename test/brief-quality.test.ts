@@ -51,6 +51,24 @@ test("an excerpt can explain a label and a later sentence survives the tail filt
   assert.deepEqual(board.items.map(x => [x.title_en, x.gloss]), items.map(x => [x.en, x.gloss]));
 });
 
+test("only unambiguous row IDs map to a source, even inside a fenced array", async t => {
+  let content: unknown;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ choices: [{ message: { content } }] }));
+  const read = () => briefBoard("weibo", "Weibo", [{
+    platform: "weibo", title: "原题", rank: 7, url: "https://example.com", fetched_at: "2026-12-16T00:00:00Z",
+  }], "2026-12-16", { apiKey: "mock", model: "mock", baseUrl: "https://example.invalid" });
+  const row = { i: "1", en: "Title", gloss: "Context." };
+  content = "```JSON\n" + JSON.stringify([row]) + "\n```";
+  assert.equal((await read()).items[0].rank, 7);
+  for (const i of [undefined, null, true, 0, 1.1, 7, "01", "1.0", "1e0", " 1 ", "+1"]) {
+    content = JSON.stringify([{ ...row, i }]);
+    await assert.rejects(read(), { code: "BRIEF_NO_USABLE_ROWS" });
+  }
+  for (content of [{ items: [row] }, '{"items":{}}']) {
+    await assert.rejects(read(), { code: "BRIEF_INVALID_SHAPE" });
+  }
+});
+
 test("an unusable model response cannot publish an empty board", async t => {
   t.mock.method(globalThis, "fetch", async () => Response.json({
     choices: [{ message: { content: '{"items":[null,{"i":1,"en":"Title","gloss":""}]}' } }],

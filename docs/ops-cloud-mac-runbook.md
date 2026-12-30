@@ -204,7 +204,9 @@ node --import tsx ops/browser-window.ts 2026-12-19T20:10+08:00 2026-12-20T20:10+
 
 - Cloudflare 免费账户返回 10072，原五个触发器已满。HotLens API 使用[一条合并规则](../worker/wrangler.toml)，浏览器时段见上表，UTC+8 的 08:00 和 20:00 采集，23:00 只做统计。独立 `hotlens-daily-brief` 为 `10 1 * * *`，不提供 HTTP 入口。两边都已从线上读回。模型仅用已授权的项目密钥，不接收读者凭据。
 - 检查 `v2/snapshots/watch/cloud-YYYY-MM-DD-0800.json` 四榜的实际采集时间。检查 `v2/briefs/YYYY-MM-DD/attempt.json`、同目录 `candidate.json`、KV `brief:YYYY-MM-DD` 及公开日期版、最新简报和 RSS。候选为生成时的原稿，后续人工更正以 KV 为准。历史本机副本不再自动刷新。
-- 每天最多四次模型请求。已有当日版时跳过。R2 条件写保留当天尝试记录，失败不自动再扣费。只有尝试记录时查模型与资源错误，不删除标记或盲目重跑。已有候选但未发布时先核验 KV、完整性和时间，再恢复候选，禁止覆盖人工更正。
+- 每天最多四次模型请求，已有当日版时跳过。R2 条件写保留当天尝试记录，失败不自动再扣费。不得删除标记、盲目重跑或覆盖人工更正。
+- **定位缺期（以下新增文件需新版发布后才有）**。在 `v2/briefs/YYYY-MM-DD/` 下查 `attempt.json`。取得锁之前的首个失败见 `preflight-failed.json`，之后见 `failed.json`。回执仅含 `run`、`finished_at`、`stage`、`platform`（整期为 null）与 `category`。先查输入与锁，再看翻译（模型错误、JSON、结构、无可用行）、完整性、逐榜保存、审阅、候选写入和 KV 复查与发布。回执写入异常时查同一时段脱敏日志。只有尝试记录不能判定超时、具体平台或实际扣费次数。
+- **逐榜恢复**。通过校验的译文按平台只写一次到 `boards/<platform>.json`。备份写入抛错时查日志和 `warnings/<platform>.json`，其余榜继续，已有同名文件冲突则停发。备份不自动续跑或对外提供。优先检查 KV 及 `candidate.json`，人工恢复前逐榜对照当日 08:00 快照的前 20 条或实际较短长度（例如 20/19/20/20），核验日期、平台、采集时间、名次、标题、链接与非空英文标题和说明。齐全且确认 KV 无当日版后，按授权恢复并回读日期接口。缺行、重复行号、空译文或缺榜均不得拼凑发布，缺口另行处理。
 - 回退时先取消独立 Worker 的触发器并核实无在途任务、无当日重复收费风险。再用 `launchctl enable gui/$(id -u)/ai.hotlens.archive` 和 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.hotlens.archive.plist` 恢复下一轮。不得同时运行两个发布者。切勿为了回退简报而关闭 API 的采集规则。
 
 

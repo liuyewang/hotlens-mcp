@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { observationKey } from "./observation.js";
 import type { LlmConfig } from "../config.js";
 import { chatJson } from "../enrich/llm.js";
+import { HotLensError } from "../errors.js";
 import type { HotItem } from "../types.js";
 
 /**
@@ -66,19 +67,24 @@ Hard rules:
 Return only JSON, no prose, in this exact shape:
 {"items":[{"i":1,"en":"...","gloss":"..."}]}`;
 
-interface RawBrief {
-  items?: Array<{ i?: number; en?: string; gloss?: string }>;
-}
+type RawRow = { i?: unknown; en?: unknown; gloss?: unknown };
 
-function extractJson(text: string): RawBrief {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const candidate = fenced ? fenced[1] : text;
-  const start = candidate.indexOf("{");
-  const end = candidate.lastIndexOf("}");
-  if (start === -1 || end <= start) {
-    throw new Error(`No JSON object in the model reply: ${text.slice(0, 200)}`);
+function extractRows(text: unknown): RawRow[] {
+  if (typeof text !== "string") throw new HotLensError("BRIEF_INVALID_SHAPE", "Expected a text reply.");
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = (fenced ? fenced[1] : text).trim();
+  let parsed;
+  try {
+    // A bare array still has explicit row IDs. Never salvage a truncated array
+    // by parsing just its first complete object.
+    parsed = JSON.parse(candidate.startsWith("[") ? candidate :
+      candidate.slice(candidate.indexOf("{"), candidate.lastIndexOf("}") + 1));
+  } catch {
+    throw new HotLensError("BRIEF_INVALID_JSON", "Invalid JSON in the model reply.");
   }
-  return JSON.parse(candidate.slice(start, end + 1)) as RawBrief;
+  const rows = Array.isArray(parsed) ? parsed : parsed?.items;
+  if (!Array.isArray(rows)) throw new HotLensError("BRIEF_INVALID_SHAPE", "Expected a list of model readings.");
+  return rows;
 }
 
 // Narrow fallback for recurring unsupported endings. Keep explicit source
@@ -248,11 +254,13 @@ export async function briefBoard(
     45000,
   );
 
-  const parsed = extractJson(reply);
+  const rows = extractRows(reply);
   const byIndex = new Map<number, { en: string; gloss: string }>();
   const seen = new Set<number>();
-  for (const row of Array.isArray(parsed?.items) ? parsed.items : []) {
-    const i = row?.i;
+  for (const row of rows) {
+    const id = row?.i;
+    // Normalize before duplicate detection. Never guess an ID from row order.
+    const i = typeof id === "string" && /^[1-9]\d*$/.test(id) ? Number(id) : id;
     if (typeof i !== "number" || !Number.isInteger(i) || i < 1 || i > items.length) continue;
     // Two answers for one position cannot be reliably assigned to a source.
     if (seen.has(i)) {
@@ -285,7 +293,7 @@ export async function briefBoard(
     });
   });
 
-  if (!briefItems.length) throw new Error("No usable English items in the model response.");
+  if (!briefItems.length) throw new HotLensError("BRIEF_NO_USABLE_ROWS", "No usable English items in the model response.");
   return {
     platform,
     platform_en: label,
