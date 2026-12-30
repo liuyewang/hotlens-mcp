@@ -10,7 +10,7 @@
  * supplied status element. No third-party share SDK, no toast animation.
  */
 
-import { isSourceHomepage, safeHttpsUrl } from "./boards-api.js?v=ab7b6ad8d1d2";
+import { isSourceHomepage, safeHttpsUrl } from "./boards-api.js?v=e724a0cf82b6";
 
 export async function shareOrCopy(item, deps = {}) {
   const {

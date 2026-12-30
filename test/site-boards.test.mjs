@@ -187,7 +187,7 @@ test("image error removes only the image and keeps the title link", () => {
 
 test("renderStatus maps freshness to the four neutral labels only", () => {
   const doc = new FakeDocument();
-  assert.equal(renderStatus(doc, "fresh").textContent, "Fresh");
+  assert.equal(renderStatus(doc, "fresh").textContent, "Fresh capture");
   assert.equal(renderStatus(doc, "stale").textContent, "Stale");
   assert.equal(renderStatus(doc, "degraded").textContent, "Degraded");
   assert.equal(renderStatus(doc, "unknown").textContent, "Freshness unknown");
@@ -643,4 +643,33 @@ test("expanded notes and real interactions do not repeat source values", () => {
   assert.equal(draw("1160 万热度").textContent.split("1160 万热度").length, 2);
   assert.ok(draw("1160 万热度").querySelector(".board-meta").textContent.includes("11,600,000"));
   assert.ok(draw("Author").querySelector(".board-desc").textContent.includes("Author"));
+});
+
+test("only exact repeats within a board share a card, keeping every original position", () => {
+  const row = { title: "A", url: "https://example.com/a", extra: "10", description: "Note",
+    interactions: { likes: "2", shares: "1" } };
+  const variants = [
+    { url: "https://example.com/b" }, { title: "B" }, { extra: "11" },
+    { description: "Other" }, { interactions: { likes: "3", shares: "1" } },
+    { platform: "Other" }, { published_at: "2026-12-03T01:00:00Z" },
+    { thumbnail: "https://example.com/img" }, { duration_sec: 5 },
+  ];
+  const items = [row, ...variants.map(change => ({ ...row, ...change })),
+    { ...row, rank: 11, interactions: { shares: "1", likes: "2" } },
+    { ...row, title: "C" }, { ...row, rank: 13 }, { ...row, title: "D" }];
+  const { boards: [first, second] } = normalizeSnapshot(snapshotEnvelope([
+    { hashid: DOUYIN, items }, { hashid: WECHAT, items: [row, row] },
+  ]), manifest, "ent");
+  assert.deepEqual(first.items.map(item => item.rank), [1,2,3,4,5,6,7,8,9,10,12,14]);
+  const doc = new FakeDocument();
+  const card = renderBoard(doc, first, visibleItems(first.items, "Note", PAGE_SIZE)[0]);
+  assert.equal(card.querySelector(".board-rank").textContent, "#1");
+  assert.match(card.querySelector(".board-meta").textContent, /Also ranked #11, #13/);
+  assert.equal(second.items.length, 1);
+  assert.doesNotMatch(renderBoard(doc, second, second.items[0]).textContent, /Also ranked|#1/);
+  assert.equal(row.alsoRanked, undefined);
+});
+
+test("the page distinguishes snapshot freshness from publication time", () => {
+  assert.match(read("site/boards.html"), /Freshness reflects capture time only\. Headlines may be older\./);
 });
